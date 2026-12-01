@@ -1,0 +1,2 @@
+{"notified":["2026-10-26"],"pending":[]}
+ "2026-10-26", "weekEnd": "2026-11-01", "reward": "주말 놀이공원", "goalPercent": 60, "doneDays": 3, "countedDays": 3, "rate": 100, "achieved": true, "judgedAt": "2026-11-01T23:00:00.000Z", "seenAt": null}]

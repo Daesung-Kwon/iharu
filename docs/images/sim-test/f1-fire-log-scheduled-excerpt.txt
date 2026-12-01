@@ -1,0 +1,4 @@
+2:Filtering the log data using "process == "dailyschedule" OR subsystem CONTAINS "UserNotifications" OR composedMessage CONTAINS "weekly-result""
+34:2026-11-03 14:48:36.738 Df i[43903:20db079] [com.apple.UserNotifications:Connections] [com.dailyschedule.app] Adding notification request AC4E-D377 to destinations: Default, contentDate: (null)
+35:2026-11-03 14:48:36.744 Df SpringBoard[1615:20daebc] [com.apple.UserNotifications:Connections] [com.dailyschedule.app] Adding notification request AC4E-D377 to destinations: Default, contentDate: (null)
+286:2026-11-03 14:48:37.541 Df SpringBoard[1615:1fc3932] [com.apple.UserNotificationsKit:Client] Posting banner <SBNotificationPresentableViewController: 0x1273ce800; requesterIdentifier: com.apple.UserNotificationsKit; requestIdentifier: weekly-result:2026-10-26; viewController: self; bannerAppearState: disappeared; logDigest: AC4E-D377> for notification AC4E-D377
