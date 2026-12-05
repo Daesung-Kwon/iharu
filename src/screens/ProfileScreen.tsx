@@ -32,6 +32,11 @@ import {
   saveWeeklyResultNotificationEnabled,
   syncWeeklyResultNotifications,
 } from '../services/weeklyResultNotification';
+import {
+  loadPlanAheadNotificationEnabled,
+  savePlanAheadNotificationEnabled,
+  syncPlanAheadNotifications,
+} from '../services/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -122,6 +127,8 @@ export default function ProfileScreen() {
     }, 450);
   };
   const [notificationEnabled, setNotificationEnabled] = useState(false);
+  const [planAheadOn, setPlanAheadOn] = useState(true);
+  const [planAheadHint, setPlanAheadHint] = useState(false);
   const [weeklyResultOn, setWeeklyResultOn] = useState(true);
   const [weeklyResultHint, setWeeklyResultHint] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -162,6 +169,7 @@ export default function ProfileScreen() {
       dispatchLock({ type: 'LOADED', hasPin: Boolean(pin) });
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
+      setPlanAheadOn(await loadPlanAheadNotificationEnabled());
       setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
       setLeadMinutes(await loadNotificationLeadMinutes());
       setLastBackupAt(await AsyncStorage.getItem(LAST_BACKUP_KEY));
@@ -190,11 +198,15 @@ export default function ProfileScreen() {
     let cancelled = false;
     getNotificationPermissionStatus()
       .then(status => {
-        if (!cancelled) setWeeklyResultHint(weeklyResultOn && status === 'denied');
+        if (!cancelled) {
+          const denied = status === 'denied';
+          setWeeklyResultHint(weeklyResultOn && denied);
+          setPlanAheadHint(planAheadOn && denied);
+        }
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [view, weeklyResultOn]);
+  }, [view, weeklyResultOn, planAheadOn]);
 
   const openUnlock = () => {
     setPinError('');
@@ -252,6 +264,38 @@ export default function ProfileScreen() {
     setNotificationEnabled(false);
     await saveNotificationsMasterEnabled(false);
     await cancelAllNotifications();
+  };
+
+  const handlePlanAheadToggle = async (value: boolean) => {
+    if (!value) {
+      setPlanAheadOn(false);
+      try {
+        await savePlanAheadNotificationEnabled(false);
+        await syncPlanAheadNotifications();
+      } catch {
+        showToast('내일 준비 알림을 끄지 못했어요');
+      }
+      return;
+    }
+    const ok = await requestNotificationPermissions();
+    if (!ok) {
+      setPlanAheadOn(false);
+      try {
+        await savePlanAheadNotificationEnabled(false);
+        await syncPlanAheadNotifications();
+      } catch {
+        // The switch already shows off.
+      }
+      Alert.alert('알림 권한 필요', '내일 준비를 알리려면 알림을 허용해 주세요.');
+      return;
+    }
+    setPlanAheadOn(true);
+    try {
+      await savePlanAheadNotificationEnabled(true);
+      await syncPlanAheadNotifications();
+    } catch {
+      showToast('내일 준비 알림을 켜지 못했어요');
+    }
   };
 
   const handleWeeklyResultToggle = async (value: boolean) => {
@@ -625,6 +669,22 @@ export default function ProfileScreen() {
               onValueChange={handleNotificationToggle}
               trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
               thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
+            />
+          </View>
+          <View style={styles.settingItem} accessibilityLabel="내일 준비하기">
+            <SettingsIcon name="ih-notification" />
+            <View style={styles.settingTextBlock}>
+              <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
+              <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+              {planAheadHint ? (
+                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
+              ) : null}
+            </View>
+            <Switch
+              value={planAheadOn}
+              onValueChange={handlePlanAheadToggle}
+              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+              thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
             />
           </View>
           <View style={styles.leadRow}>

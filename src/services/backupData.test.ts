@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { isValidAppData, parseBackupData } from './backupData';
+import type { PlanSealedFile } from '../utils/planAhead';
 
 const validAppData = {
   version: '1.0.0',
@@ -93,12 +94,18 @@ describe('isValidAppData', () => {
 describe('parseBackupData', () => {
   it('parses a valid JSON string', () => {
     const parsed = parseBackupData(JSON.stringify(validAppData));
-    assert.deepEqual(parsed, { ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [] });
+    assert.deepEqual(parsed, {
+      ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
+    });
   });
 
   it('parses a valid object', () => {
     const parsed = parseBackupData(validAppData);
-    assert.deepEqual(parsed, { ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [] });
+    assert.deepEqual(parsed, {
+      ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
+    });
   });
 
   it('returns null for invalid JSON', () => {
@@ -190,6 +197,7 @@ describe('parseBackupData', () => {
       weeklyPromise: null,
       weeklyPromises: [],
       weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
     });
   });
 
@@ -381,5 +389,65 @@ describe('reward expansion backup', () => {
   it('rejects a broken flag in a backup', () => {
     const exported = appDataFromStorage(base, opts);
     assert.equal(isValidAppData({ ...exported, rewardExpansion: { unlocked: 'yes' } }), false);
+  });
+});
+
+describe('plan sealed backup', () => {
+  const opts = { appVersion: '1.0.0', fallbackUserId: 'f', nowIso: 'NOW' };
+  const file = (dates: PlanSealedFile['dates']): PlanSealedFile => ({ version: 1, dates });
+  const seal = (sealedAt: string, itemCount?: number) => (
+    itemCount == null ? { sealedAt } : { sealedAt, itemCount }
+  );
+
+  it('round-trips versioned seals and resets with the other JSON keys', () => {
+    const stored = file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z', 3) });
+    const exported = appDataFromStorage({ [KEYS.PLAN_SEALED]: JSON.stringify(stored) }, opts);
+    assert.deepEqual(exported.planSealed, stored);
+    const parsed = parseBackupData(JSON.stringify(exported));
+    assert.ok(parsed);
+    const restored = Object.fromEntries(appDataToStorage(parsed).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), stored);
+    assert.ok(BACKUP_READ_KEYS.includes(KEYS.PLAN_SEALED));
+    assert.ok(RESET_KEYS.includes(KEYS.PLAN_SEALED));
+    assert.deepEqual(appDataFromStorage({}, opts).planSealed, file({}));
+  });
+
+  it('restore merges by date and keeps the earlier seal', () => {
+    const backup = file({
+      '2026-12-06': seal('2026-12-05T11:00:00.000Z', 2),
+      '2026-12-07': seal('2026-12-06T11:00:00.000Z', 4),
+    });
+    const local = file({
+      '2026-12-06': seal('2026-12-04T11:00:00.000Z'),
+      '2026-12-08': seal('2026-12-07T11:00:00.000Z', 2),
+    });
+    const parsed = parseBackupData({ ...validAppData, planSealed: backup });
+    assert.ok(parsed);
+    const restored = Object.fromEntries(appDataToStorage(parsed, { planSealed: local }).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), file({
+      '2026-12-06': seal('2026-12-04T11:00:00.000Z', 2),
+      '2026-12-08': seal('2026-12-07T11:00:00.000Z', 2),
+      '2026-12-07': seal('2026-12-06T11:00:00.000Z', 4),
+    }));
+  });
+
+  it('an old backup without seals does not wipe seals already on the device', () => {
+    const local = file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z', 2) });
+    const parsed = parseBackupData(validAppData);
+    assert.ok(parsed);
+    assert.deepEqual(parsed.planSealed, file({}));
+    const restored = Object.fromEntries(appDataToStorage(parsed, { planSealed: local }).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), local);
+  });
+
+  it('rejects a non-object seal map and lifts a flat map', () => {
+    assert.equal(parseBackupData({ ...validAppData, planSealed: 'nope' }), null);
+    assert.equal(parseBackupData({ ...validAppData, planSealed: [] }), null);
+    assert.equal(isValidAppData({ ...validAppData, planSealed: { version: 2, dates: {} } }), false);
+    const parsed = parseBackupData({
+      ...validAppData,
+      planSealed: { '2026-12-06': '2026-12-05T11:00:00.000Z', bad: 1 },
+    });
+    assert.deepEqual(parsed?.planSealed, file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z') }));
   });
 });

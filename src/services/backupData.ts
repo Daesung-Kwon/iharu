@@ -7,6 +7,7 @@ import { NotificationLeadMinutes } from '../utils/dateUtils';
 import { BACKUP_JSON_FIELDS, BACKUP_JSON_FIELD_NAMES, KEYS } from './storageKeys';
 import { parseSchemaVersion } from './schema';
 import { isRewardExpansion, mergeOnRestore, parseStoredExpansion, RewardExpansion } from '../utils/rewardExpansion';
+import { emptyPlanSealed, isPlanSealedFile, mergePlanSealed, parsePlanSealed, PlanSealedFile } from '../utils/planAhead';
 import { isWeeklyPromise, isWeeklyResult, WeeklyPromise, WeeklyResult } from '../utils/weeklyPromise';
 import { normalizePromises } from '../utils/weeklyPromises';
 
@@ -25,6 +26,11 @@ export interface AppData {
   /** All weekly promises (v5+). Old backups: lifted from weeklyPromise. */
   weeklyPromises?: WeeklyPromise[];
   weeklyResults?: WeeklyResult[];
+  /**
+   * Plan-ahead seals (missing in old backups → empty version-1 file).
+   * Restore merges with seals already on the device.
+   */
+  planSealed?: PlanSealedFile;
   /** '보상 확장' unlock (missing in old backups → locked). */
   rewardExpansion?: RewardExpansion;
   lastSync?: string;
@@ -89,6 +95,7 @@ export function isValidAppData(value: unknown): value is AppData {
       && new Set(value.weeklyPromises.map(p => (p as WeeklyPromise).id)).size === value.weeklyPromises.length)) return false;
   if (value.weeklyResults !== undefined
     && !(Array.isArray(value.weeklyResults) && value.weeklyResults.every(isWeeklyResult))) return false;
+  if (value.planSealed !== undefined && !isPlanSealedFile(value.planSealed)) return false;
   if (value.rewardExpansion !== undefined && !isRewardExpansion(value.rewardExpansion)) return false;
   if (value.lastSync !== undefined && typeof value.lastSync !== 'string') return false;
   if (value.schemaVersion !== undefined
@@ -115,6 +122,11 @@ export function parseBackupData(input: string | unknown): AppData | null {
   if (value.weeklyPromise != null && !isWeeklyPromise(value.weeklyPromise)) return null;
   if (value.weeklyPromises !== undefined
     && !(Array.isArray(value.weeklyPromises) && value.weeklyPromises.every(isWeeklyPromise))) return null;
+  // A non-object seal map is corrupt. An object is normalized (bad dates dropped).
+  if (value.planSealed !== undefined
+    && (typeof value.planSealed !== 'object' || value.planSealed === null || Array.isArray(value.planSealed))) {
+    return null;
+  }
 
   const normalized = {
     ...value,
@@ -129,6 +141,7 @@ export function parseBackupData(input: string | unknown): AppData | null {
       ? normalizePromises([...value.weeklyPromises, ...(value.weeklyPromise ? [value.weeklyPromise] : [])])
       : normalizePromises(value.weeklyPromise ?? null),
     weeklyResults: value.weeklyResults ?? [],
+    planSealed: parsePlanSealed(value.planSealed),
   };
   return isValidAppData(normalized) ? normalized : null;
 }
@@ -153,13 +166,17 @@ export function appDataFromStorage(
   const json = {} as Record<string, unknown>;
   for (const field of BACKUP_JSON_FIELD_NAMES) {
     const raw = get(BACKUP_JSON_FIELDS[field].key);
+    if (field === 'planSealed') {
+      json[field] = parsePlanSealed(raw);
+      continue;
+    }
     json[field] = raw ? JSON.parse(raw) : BACKUP_JSON_FIELDS[field].empty;
   }
   const enabled = get(KEYS.NOTIFICATIONS_ENABLED);
   return {
     version: opts.appVersion,
     userId: get(KEYS.USER_ID) || opts.fallbackUserId,
-    ...(json as Pick<AppData, 'activities' | 'schedules' | 'deletedDefaultIds' | 'notificationSettings' | 'weeklyPromise' | 'weeklyPromises' | 'weeklyResults'>),
+    ...(json as Pick<AppData, 'activities' | 'schedules' | 'deletedDefaultIds' | 'notificationSettings' | 'weeklyPromise' | 'weeklyPromises' | 'weeklyResults' | 'planSealed'>),
     notificationsEnabled: enabled === null ? true : enabled === 'true',
     notificationLeadMinutes: parseStoredLeadMinutes(get(KEYS.NOTIFICATION_LEAD_MINUTES)),
     settingsPin: parseStoredPin(get(KEYS.SETTINGS_PIN)),
@@ -175,11 +192,15 @@ export function appDataFromStorage(
  */
 export function appDataToStorage(
   data: AppData,
-  current: { rewardExpansion?: RewardExpansion } = {},
+  current: { rewardExpansion?: RewardExpansion; planSealed?: PlanSealedFile } = {},
 ): { set: [string, string][]; remove: string[] } {
+  const mergedSeals = mergePlanSealed(
+    current.planSealed ?? emptyPlanSealed(),
+    data.planSealed ?? emptyPlanSealed(),
+  );
   const set: [string, string][] = BACKUP_JSON_FIELD_NAMES.map(field => [
     BACKUP_JSON_FIELDS[field].key,
-    JSON.stringify(data[field] ?? BACKUP_JSON_FIELDS[field].empty),
+    JSON.stringify(field === 'planSealed' ? mergedSeals : (data[field] ?? BACKUP_JSON_FIELDS[field].empty)),
   ]);
   set.push(
     [KEYS.USER_ID, data.userId],

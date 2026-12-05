@@ -35,10 +35,21 @@ export const KEYS = {
   /** '보상 확장' unlock (JSON RewardExpansion). Since schema v4. Backed up, kept on reset. */
   REWARD_EXPANSION: '@iharu.rewardExpansion',
   /**
+   * Per-date "내일 준비 끝" seals.
+   * JSON { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount? } } }.
+   * Since schema v6. Backed up; restore merges by date (earlier sealedAt wins).
+   */
+  PLAN_SEALED: '@iharu.planSealed',
+  /**
    * Weekly-result local notification. 'true' | 'false'; missing means on.
-   * A settings key only — not part of the backup schema (stays v5).
+   * A settings key only — not part of the backup schema (stays out of AppData).
    */
   WEEKLY_RESULT_NOTIFICATION: '@settings.weeklyResultNotification',
+  /**
+   * Daily 20:30 "내일 준비하기" reminder. 'true' | 'false'; missing means on.
+   * A settings key only — not part of the backup schema.
+   */
+  PLAN_AHEAD_NOTIFICATION: '@settings.planAheadNotification',
   /** JSON { notified, pending } so one week is not notified twice. Not backed up. */
   WEEKLY_RESULT_NOTIFICATION_STATE: '@iharu.weeklyResultNotificationState',
 } as const;
@@ -52,6 +63,7 @@ export const BACKUP_JSON_FIELDS = {
   weeklyPromise: { key: KEYS.WEEKLY_PROMISE, empty: null },
   weeklyPromises: { key: KEYS.WEEKLY_PROMISES, empty: [] as unknown[] },
   weeklyResults: { key: KEYS.WEEKLY_RESULTS, empty: [] as unknown[] },
+  planSealed: { key: KEYS.PLAN_SEALED, empty: { version: 1, dates: {} } as { version: 1; dates: Record<string, unknown> } },
 } as const;
 
 export type BackupJsonField = keyof typeof BACKUP_JSON_FIELDS;
@@ -90,4 +102,5 @@ export const RESET_KEYS: string[] = [
   KEYS.LAST_CELEBRATED_DAY,
   KEYS.WEEKLY_RESULT_NOTIFICATION,
   KEYS.WEEKLY_RESULT_NOTIFICATION_STATE,
+  KEYS.PLAN_AHEAD_NOTIFICATION,
 ];

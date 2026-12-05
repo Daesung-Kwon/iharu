@@ -11,6 +11,7 @@ import { Schedule, ScheduleItem, Activity } from '../types';
 import { getWeekdayDatesInWeek, migrateUtcSlicedScheduleDates, toLocalDateString } from '../utils/dateUtils';
 import { filterEditableDays } from '../utils/planActions';
 import { cancelActivityNotification, clearItemNotifications } from '../services/notificationService';
+import { syncPlanAheadNotifications } from '../services/planAheadNotification';
 import { KEYS, ensureSchema } from '../services/storage';
 import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from '../utils/scheduleUpdates';
 
@@ -115,6 +116,20 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     loadSchedules();
   }, [reloadFromStorage]);
+
+  // 20:30 "내일 준비하기". Schema has already run by the time schedules are loaded.
+  useEffect(() => {
+    if (!isLoaded) return;
+    syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+  }, [isLoaded]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+    });
+    return () => sub.remove();
+  }, []);
 
   // 일정 변경 시 AsyncStorage에 저장
   useEffect(() => {
