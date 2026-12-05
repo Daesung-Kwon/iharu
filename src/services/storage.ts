@@ -5,6 +5,8 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseAllowanceConfig, parseAllowanceLedger } from '../utils/allowanceLedger';
+import { parsePlanSealed } from '../utils/planAhead';
 import { parseStoredExpansion } from '../utils/rewardExpansion';
 import { AppData, appDataFromStorage, appDataToStorage, parseBackupData } from './backupData';
 import { BACKUP_READ_KEYS, KEYS, RESET_KEYS } from './storageKeys';
@@ -62,8 +64,19 @@ export const importAllData = async (data: unknown): Promise<boolean> => {
   }
 
   try {
-    const current = parseStoredExpansion(await AsyncStorage.getItem(KEYS.REWARD_EXPANSION));
-    const { set, remove } = appDataToStorage(parsed, { rewardExpansion: current });
+    const [expansionRaw, sealsRaw, configRaw, ledgerRaw] = await Promise.all([
+      AsyncStorage.getItem(KEYS.REWARD_EXPANSION),
+      AsyncStorage.getItem(KEYS.PLAN_SEALED),
+      AsyncStorage.getItem(KEYS.ALLOWANCE_CONFIG),
+      AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER),
+    ]);
+    const current = parseStoredExpansion(expansionRaw);
+    const planSealed = parsePlanSealed(sealsRaw);
+    const allowanceConfig = configRaw === null ? undefined : parseAllowanceConfig(configRaw);
+    const allowanceLedger = parseAllowanceLedger(ledgerRaw);
+    const { set, remove } = appDataToStorage(parsed, {
+      rewardExpansion: current, planSealed, allowanceConfig, allowanceLedger,
+    });
     await AsyncStorage.multiSet(set);
     if (remove.length > 0) await AsyncStorage.multiRemove(remove);
     await ensureSchema();

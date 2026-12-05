@@ -11,11 +11,20 @@ import { Schedule, ScheduleItem, Activity } from '../types';
 import { getWeekdayDatesInWeek, migrateUtcSlicedScheduleDates, toLocalDateString } from '../utils/dateUtils';
 import { filterEditableDays } from '../utils/planActions';
 import { cancelActivityNotification, clearItemNotifications } from '../services/notificationService';
+import { syncPlanAheadNotifications } from '../services/planAheadNotification';
 import { KEYS, ensureSchema } from '../services/storage';
 import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from '../utils/scheduleUpdates';
 
 const createScheduleItemId = (): string =>
   `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+function findScheduleItem(schedules: Schedule[], itemId: string): { date: string; item: ScheduleItem; items: ScheduleItem[] } | null {
+  for (const schedule of schedules) {
+    const item = schedule.items.find(row => row.id === itemId);
+    if (item) return { date: schedule.date, item, items: schedule.items };
+  }
+  return null;
+}
 
 interface CopyScheduleOptions {
   overwrite?: boolean;
@@ -115,6 +124,20 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     loadSchedules();
   }, [reloadFromStorage]);
+
+  // 20:30 "내일 준비하기". Schema has already run by the time schedules are loaded.
+  useEffect(() => {
+    if (!isLoaded) return;
+    syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+  }, [isLoaded]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+    });
+    return () => sub.remove();
+  }, []);
 
   // 일정 변경 시 AsyncStorage에 저장
   useEffect(() => {
@@ -246,8 +269,22 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (updates.status === 'completed' || updates.status === 'skipped') {
       void cancelActivityNotification(itemId);
     }
+    const nowIso = new Date().toISOString();
     // Only the schedule that holds the item is touched (was: every schedule's updatedAt).
-    setSchedules(prev => applyScheduleItemUpdate(prev, itemId, updates, new Date().toISOString()));
+    setSchedules(prev => {
+      const next = applyScheduleItemUpdate(prev, itemId, updates, nowIso);
+      if (updates.status === 'completed') {
+        const before = findScheduleItem(prev, itemId);
+        const after = findScheduleItem(next, itemId);
+        if (before && after && before.item.status !== 'completed' && after.item.status === 'completed') {
+          const completedIds = after.items.filter(item => item.status === 'completed').map(item => item.id);
+          void import('../services/allowanceStore')
+            .then(mod => mod.accrueCompletion(after.date, completedIds))
+            .catch(error => console.error('용돈 적립 실패:', error));
+        }
+      }
+      return next;
+    });
   }, []);
 
   const removeScheduleItem = useCallback((itemId: string) => {
