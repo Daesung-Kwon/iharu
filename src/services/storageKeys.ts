@@ -40,6 +40,13 @@ export const KEYS = {
    * Since schema v6. Backed up; restore merges by date (earlier sealedAt wins).
    */
   PLAN_SEALED: '@iharu.planSealed',
+  /** 용돈 rate. JSON { rate: 50|100|200, updatedAt }. Since schema v7. */
+  ALLOWANCE_CONFIG: '@iharu.allowanceConfig',
+  /**
+   * 용돈 장부. JSON AllowanceEntry[]. Since schema v7.
+   * Restore does not merge: the longer list wins, a tie keeps the device copy.
+   */
+  ALLOWANCE_LEDGER: '@iharu.allowanceLedger',
   /**
    * Weekly-result local notification. 'true' | 'false'; missing means on.
    * A settings key only — not part of the backup schema (stays out of AppData).
@@ -64,6 +71,8 @@ export const BACKUP_JSON_FIELDS = {
   weeklyPromises: { key: KEYS.WEEKLY_PROMISES, empty: [] as unknown[] },
   weeklyResults: { key: KEYS.WEEKLY_RESULTS, empty: [] as unknown[] },
   planSealed: { key: KEYS.PLAN_SEALED, empty: { version: 1, dates: {} } as { version: 1; dates: Record<string, unknown> } },
+  allowanceConfig: { key: KEYS.ALLOWANCE_CONFIG, empty: { rate: 100, updatedAt: '' } as { rate: number; updatedAt: string } },
+  allowanceLedger: { key: KEYS.ALLOWANCE_LEDGER, empty: [] as unknown[] },
 } as const;
 
 export type BackupJsonField = keyof typeof BACKUP_JSON_FIELDS;

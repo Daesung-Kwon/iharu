@@ -2,26 +2,26 @@
  * "내일 준비 끝" — a date is sealed once it was planned ahead.
  *
  * Storage `@iharu.planSealed` (schema v6), always written as:
- *   { version: 1, dates: { "YYYY-MM-DD": { sealedAt, itemCount? } } }
- * `sealedAt` is an ISO timestamp. `itemCount` is how many schedule items
- * the date had when it was sealed (so a later points ledger can score
- * "planned cards" without reconstructing a schedule that has since changed).
+ *   { version: 1, dates: { "YYYY-MM-DD": { sealedAt, itemCount?, items? } } }
+ * `sealedAt` is an ISO timestamp. `itemCount` is how many schedule items the
+ * date had. `items` is the snapshot in schedule order ({ itemId, activityId }).
+ * Cards added after the seal are not in the snapshot, so they earn no 용돈.
  *
- * A date with fewer than 2 schedule items cannot be sealed. Sealing again
- * does not move `sealedAt`. Restore merges by date; the earlier seal wins.
+ * A date with fewer than 2 schedule items cannot be sealed. Only a future
+ * date can be sealed. Sealing again does not move `sealedAt` or the snapshot.
+ * Restore merges by date; the earlier seal wins.
  *
- * UI/UX calls the storage-backed functions (optional store is for tests):
+ * UI/UX calls the storage-backed functions (optional store/today are for tests):
  *   isSealed(date) -> Promise<boolean>
  *   seal(date)     -> Promise<boolean>   true when the date is sealed afterward
  *   topActivities(n) -> Promise<Activity[]>
  * Pure helpers below stay free of AsyncStorage.
- *
- * `@iharu.pointsLedger` is not stored. See `PointsLedger` (type stub only).
  */
 import type { Activity } from '../types';
 import { DEFAULT_ACTIVITIES } from '../constants/defaultActivities';
 import { KEYS } from '../services/storageKeys';
 import { orderByUsage } from './activityPicker';
+import { toLocalDateString } from './dateUtils';
 
 export const PLAN_SEALED_VERSION = 1;
 /** A date needs at least this many schedule items before it can be sealed. */
@@ -31,35 +31,23 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Stable stamp for catalog defaults. Ids match ActivityContext (`default-0`…). */
 const CATALOG_STAMP = '1970-01-01T00:00:00.000Z';
 
+export interface PlanSealItem {
+  itemId: string;
+  activityId: string;
+}
+
 export interface PlanSealRecord {
   /** ISO timestamp when the date was sealed. */
   sealedAt: string;
   /** Schedule items on that date at seal time. Omitted only if unknown. */
   itemCount?: number;
+  /** Snapshot order. Items added after the seal are absent. */
+  items?: PlanSealItem[];
 }
 
 export interface PlanSealedFile {
   version: typeof PLAN_SEALED_VERSION;
   dates: Record<string, PlanSealRecord>;
-}
-
-/**
- * Type stub only. Nothing reads or writes `@iharu.pointsLedger`.
- * A later points design adds that key beside `@iharu.planSealed`
- * (entries: date, reason, amount) without migrating seals.
- */
-export interface PointsLedgerEntry {
-  /** Local YYYY-MM-DD the points apply to. */
-  date: string;
-  /** Why the points moved, e.g. a planned card or an achievement. */
-  reason: string;
-  /** Signed points. */
-  amount: number;
-}
-
-export interface PointsLedger {
-  version: 1;
-  entries: PointsLedgerEntry[];
 }
 
 export interface PlanAheadStore {
@@ -82,6 +70,19 @@ function isIsoTimestamp(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && Number.isFinite(Date.parse(value));
 }
 
+function readItems(value: unknown): PlanSealItem[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items: PlanSealItem[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+    const itemId = (row as { itemId?: unknown }).itemId;
+    const activityId = (row as { activityId?: unknown }).activityId;
+    if (typeof itemId !== 'string' || !itemId || typeof activityId !== 'string' || !activityId) continue;
+    items.push({ itemId, activityId });
+  }
+  return items;
+}
+
 function readRecord(value: unknown): PlanSealRecord | null {
   if (typeof value === 'string') return isIsoTimestamp(value) ? { sealedAt: value } : null;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
@@ -90,6 +91,10 @@ function readRecord(value: unknown): PlanSealRecord | null {
   const record: PlanSealRecord = { sealedAt: row.sealedAt };
   if (typeof row.itemCount === 'number' && Number.isInteger(row.itemCount) && row.itemCount >= 0) {
     record.itemCount = row.itemCount;
+  }
+  if ('items' in row) {
+    const items = readItems(row.items);
+    if (items) record.items = items;
   }
   return record;
 }
@@ -132,8 +137,23 @@ function isStoredRecord(value: unknown): boolean {
   const record = readRecord(value);
   if (!record) return false;
   const keys = Object.keys(value as object);
-  const allowed = new Set(record.itemCount == null ? ['sealedAt'] : ['sealedAt', 'itemCount']);
-  return keys.length === allowed.size && keys.every(key => allowed.has(key));
+  const allowed = new Set<string>(['sealedAt']);
+  if (record.itemCount != null) allowed.add('itemCount');
+  if (record.items) allowed.add('items');
+  if (keys.length !== allowed.size || keys.some(key => !allowed.has(key))) return false;
+  if (!record.items) return true;
+  const rawItems = (value as { items?: unknown }).items;
+  if (!Array.isArray(rawItems) || rawItems.length !== record.items.length) return false;
+  return rawItems.every((row, index) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+    const keysOfItem = Object.keys(row as object);
+    const item = row as PlanSealItem;
+    return keysOfItem.length === 2
+      && keysOfItem.includes('itemId')
+      && keysOfItem.includes('activityId')
+      && item.itemId === record.items?.[index].itemId
+      && item.activityId === record.items?.[index].activityId;
+  });
 }
 
 export function isPlanSealedFile(value: unknown): value is PlanSealedFile {
@@ -152,26 +172,35 @@ export function isDateSealed(file: PlanSealedFile, date: string): boolean {
 
 export type SealResult =
   | { ok: true; sealed: PlanSealedFile; already: boolean }
-  | { ok: false; reason: 'bad_date' | 'too_few_items' };
+  | { ok: false; reason: 'bad_date' | 'too_few_items' | 'not_future' };
 
-/** Pure seal. Already-sealed dates stay as they are, even if items later drop below 2. */
+/**
+ * Pure seal. Already-sealed dates stay as they are, even if items later drop below 2.
+ * When `today` is set, today and earlier dates are refused (`not_future`).
+ */
 export function sealDate(
   file: PlanSealedFile,
   date: string,
   itemCount: number,
   nowIso: string,
+  opts?: { today?: string; items?: PlanSealItem[] },
 ): SealResult {
   if (!isLocalDateKey(date)) return { ok: false, reason: 'bad_date' };
+  if (opts?.today && isLocalDateKey(opts.today) && date <= opts.today) {
+    return { ok: false, reason: 'not_future' };
+  }
   if (file.dates[date]) return { ok: true, sealed: file, already: true };
   if (!Number.isInteger(itemCount) || itemCount < MIN_ITEMS_TO_SEAL) {
     return { ok: false, reason: 'too_few_items' };
   }
+  const record: PlanSealRecord = { sealedAt: nowIso, itemCount };
+  if (opts?.items && opts.items.length > 0) record.items = opts.items.map(item => ({ ...item }));
   return {
     ok: true,
     already: false,
     sealed: {
       version: PLAN_SEALED_VERSION,
-      dates: { ...file.dates, [date]: { sealedAt: nowIso, itemCount } },
+      dates: { ...file.dates, [date]: record },
     },
   };
 }
@@ -203,6 +232,41 @@ export function mergePlanSealed(local: PlanSealedFile, incoming: PlanSealedFile)
     }
   }
   return { version: PLAN_SEALED_VERSION, dates };
+}
+
+/** Snapshot order: orderIndex, then the order the rows were stored. */
+export function snapshotScheduleItems(raw: string | null, date: string): PlanSealItem[] {
+  if (!raw || !isLocalDateKey(date)) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const rows: { itemId: string; activityId: string; orderIndex: number; pos: number }[] = [];
+    let pos = 0;
+    for (const row of parsed) {
+      if (!row || typeof row !== 'object' || (row as { date?: unknown }).date !== date) continue;
+      const items = (row as { items?: unknown }).items;
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const index = pos++;
+        if (!item || typeof item !== 'object') continue;
+        const itemId = (item as { id?: unknown }).id;
+        const activityId = (item as { activityId?: unknown }).activityId
+          ?? (item as { activity?: { id?: unknown } }).activity?.id;
+        const orderIndex = (item as { orderIndex?: unknown }).orderIndex;
+        if (typeof itemId !== 'string' || !itemId || typeof activityId !== 'string' || !activityId) continue;
+        rows.push({
+          itemId,
+          activityId,
+          orderIndex: typeof orderIndex === 'number' ? orderIndex : index,
+          pos: index,
+        });
+      }
+    }
+    rows.sort((a, b) => a.orderIndex - b.orderIndex || a.pos - b.pos);
+    return rows.map(({ itemId, activityId }) => ({ itemId, activityId }));
+  } catch {
+    return [];
+  }
 }
 
 /** Item rows on `date`, summed across duplicate schedule rows. */
@@ -266,17 +330,27 @@ export async function isSealed(date: string, store: PlanAheadStore = defaultStor
 }
 
 /**
- * Seal `date` when it has at least 2 schedule items.
+ * Seal a future `date` when it has at least 2 schedule items.
  * Returns true if the date is sealed afterward (including when it already was).
- * A new seal also refreshes the 20:30 reminder so a sealed tomorrow is not pinged.
+ * A new seal pays plan cards from the snapshot and refreshes the 20:30 reminder.
+ * `today` is for tests; production uses the local calendar day.
  */
-export async function seal(date: string, store: PlanAheadStore = defaultStore): Promise<boolean> {
+export async function seal(
+  date: string,
+  store: PlanAheadStore = defaultStore,
+  today = toLocalDateString(new Date()),
+): Promise<boolean> {
   const current = await loadPlanSealed(store);
   if (isDateSealed(current, date)) return true;
-  const itemCount = scheduleItemCount(await store.getItem(KEYS.SCHEDULES), date);
-  const result = sealDate(current, date, itemCount, new Date().toISOString());
+  const raw = await store.getItem(KEYS.SCHEDULES);
+  const itemCount = scheduleItemCount(raw, date);
+  const items = snapshotScheduleItems(raw, date);
+  const nowIso = new Date().toISOString();
+  const result = sealDate(current, date, itemCount, nowIso, { today, items });
   if (!result.ok) return false;
   await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(result.sealed));
+  const { accruePlanCards } = await import('../services/allowanceStore');
+  await accruePlanCards(date, items, { store, today, nowIso });
   if (store === defaultStore) {
     void import('../services/planAheadNotification')
       .then(mod => mod.syncPlanAheadNotifications())

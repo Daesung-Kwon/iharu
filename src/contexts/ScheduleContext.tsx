@@ -18,6 +18,14 @@ import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from
 const createScheduleItemId = (): string =>
   `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
+function findScheduleItem(schedules: Schedule[], itemId: string): { date: string; item: ScheduleItem; items: ScheduleItem[] } | null {
+  for (const schedule of schedules) {
+    const item = schedule.items.find(row => row.id === itemId);
+    if (item) return { date: schedule.date, item, items: schedule.items };
+  }
+  return null;
+}
+
 interface CopyScheduleOptions {
   overwrite?: boolean;
 }
@@ -261,8 +269,22 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (updates.status === 'completed' || updates.status === 'skipped') {
       void cancelActivityNotification(itemId);
     }
+    const nowIso = new Date().toISOString();
     // Only the schedule that holds the item is touched (was: every schedule's updatedAt).
-    setSchedules(prev => applyScheduleItemUpdate(prev, itemId, updates, new Date().toISOString()));
+    setSchedules(prev => {
+      const next = applyScheduleItemUpdate(prev, itemId, updates, nowIso);
+      if (updates.status === 'completed') {
+        const before = findScheduleItem(prev, itemId);
+        const after = findScheduleItem(next, itemId);
+        if (before && after && before.item.status !== 'completed' && after.item.status === 'completed') {
+          const completedIds = after.items.filter(item => item.status === 'completed').map(item => item.id);
+          void import('../services/allowanceStore')
+            .then(mod => mod.accrueCompletion(after.date, completedIds))
+            .catch(error => console.error('용돈 적립 실패:', error));
+        }
+      }
+      return next;
+    });
   }, []);
 
   const removeScheduleItem = useCallback((itemId: string) => {

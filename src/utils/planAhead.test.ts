@@ -137,8 +137,10 @@ test('scheduleItemCount sums rows for that date only', () => {
 
 test('seal refuses fewer than 2 items and is idempotent once stored', async () => {
   const thin = memory({ [KEYS.SCHEDULES]: schedules([{ date: '2026-12-06', activityIds: [], items: 1 }]) });
-  assert.equal(await seal('2026-12-06', thin), false);
+  assert.equal(await seal('2026-12-06', thin, '2026-12-05'), false);
   assert.equal(await isSealed('2026-12-06', thin), false);
+  assert.equal(await seal('2026-12-05', thin, '2026-12-05'), false);
+  assert.equal(await seal('2026-12-04', thin, '2026-12-05'), false);
   assert.equal(thin.data.has(KEYS.PLAN_SEALED), false);
 
   const ready = memory({
@@ -147,16 +149,42 @@ test('seal refuses fewer than 2 items and is idempotent once stored', async () =
       { date: '2026-12-06', activityIds: [], items: 1 },
     ]),
   });
-  assert.equal(await seal('2026-12-06', ready), true);
+  assert.equal(await seal('2026-12-06', ready, '2026-12-05'), true);
   assert.equal(await isSealed('2026-12-06', ready), true);
   const stored = ready.data.get(KEYS.PLAN_SEALED)!;
   const parsed = parsePlanSealed(stored);
   assert.equal(parsed.version, 1);
   assert.equal(parsed.dates['2026-12-06'].itemCount, 2);
   assert.ok(parsed.dates['2026-12-06'].sealedAt);
-  assert.equal(await seal('2026-12-06', ready), true);
+  assert.equal(await seal('2026-12-06', ready, '2026-12-05'), true);
   assert.equal(ready.data.get(KEYS.PLAN_SEALED), stored);
-  assert.equal(await seal('2026-02-31', ready), false);
+  assert.equal(await seal('2026-02-31', ready, '2026-12-05'), false);
+});
+
+test('sealing a future day pays 1R per unique activity and does not pay again', async () => {
+  const store = memory({
+    [KEYS.SCHEDULES]: JSON.stringify([{
+      date: '2026-12-06',
+      items: [
+        { id: 'i1', activityId: 'play', orderIndex: 0 },
+        { id: 'i2', activityId: 'play', orderIndex: 1 },
+        { id: 'i3', activityId: 'read', orderIndex: 2 },
+      ],
+    }]),
+  });
+  assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+  const ledger = JSON.parse(store.data.get(KEYS.ALLOWANCE_LEDGER)!) as { amount: number; activityId: string }[];
+  assert.deepEqual(ledger.map(entry => entry.activityId), ['play', 'read']);
+  assert.equal(ledger.reduce((sum, entry) => sum + entry.amount, 0), 200);
+  const before = store.data.get(KEYS.ALLOWANCE_LEDGER);
+  assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+  assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), before);
+  const snap = JSON.parse(store.data.get(KEYS.PLAN_SEALED)!).dates['2026-12-06'].items;
+  assert.deepEqual(snap, [
+    { itemId: 'i1', activityId: 'play' },
+    { itemId: 'i2', activityId: 'play' },
+    { itemId: 'i3', activityId: 'read' },
+  ]);
 });
 
 test('visible activities drop deleted defaults and a default that was customized', () => {
