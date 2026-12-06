@@ -142,6 +142,8 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
   }, [isLoaded]);
 
+  // Foreground recheck: read permission and reconcile. `sync` never prompts.
+  // A grant plus stored intent schedules; a revoke cancels plan-ahead only.
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
