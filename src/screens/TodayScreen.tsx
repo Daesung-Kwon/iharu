@@ -69,7 +69,7 @@ import {
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes } from '../utils/planList';
 import { isPlanTargetStale, isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
-import { getBalance, getRate } from '../services/allowanceStore';
+import { getBalance, getRate, subscribeLedger } from '../services/allowanceStore';
 import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
 import {
@@ -148,6 +148,8 @@ export default function TodayScreen() {
   const [timeOpen, setTimeOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<AllowanceEntry[]>([]);
+  const historyOpenRef = useRef(false);
+  historyOpenRef.current = historyOpen;
   const [tomorrowCards, setTomorrowCards] = useState<Activity[]>([]);
   const [cardsReady, setCardsReady] = useState(false);
   const [allowanceRate, setAllowanceRate] = useState(DEFAULT_ALLOWANCE_RATE);
@@ -228,6 +230,22 @@ export default function TodayScreen() {
     };
     return subscribePlanSeals(refresh);
   }, [tomorrowKey]);
+
+  // Completion pays inside the schedule update and does not seal or unseal.
+  // The balance line and the open history list follow that write.
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      getBalance()
+        .then(value => { if (alive) setBalance(value); })
+        .catch(() => {});
+      if (!historyOpenRef.current) return;
+      AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
+        .then(raw => { if (alive) setHistory(parseAllowanceLedger(raw).slice(-5).reverse()); })
+        .catch(() => {});
+    };
+    return subscribeLedger(refresh);
+  }, []);
 
   useEffect(() => {
     if (!planTargetKey || !(tomorrowOpen || timeOpen)) return;
@@ -522,7 +540,7 @@ export default function TodayScreen() {
     return true;
   };
   const sealTomorrow = async () => {
-    const ok = await seal(sheetKey);
+    const ok = await seal(sheetKey, undefined, undefined, sheetItems);
     if (ok) {
       setTomorrowSealed(true);
       setTomorrowOpen(false);

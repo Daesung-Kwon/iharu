@@ -6,7 +6,7 @@ import {
   countingCards, DAY_BONUS_UNITS, entriesForCompletion, entriesForSeal, formatAllowanceWon,
   MAX_COUNTING_CARDS, MAX_R_PER_DAY, MAX_R_PER_WEEK, netPlanCardAmount, PLAN_CARD_UNITS,
 } from './allowancePoints';
-import { balanceOf, chooseConfig, chooseLedger, planAdjust, planPayout, AllowanceEntry } from './allowanceLedger';
+import { balanceOf, chooseConfig, legacyLedgerId, mergeLedger, parseAllowanceLedger, planAdjust, planPayout, AllowanceEntry } from './allowanceLedger';
 
 const today = '2026-12-05';
 const tomorrow = '2026-12-06';
@@ -118,16 +118,39 @@ test('payout subtracts a step of 50 up to the balance; adjust needs a reason and
   assert.equal(planAdjust(entries, 50, '  ', { today, nowIso: now, id: 'adjust-3', rate: 50 }).ok, false);
 });
 
-test('restore takes the longer ledger and does not merge lines', () => {
-  const line = (id: string): AllowanceEntry => ({
-    id, at: now, kind: 'payout', date: today, amount: -100, note: id, rateSnapshot: 100,
+test('R5 restore unions the ledger by id and keeps a payout from either side', () => {
+  const acc = (id: string, amount = 100): AllowanceEntry => ({
+    id, at: now, kind: 'plan_card', date: today, amount, itemId: id, activityId: 'a', rateSnapshot: 100,
   });
-  const local = [line('a'), line('b')];
-  const incoming = [line('a'), line('c'), line('d')];
-  assert.deepEqual(chooseLedger(local, incoming).map(entry => entry.id), ['a', 'c', 'd']);
-  assert.deepEqual(chooseLedger(incoming, local).map(entry => entry.id), ['a', 'c', 'd']);
-  const otherTie = [line('x'), line('y')];
-  assert.deepEqual(chooseLedger(local, otherTie).map(entry => entry.id), ['a', 'b']);
+  const payout: AllowanceEntry = {
+    id: 'payout-1', at: now, kind: 'payout', date: today, amount: -300, note: '현금', rateSnapshot: 100,
+  };
+  const local = [acc('a1'), acc('a2'), acc('a3'), payout];
+  const backup = [acc('a1'), acc('a2'), acc('a3'), acc('b4'), acc('b5')];
+  const merged = mergeLedger(local, backup);
+  assert.equal(merged.filter(entry => entry.kind === 'payout').length, 1);
+  assert.equal(merged.filter(entry => entry.id === 'payout-1').length, 1);
+  assert.equal(balanceOf(local), 0);
+  assert.equal(balanceOf(merged), 200);
+  const otherWay = mergeLedger(backup, local);
+  assert.equal(otherWay.filter(entry => entry.id === 'payout-1').length, 1);
+  assert.equal(balanceOf(otherWay), 200);
+  assert.equal(new Set(merged.map(entry => entry.id)).size, merged.length);
+  const sameId = mergeLedger(
+    [{ ...payout, amount: -300 }],
+    [{ ...payout, amount: -100 }],
+  );
+  assert.equal(sameId.length, 1);
+  assert.equal(sameId[0].amount, -300);
+  const bare = {
+    at: now, kind: 'payout', date: today, amount: -100, note: '현금', rateSnapshot: 100,
+  };
+  const parsed = parseAllowanceLedger([bare, { ...bare }]);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].id, legacyLedgerId({
+    kind: 'payout', date: today, amount: -100, at: now, note: '현금', rateSnapshot: 100,
+  }));
+  assert.equal(mergeLedger(parsed, parseAllowanceLedger([bare])).length, 1);
   assert.deepEqual(
     chooseConfig({ rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' }, { rate: 50, updatedAt: '2026-12-01T00:00:00.000Z' }),
     { rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' },

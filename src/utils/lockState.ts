@@ -6,8 +6,8 @@
  * off      - no PIN: settings are open.
  * locked   - PIN set and not entered this visit: show the gate.
  * unlocked - PIN set and entered: settings are open until they leave or
- *            background. Turning the lock on (or restoring a backup that
- *            has a PIN) locks right away so the parent sees it working.
+ *            background. Turning the lock on locks right away so the parent
+ *            sees it working. Restore does not change the lock or the PIN.
  */
 export type LockState = 'loading' | 'off' | 'locked' | 'unlocked';
 
@@ -19,7 +19,7 @@ export type LockEvent =
   | { type: 'DISABLED' }
   /** Forgot PIN: the parent check passed and the PIN was removed. */
   | { type: 'RECOVERED' }
-  /** Restore or reset finished: follow the PIN the data now has. */
+  /** Reset finished: follow the PIN the data now has. Restore does not send this. */
   | { type: 'DATA_REPLACED'; hasPin: boolean };
 
 export function lockReducer(state: LockState, event: LockEvent): LockState {
