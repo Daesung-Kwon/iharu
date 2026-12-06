@@ -206,6 +206,38 @@ function futureSchedules() {
   }]);
 }
 
+test('seal uses the rows it is given when storage is still one card behind', async () => {
+  const store = memory({
+    [KEYS.SCHEDULES]: JSON.stringify([{
+      date: '2026-12-06',
+      items: [{ id: 'i1', activityId: 'play', orderIndex: 0 }],
+    }]),
+  });
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), false);
+    const ok = await seal('2026-12-06', store, '2026-12-05', [
+      { id: 'i1', activityId: 'play', orderIndex: 0 },
+      { id: 'i2', activityId: 'read', orderIndex: 1 },
+    ]);
+    assert.equal(ok, true);
+    const snap = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'];
+    assert.equal(snap.itemCount, 2);
+    assert.deepEqual(snap.items, [
+      { itemId: 'i1', activityId: 'play' },
+      { itemId: 'i2', activityId: 'read' },
+    ]);
+    assert.equal(balanceOf(ledgerOf(store)), 200);
+    const src = readFileSync('src/utils/planAhead.ts', 'utf8');
+    assert.match(src, /flushScheduleSaves/);
+    const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
+    assert.match(today, /seal\(sheetKey, undefined, undefined, sheetItems\)/);
+    assert.match(today, /subscribeLedger/);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
 test('seal returns before a permission request that never resolves', async () => {
   const store = memory({ [KEYS.SCHEDULES]: futureSchedules() });
   let requestStarted = false;

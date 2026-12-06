@@ -27,7 +27,7 @@ import {
   cancelAllNotifications,
   rescheduleUpcomingNotifications,
 } from '../services/notificationService';
-import { getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
+import { allowanceParentGateOpen, getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
 import {
   loadPlanAheadNotificationEnabled,
   savePlanAheadNotificationEnabled,
@@ -62,7 +62,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from '../components/Toast';
 import { BACKUP_SHARE_CLOSED_MESSAGE, formatLastBackup } from '../utils/lastBackup';
 import { DEVICE_MOVE_COPY } from '../utils/deviceMove';
-import { decidePinStep } from '../utils/pinFlow';
+import { decidePinStep, decideRestoreGate } from '../utils/pinFlow';
 import { lockReducer, lockView } from '../utils/lockState';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
 
@@ -145,6 +145,8 @@ export default function ProfileScreen() {
   );
   const [recovery, setRecovery] = useState<RecoveryState>(initialRecovery);
   const [pendingPin, setPendingPin] = useState('');
+  const restoreAfterPin = useRef(false);
+  const beginRestoreRef = useRef<() => Promise<void>>(async () => {});
   const [pinError, setPinError] = useState('');
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -182,6 +184,7 @@ export default function ProfileScreen() {
   // Leaving the tab or backgrounding the app re-locks and closes any PIN
   // step, so the gate is already up when the screen is seen again.
   const leave = useCallback(() => {
+    restoreAfterPin.current = false;
     dispatchLock({ type: 'LEAVE' });
     setPinModal(null);
     setPendingPin('');
@@ -319,11 +322,18 @@ export default function ProfileScreen() {
       case 'error':
         setPinError(decision.message);
         return;
-      case 'unlocked':
+      case 'unlocked': {
+        const resumeRestore = restoreAfterPin.current;
+        restoreAfterPin.current = false;
         setPinError('');
         dispatchLock({ type: 'UNLOCK_OK' });
         setPinModal(null);
+        // Let the PIN modal finish closing before the restore confirm.
+        if (resumeRestore && allowanceParentGateOpen()) {
+          setTimeout(() => { void beginRestoreRef.current(); }, 450);
+        }
         return;
+      }
       case 'toConfirm':
         setPinError('');
         setPendingPin(decision.pendingPin);
@@ -457,8 +467,8 @@ export default function ProfileScreen() {
     }
   };
 
-  // 데이터 복원
-  const handleRestore = async () => {
+  // 데이터 복원. A set PIN is entered again before the file picker.
+  const beginRestore = async () => {
     try {
       Alert.alert(
         '데이터 복원',
@@ -532,6 +542,17 @@ export default function ProfileScreen() {
       console.error('Restore error:', error);
       showToast('복원하지 못했어요. 다시 시도해 주세요');
     }
+  };
+  beginRestoreRef.current = beginRestore;
+
+  const handleRestore = () => {
+    if (decideRestoreGate(storedPin != null) === 'needPin' || (storedPin != null && !allowanceParentGateOpen())) {
+      restoreAfterPin.current = true;
+      setPinError('');
+      setPinModal('unlock');
+      return;
+    }
+    void beginRestore();
   };
 
   // 데이터 초기화
@@ -913,7 +934,10 @@ export default function ProfileScreen() {
 
       <PinLockModal
         visible={pinModal !== null && pinModal !== 'recover'}
-        onForgot={pinModal === 'unlock' ? () => openRecover(true) : undefined}
+        onForgot={pinModal === 'unlock' ? () => {
+          restoreAfterPin.current = false;
+          openRecover(true);
+        } : undefined}
         stepKey={pinModal ?? 'closed'}
         title={
           pinModal === 'unlock' ? '잠금 풀기'
@@ -931,6 +955,7 @@ export default function ProfileScreen() {
         confirmLabel={pinModal === 'remove' ? '잠금 끄기' : '확인'}
         errorText={pinError}
         onCancel={() => {
+          restoreAfterPin.current = false;
           setPinModal(null);
           setPinError('');
         }}
