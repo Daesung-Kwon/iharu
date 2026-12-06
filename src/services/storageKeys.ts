@@ -57,6 +57,12 @@ export const KEYS = {
    * A settings key only — not part of the backup schema.
    */
   PLAN_AHEAD_NOTIFICATION: '@settings.planAheadNotification',
+  /**
+   * 'true' once a schedule pass has shown the 내일 준비하기 permission
+   * dialog. Stops a default-on switch from asking on every launch.
+   * Not backed up.
+   */
+  PLAN_AHEAD_PERMISSION_ASKED: '@settings.planAheadPermissionAsked',
   /** JSON { notified, pending } so one week is not notified twice. Not backed up. */
   WEEKLY_RESULT_NOTIFICATION_STATE: '@iharu.weeklyResultNotificationState',
 } as const;
@@ -112,4 +118,5 @@ export const RESET_KEYS: string[] = [
   KEYS.WEEKLY_RESULT_NOTIFICATION,
   KEYS.WEEKLY_RESULT_NOTIFICATION_STATE,
   KEYS.PLAN_AHEAD_NOTIFICATION,
+  KEYS.PLAN_AHEAD_PERMISSION_ASKED,
 ];

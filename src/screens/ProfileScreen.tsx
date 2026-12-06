@@ -31,6 +31,7 @@ import { setAllowanceParentGate } from '../services/allowanceStore';
 import {
   loadPlanAheadNotificationEnabled,
   savePlanAheadNotificationEnabled,
+  requestPlanAheadPermission,
   syncPlanAheadNotifications,
 } from '../services/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
@@ -262,7 +263,7 @@ export default function ProfileScreen() {
       }
       return;
     }
-    const ok = await requestNotificationPermissions();
+    const ok = await requestPlanAheadPermission();
     if (!ok) {
       setPlanAheadOn(false);
       try {

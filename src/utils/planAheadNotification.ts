@@ -41,6 +41,42 @@ export function parsePlanAheadNotificationEnabled(stored: string | null | undefi
   return stored !== 'false';
 }
 
+export interface OsNotificationPermission {
+  status: 'granted' | 'denied' | 'undetermined';
+  /**
+   * Android 13+ reports `denied` before the first prompt while this is still
+   * true. A real block is `denied` with this false.
+   */
+  canAskAgain: boolean;
+}
+
+/** `sync` is a schedule pass. `enable` is the user turning the switch on. */
+export type PlanAheadPermissionIntent = 'sync' | 'enable';
+
+export type PlanAheadPermissionAction = 'schedule' | 'request' | 'skip';
+
+/**
+ * Whether this pass may show the OS permission dialog.
+ *
+ * Granted always schedules and never asks. A permanent denial
+ * (`denied` and `canAskAgain` false) never asks. An askable denial
+ * (Android before the first prompt) asks from a schedule pass only once,
+ * so a default-on switch does not prompt on every launch. Turning the
+ * switch on asks again while the OS still allows it.
+ */
+export function decidePlanAheadPermission(
+  permission: OsNotificationPermission,
+  intent: PlanAheadPermissionIntent,
+  promptedFromSync: boolean,
+): { action: PlanAheadPermissionAction; markPrompted: boolean } {
+  if (permission.status === 'granted') return { action: 'schedule', markPrompted: false };
+  const askable = permission.status === 'undetermined' || permission.canAskAgain === true;
+  if (!askable) return { action: 'skip', markPrompted: false };
+  if (intent === 'enable') return { action: 'request', markPrompted: false };
+  if (promptedFromSync) return { action: 'skip', markPrompted: false };
+  return { action: 'request', markPrompted: true };
+}
+
 export function planAheadNotificationId(eveningDate: string): string {
   return `${PLAN_AHEAD_NOTIFICATION_PREFIX}${eveningDate}`;
 }
