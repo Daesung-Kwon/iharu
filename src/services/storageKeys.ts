@@ -58,8 +58,9 @@ export const KEYS = {
    */
   PLAN_AHEAD_NOTIFICATION: '@settings.planAheadNotification',
   /**
-   * 'true' once sealing a future day has shown the 내일 준비하기
-   * permission dialog. Schedule passes never ask. Not backed up.
+   * 'true' after the seal-time permission dialog has been answered.
+   * Not set if that dialog is still open or the request throws.
+   * Schedule passes never ask. Not backed up.
    */
   PLAN_AHEAD_PERMISSION_ASKED: '@settings.planAheadPermissionAsked',
   /** JSON { notified, pending } so one week is not notified twice. Not backed up. */

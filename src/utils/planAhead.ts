@@ -55,6 +55,16 @@ export interface PlanAheadStore {
   setItem(key: string, value: string): Promise<void>;
 }
 
+/** Runs after a new seal is stored. Tests replace it; production asks then schedules. */
+export type PlanAheadAfterSeal = () => Promise<void>;
+
+let afterSealForTests: PlanAheadAfterSeal | null = null;
+
+/** Test hook. Pass null to restore the real notification follow-up. */
+export function setPlanAheadAfterSealForTests(next: PlanAheadAfterSeal | null): void {
+  afterSealForTests = next;
+}
+
 export function emptyPlanSealed(): PlanSealedFile {
   return { version: PLAN_SEALED_VERSION, dates: {} };
 }
@@ -332,7 +342,8 @@ export async function isSealed(date: string, store: PlanAheadStore = defaultStor
 /**
  * Seal a future `date` when it has at least 2 schedule items.
  * Returns true if the date is sealed afterward (including when it already was).
- * A new seal pays plan cards from the snapshot and refreshes the 20:30 reminder.
+ * A new seal pays plan cards from the snapshot, then returns. The permission
+ * dialog and the 20:30 reminder run afterwards and do not delay this result.
  * `today` is for tests; production uses the local calendar day.
  */
 export async function seal(
@@ -351,17 +362,22 @@ export async function seal(
   await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(result.sealed));
   const { accruePlanCards } = await import('../services/allowanceStore');
   await accruePlanCards(date, items, { store, today, nowIso });
-  if (store === defaultStore) {
-    try {
-      const mod = await import('../services/planAheadNotification');
-      // Ask here, not at launch: the child just sealed a future day.
-      await mod.promptPlanAheadForPlanning();
-      await mod.syncPlanAheadNotifications();
-    } catch (error) {
-      console.error('내일 준비 알림 동기화 실패:', error);
-    }
+  // The seal and the +원 lines are already stored. The system dialog must
+  // not keep the child waiting, and a denial must not undo them.
+  const followUp = afterSealForTests ?? (store === defaultStore ? followUpPlanAhead : null);
+  if (followUp) {
+    void Promise.resolve()
+      .then(followUp)
+      .catch(error => console.error('내일 준비 알림 동기화 실패:', error));
   }
   return true;
+}
+
+function followUpPlanAhead(): Promise<void> {
+  return import('../services/planAheadNotification').then(async mod => {
+    await mod.promptPlanAheadForPlanning();
+    await mod.syncPlanAheadNotifications();
+  });
 }
 
 type UsageSchedule = { date: string; items: { activityId?: string; activity?: { id: string } }[] };
