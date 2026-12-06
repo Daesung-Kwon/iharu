@@ -219,6 +219,7 @@ describe('phase-1 UI wiring', () => {
     assert.ok(today.includes("from '../services/allowanceStore'"));
     assert.ok(today.includes('subscribeLedger'));
     assert.match(today, /seal\(sheetKey, undefined, undefined, sheetItems\)/);
+    assert.match(today, /sealed=\{tomorrowSealed === true\}/);
     assert.ok(profile.includes('setAllowanceParentGate'));
     assert.ok(profile.includes("from '../services/allowanceStore'"));
     assert.match(today, /const showPromise = false/);
