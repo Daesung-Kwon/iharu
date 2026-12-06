@@ -756,7 +756,9 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel={REWARD_COPY.enableLock}
             >
+              <SettingsIcon name="ih-lock-open" />
               <Text style={styles.settingText}>{REWARD_COPY.enableLock}</Text>
+              <SettingsIcon name="ih-chevron" size={24} />
             </Pressable>
           )}
           {expansionShown && (
