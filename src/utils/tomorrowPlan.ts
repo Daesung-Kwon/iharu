@@ -37,6 +37,7 @@ export const REWARD_COPY = {
   payoutMemoHint: '메모를 적어 주세요',
   payoutFailed: '지금은 지급할 수 없어요',
   close: '닫기',
+  reedit: '다시 고치기',
 } as const;
 
 /** Small label on a tomorrow card, e.g. "+100원". */
@@ -91,6 +92,17 @@ export function placedProgressCopy(count: number): string {
 /** Chip accessibility label. The full name is kept so a long name is still announced. */
 export function placedChipLabel(name: string): string {
   return `${name}, 누르면 빼기`;
+}
+
+/** Sealed-sheet title. N is the number of distinct activities still placed. */
+export function sealedSummaryCopy(count: number): string {
+  const n = Number.isInteger(count) && count > 0 ? count : 0;
+  return `내일 준비 끝, ${n}개`;
+}
+
+/** The seal control is only for a date that is not sealed yet. */
+export function showSealControl(sealed: boolean): boolean {
+  return !sealed;
 }
 
 /** Whole won, a multiple of 50. Null when empty, zero, or off-step. */

@@ -23,6 +23,8 @@ import {
   formatRateBadge,
   placedChipLabel,
   placedProgressCopy,
+  sealedSummaryCopy,
+  showSealControl,
 } from '../utils/tomorrowPlan';
 import {
   distinctActivityIds,
@@ -60,6 +62,8 @@ type Props = {
   onSeal: () => Promise<boolean>;
   onCreateActivity: () => void;
   catalogReady: boolean;
+  /** Target date is already sealed. The sheet opens read-only until 다시 고치기. */
+  sealed?: boolean;
 };
 
 const SHORT_SCREEN = 700;
@@ -80,6 +84,7 @@ export default function TomorrowSheet({
   onEditTime,
   onSeal,
   onCreateActivity,
+  sealed = false,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -87,12 +92,15 @@ export default function TomorrowSheet({
   const [note, setNote] = useState('');
   const [sealing, setSealing] = useState(false);
   const [listMode, setListMode] = useState(false);
+  const [reedit, setReedit] = useState(false);
   // seal() may show the OS notification dialog and only resolves after it.
   // A ref blocks a second tap before React re-renders the disabled button.
   const sealingRef = useRef(false);
   const compact = height <= SHORT_SCREEN;
   const distinctIds = distinctActivityIds(items);
-  const canSeal = canFinishTomorrow(distinctIds.length) && !sealing;
+  const sealedSummary = sealed && !reedit;
+  const allowSeal = showSealControl(sealed);
+  const canSeal = allowSeal && canFinishTomorrow(distinctIds.length) && !sealing;
   const atCap = items.length >= SHEET_ITEM_CAP;
   const catalog = new Map<string, Activity>();
   for (const activity of [...allActivities, ...activities]) {
@@ -121,6 +129,7 @@ export default function TomorrowSheet({
   useEffect(() => {
     if (!visible) {
       setListMode(false);
+      setReedit(false);
       setNote('');
     }
   }, [visible]);
@@ -195,9 +204,19 @@ export default function TomorrowSheet({
                 <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
               </Pressable>
             ) : null}
-            <Text style={[modalStyles.title, styles.title]} numberOfLines={1}>
-              {listMode ? SHEET_OTHER_ACTIVITY : REWARD_COPY.tomorrowCard}
-            </Text>
+            {sealedSummary ? (
+              <Text
+                testID="tomorrow-sealed-summary"
+                style={[modalStyles.title, styles.title]}
+                numberOfLines={1}
+              >
+                {sealedSummaryCopy(distinctIds.length)}
+              </Text>
+            ) : (
+              <Text style={[modalStyles.title, styles.title]} numberOfLines={1}>
+                {listMode ? SHEET_OTHER_ACTIVITY : REWARD_COPY.tomorrowCard}
+              </Text>
+            )}
             <Pressable
               onPress={requestClose}
               disabled={sealing}
@@ -209,7 +228,52 @@ export default function TomorrowSheet({
             </Pressable>
           </View>
 
-          {listMode ? (
+          {sealedSummary ? (
+            <>
+              {placedChips.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.chipScroll}
+                  contentContainerStyle={styles.chipRow}
+                >
+                  {placedChips.map(activity => (
+                    <View
+                      key={activity.id}
+                      testID={`tomorrow-placed-${activity.id}`}
+                      accessibilityLabel={activity.name}
+                      style={styles.chip}
+                    >
+                      <ActivityIcon activity={activity} size={28} />
+                      <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              ) : null}
+              <Pressable
+                testID="tomorrow-close"
+                onPress={requestClose}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.close}
+                style={({ pressed }) => [
+                  styles.seal,
+                  styles.closeButton,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.close}</Text>
+              </Pressable>
+              <Pressable
+                testID="tomorrow-reedit"
+                onPress={() => setReedit(true)}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.reedit}
+                style={styles.link}
+              >
+                <Text style={styles.linkText}>{REWARD_COPY.reedit}</Text>
+              </Pressable>
+            </>
+          ) : listMode ? (
             <>
               {capLine}
               {note ? <Text style={styles.note}>{note}</Text> : null}
@@ -340,6 +404,7 @@ export default function TomorrowSheet({
               {capLine}
               {note ? <Text style={styles.note}>{note}</Text> : null}
 
+              {allowSeal ? (
               <Pressable
                 testID="tomorrow-seal"
                 onPress={finish}
@@ -355,6 +420,21 @@ export default function TomorrowSheet({
               >
                 <Text style={styles.sealText}>{REWARD_COPY.seal}</Text>
               </Pressable>
+              ) : (
+              <Pressable
+                testID="tomorrow-close"
+                onPress={requestClose}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.close}
+                style={({ pressed }) => [
+                  styles.seal,
+                  styles.closeButton,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.close}</Text>
+              </Pressable>
+              )}
             </>
           )}
         </View>
@@ -514,6 +594,9 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: BrandAccent.text,
     textAlign: 'center',
+  },
+  closeButton: {
+    minHeight: MIN_TOUCH_TARGET,
   },
   seal: {
     minHeight: 48,

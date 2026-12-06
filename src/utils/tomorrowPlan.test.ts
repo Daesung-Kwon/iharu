@@ -11,6 +11,8 @@ import {
   formatRateBadge,
   placedChipLabel,
   placedProgressCopy,
+  sealedSummaryCopy,
+  showSealControl,
   isEveningOrLater,
   nextAppendStart,
   parsePayoutAmount,
@@ -105,6 +107,16 @@ describe('tomorrow sheet seal button', () => {
     assert.equal(placedChipLabel(longName), `${longName}, 누르면 빼기`);
   });
 
+  it('summarizes a sealed day and hides the seal control until it is unsealed', () => {
+    assert.equal(sealedSummaryCopy(3), '내일 준비 끝, 3개');
+    assert.equal(sealedSummaryCopy(0), '내일 준비 끝, 0개');
+    assert.equal(sealedSummaryCopy(3).includes('·'), false);
+    assert.equal(showSealControl(true), false);
+    assert.equal(showSealControl(false), true);
+    assert.equal(REWARD_COPY.reedit, '다시 고치기');
+    assert.equal(REWARD_COPY.close, '닫기');
+  });
+
   it('appends after the previous item, starting at 07:00 on an empty day', () => {
     assert.equal(nextAppendStart([], 30), 7 * 60);
     assert.equal(nextAppendStart([{ startTime: '07:00', endTime: '07:30' }], 30), 7 * 60 + 30);
@@ -183,6 +195,10 @@ describe('phase-1 UI wiring', () => {
     }
     assert.ok(sheet.includes('tomorrow-card-${index}'));
     assert.ok(sheet.includes('placedProgressCopy'));
+    assert.ok(sheet.includes('testID="tomorrow-sealed-summary"'));
+    assert.ok(sheet.includes('testID="tomorrow-close"'));
+    assert.ok(sheet.includes('testID="tomorrow-reedit"'));
+    assert.ok(sheet.includes('showSealControl'));
     assert.ok(sheet.includes('tomorrow-placed-${activity.id}'));
     assert.equal(sheet.includes('REWARD_COPY.changeTime'), false);
     assert.equal(sheet.includes('·'), false);

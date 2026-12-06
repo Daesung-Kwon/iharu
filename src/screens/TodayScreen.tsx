@@ -1022,6 +1022,7 @@ export default function TodayScreen() {
         onRemove={unplaceTomorrow}
         onEditTime={openTimeEdit}
         onSeal={sealTomorrow}
+        sealed={tomorrowSealed === true}
         catalogReady={cardsReady}
         onCreateActivity={() => {
           setTomorrowOpen(false);
