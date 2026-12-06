@@ -148,6 +148,8 @@ describe('phase-1 UI wiring', () => {
     }
     assert.ok(sheet.includes('tomorrow-card-${index}'));
     assert.ok(sheet.includes('REWARD_COPY.needTwo'));
+    assert.ok(sheet.includes('sealingRef'));
+    assert.ok(sheet.includes('onSeal()'));
     for (const id of ['settings-rate', 'settings-payout']) {
       assert.ok(profile.includes(`testID="${id}"`), id);
     }

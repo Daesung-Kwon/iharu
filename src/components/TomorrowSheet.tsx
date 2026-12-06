@@ -3,7 +3,7 @@
  * "내일 준비 끝" seals the day. No typing on this sheet.
  * Sized to sit on one iPhone SE screen (375 x 667) without a scroll.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet, useWindowDimensions, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -55,6 +55,9 @@ export default function TomorrowSheet({
   const reduceMotion = useReduceMotion();
   const [note, setNote] = useState('');
   const [sealing, setSealing] = useState(false);
+  // seal() may show the OS notification dialog and only resolves after it.
+  // A ref blocks a second tap before React re-renders the disabled button.
+  const sealingRef = useRef(false);
   const compact = height <= SHORT_SCREEN;
   const canSeal = canFinishTomorrow(items.length) && !sealing;
   const showCreate = catalogReady && activities.length < 3;
@@ -65,12 +68,21 @@ export default function TomorrowSheet({
   };
 
   const finish = () => {
-    if (!canSeal) return;
+    if (!canFinishTomorrow(items.length) || sealingRef.current) return;
+    sealingRef.current = true;
     setSealing(true);
+    setNote('');
     onSeal()
       .then(ok => { if (!ok) setNote(REWARD_COPY.sealFailed); })
       .catch(() => { setNote(REWARD_COPY.sealFailed); })
-      .finally(() => { setSealing(false); });
+      .finally(() => {
+        sealingRef.current = false;
+        setSealing(false);
+      });
+  };
+  const requestClose = () => {
+    if (sealingRef.current) return;
+    onClose();
   };
 
   return (
@@ -78,10 +90,10 @@ export default function TomorrowSheet({
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
-      onRequestClose={onClose}
+      onRequestClose={requestClose}
     >
       <View style={modalStyles.sheetOverlay}>
-        <ModalBackdrop onPress={onClose} />
+        <ModalBackdrop onPress={requestClose} />
         <View
           testID="tomorrow-sheet"
           style={[sheetFrameStyle(insets.bottom), styles.sheet, { maxHeight: height - insets.top - 8 }]}
@@ -89,7 +101,8 @@ export default function TomorrowSheet({
           <View style={styles.headerRow}>
             <Text style={modalStyles.title}>{REWARD_COPY.tomorrowCard}</Text>
             <Pressable
-              onPress={onClose}
+              onPress={requestClose}
+              disabled={sealing}
               style={({ pressed }) => [modalStyles.closeButton, pressed && !reduceMotion && modalStyles.closeButtonPressed]}
               accessibilityRole="button"
               accessibilityLabel={REWARD_COPY.close}
