@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated } from 'react-native';
+import Reanimated, { Easing, Keyframe, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Activity, MainTabParamList } from '../types';
@@ -36,6 +37,7 @@ import { uiGlyph } from '../constants/activityIcons';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, useLayout } from '../hooks/useLayout';
+import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
 import {
@@ -68,6 +70,7 @@ import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes } from '../utils/planList';
 import { isSealed, seal, topActivities } from '../utils/planAhead';
 import { getBalance, getRate } from '../services/allowanceStore';
+import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
 import {
   REWARD_COPY,
@@ -75,6 +78,19 @@ import {
   nextAppendStart,
   shouldShowTomorrowCard,
 } from '../utils/tomorrowPlan';
+
+/** One entrance. No repeat. Omitted when Reduce Motion is on. */
+const tomorrowCardEnter = new Keyframe({
+  0: {
+    opacity: 0,
+    transform: [{ scale: 0.97 }],
+  },
+  100: {
+    opacity: 1,
+    transform: [{ scale: 1 }],
+    easing: Easing.out(Easing.cubic),
+  },
+}).duration(280).reduceMotion(ReduceMotion.System);
 
 export default function TodayScreen() {
   const {
@@ -130,7 +146,10 @@ export default function TodayScreen() {
   const [history, setHistory] = useState<AllowanceEntry[]>([]);
   const [tomorrowCards, setTomorrowCards] = useState<Activity[]>([]);
   const [cardsReady, setCardsReady] = useState(false);
-  const [allowanceRate, setAllowanceRate] = useState(100);
+  const [allowanceRate, setAllowanceRate] = useState(DEFAULT_ALLOWANCE_RATE);
+  const reanimatedReduceMotion = useReducedMotion();
+  const accessibilityReduceMotion = useReduceMotion();
+  const reduceMotion = reanimatedReduceMotion || accessibilityReduceMotion;
   const tomorrowDate = parseLocalDateString(todayKey);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowKey = toLocalDateString(tomorrowDate);
@@ -173,6 +192,9 @@ export default function TodayScreen() {
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => { if (alive) setBalance(0); });
+      getRate()
+        .then(value => { if (alive) setAllowanceRate(value); })
+        .catch(() => {});
       return () => { alive = false; };
     }, [rescheduleNotifications, tomorrowKey])
   );
@@ -397,6 +419,7 @@ export default function TodayScreen() {
   });
   const pickerActivities = orderByUsage(activities, schedules);
   const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
+  const tomorrowHint = REWARD_COPY.tomorrowReward(allowanceRate);
   const openTomorrow = () => {
     setCardsReady(false);
     setTomorrowOpen(true);
@@ -524,20 +547,27 @@ export default function TodayScreen() {
       >
 
         {showTomorrowCard && (
-          <Pressable
-            testID="today-tomorrow-card"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.tomorrowCard}
-            style={({ pressed }) => [
-              styles.tomorrowCard,
-              isPhone && { marginBottom: space },
-              pressed && styles.tomorrowCardPressed,
-            ]}
-          >
-            <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
-            <MaterialIcons name="chevron-right" size={28} color={SoftPopColors.textSecondary} />
-          </Pressable>
+          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
+            <Pressable
+              testID="today-tomorrow-card"
+              onPress={openTomorrow}
+              accessibilityRole="button"
+              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
+              style={({ pressed }) => [
+                styles.tomorrowCard,
+                clayShadow,
+                { borderRadius: cardRadius },
+                isPhone && { marginBottom: space },
+                pressed && styles.tomorrowCardPressed,
+              ]}
+            >
+              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+              <View style={styles.tomorrowCardCopy}>
+                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
+                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
+              </View>
+            </Pressable>
+          </Reanimated.View>
         )}
 
         {scheduleItems.length > 0 && isViewingToday && (currentActivity || nextActivity) && (
@@ -1452,11 +1482,11 @@ const styles = StyleSheet.create({
   tomorrowCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: SoftPopColors.white,
+    gap: 12,
+    backgroundColor: SoftPopColors.primary,
     borderRadius: 24,
     borderWidth: 2,
-    borderColor: SoftPopColors.white,
+    borderColor: SoftPopColors.primary,
     paddingHorizontal: 20,
     paddingVertical: 16,
     minHeight: 64,
@@ -1465,10 +1495,20 @@ const styles = StyleSheet.create({
   tomorrowCardPressed: {
     opacity: 0.9,
   },
+  tomorrowCardCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   tomorrowCardText: {
     fontFamily: 'BMJUA',
     fontSize: 20,
     lineHeight: 28,
+    color: SoftPopColors.text,
+  },
+  tomorrowCardHint: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    lineHeight: 22,
     color: SoftPopColors.text,
   },
   balanceLine: {
