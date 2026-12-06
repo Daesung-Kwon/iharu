@@ -39,6 +39,12 @@ describe('decideRestoreGate', () => {
     assert.match(screen, /restoreAfterPin/);
     assert.match(screen, /resumeRestore && allowanceParentGateOpen\(\)/);
     assert.match(screen, /beginRestoreRef\.current\(\)/);
+    const begin = screen.indexOf('const beginRestore = async');
+    const assign = screen.indexOf('beginRestoreRef.current = beginRestore');
+    const body = screen.slice(begin, assign);
+    assert.equal(body.includes('DATA_REPLACED'), false);
+    assert.equal(body.includes('setStoredPin'), false);
+    assert.equal(body.includes('loadSettingsPin'), false);
   });
 });
 

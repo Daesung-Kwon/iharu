@@ -341,8 +341,9 @@ export function appDataToStorage(
   const now = current.rewardExpansion ?? parseStoredExpansion(null);
   const merged = mergeOnRestore(now, data.rewardExpansion);
   if (merged !== now) set.push([KEYS.REWARD_EXPANSION, JSON.stringify(merged)]);
+  // The settings lock stays on this device. A backup may still carry
+  // settingsPin (export reads it), but restore neither writes nor removes
+  // @settings.pin. An old lock-off file must not turn the parent lock off.
   const remove: string[] = [];
-  if (data.settingsPin) set.push([KEYS.SETTINGS_PIN, data.settingsPin]);
-  else remove.push(KEYS.SETTINGS_PIN);
   return { set, remove };
 }

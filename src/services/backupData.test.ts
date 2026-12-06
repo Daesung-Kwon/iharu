@@ -4,6 +4,7 @@ import { isValidAppData, parseBackupData, appDataFromStorage, appDataToStorage }
 import type { PlanAheadStore, PlanSealedFile } from '../utils/planAhead';
 import { reconcilePlanSeals } from '../utils/planAhead';
 import { balanceOf, type AllowanceEntry } from '../utils/allowanceLedger';
+import { decidePinStep } from '../utils/pinFlow';
 
 const validAppData = {
   version: '1.0.0',
@@ -265,13 +266,15 @@ describe('backup round trip', () => {
     const { set, remove } = appDataToStorage(parsed);
     const restored = Object.fromEntries(set);
     assert.deepEqual(JSON.parse(restored[KEYS.SCHEDULES]), storedSchedules);
-    assert.equal(restored[KEYS.SETTINGS_PIN], '1234');
+    assert.equal(restored[KEYS.SETTINGS_PIN], undefined);
+    assert.equal(remove.includes(KEYS.SETTINGS_PIN), false);
     assert.equal(restored[KEYS.NOTIFICATIONS_ENABLED], 'false');
     assert.equal(restored[KEYS.NOTIFICATION_LEAD_MINUTES], '10');
     assert.equal(restored[KEYS.SCHEMA_VERSION], '2');
     assert.equal(restored[KEYS.USER_ID], 'user-1');
     assert.deepEqual(remove, []);
-    assert.deepEqual(appDataFromStorage(restored, opts), exported);
+    // Restore leaves the device PIN in place, so a round trip still sees it.
+    assert.deepEqual(appDataFromStorage({ ...restored, [KEYS.SETTINGS_PIN]: '1234' }, opts), exported);
   });
 
   it('empty store exports defaults like before', () => {
@@ -285,12 +288,34 @@ describe('backup round trip', () => {
     assert.equal(exported.schemaVersion, 1);
   });
 
-  it('an old backup without schemaVersion restores as v1 and drops the PIN key when it has none', () => {
+  it('an old backup without schemaVersion restores as v1 and does not touch the PIN', () => {
     const parsed = parseBackupData({ ...validAppData, settingsPin: null });
     assert.ok(parsed);
     const { set, remove } = appDataToStorage(parsed);
     assert.equal(Object.fromEntries(set)[KEYS.SCHEMA_VERSION], '1');
-    assert.deepEqual(remove, [KEYS.SETTINGS_PIN]);
+    assert.equal(remove.includes(KEYS.SETTINGS_PIN), false);
+    assert.equal(Object.fromEntries(set)[KEYS.SETTINGS_PIN], undefined);
+  });
+
+  it('a lock-off backup does not turn off a device lock, and the same PIN still unlocks', () => {
+    const devicePin = '1234';
+    const backup = parseBackupData({ ...validAppData, settingsPin: null });
+    assert.ok(backup);
+    const device = new Map<string, string>([[KEYS.SETTINGS_PIN, devicePin]]);
+    const { set, remove } = appDataToStorage(backup);
+    for (const [key, value] of set) device.set(key, value);
+    for (const key of remove) device.delete(key);
+    assert.equal(device.get(KEYS.SETTINGS_PIN), devicePin);
+    assert.equal(set.some(([key]) => key === KEYS.SETTINGS_PIN), false);
+    const otherPin = parseBackupData({ ...validAppData, settingsPin: '9999' });
+    assert.ok(otherPin);
+    const overwritten = appDataToStorage(otherPin);
+    assert.equal(overwritten.set.some(([key]) => key === KEYS.SETTINGS_PIN), false);
+    assert.equal(overwritten.remove.includes(KEYS.SETTINGS_PIN), false);
+    assert.deepEqual(
+      decidePinStep({ mode: 'unlock', pin: devicePin, storedPin: device.get(KEYS.SETTINGS_PIN) ?? null, pendingPin: '' }),
+      { kind: 'unlocked' },
+    );
   });
 
   it('rejects a bad schemaVersion', () => {

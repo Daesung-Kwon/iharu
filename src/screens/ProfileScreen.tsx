@@ -516,9 +516,9 @@ export default function ProfileScreen() {
                   const enabled = await loadNotificationsMasterEnabled();
                   setNotificationEnabled(enabled);
                   setLeadMinutes(await loadNotificationLeadMinutes());
-                  const pin = await loadSettingsPin();
-                  setStoredPin(pin);
-                  dispatchLock({ type: 'DATA_REPLACED', hasPin: Boolean(pin) });
+                  // The device PIN was not part of the restore. Leave the
+                  // in-memory lock and storedPin as they are so they still
+                  // match storage without a relaunch.
                   await cancelAllNotifications();
                   if (enabled) {
                     await rescheduleUpcomingNotifications(
