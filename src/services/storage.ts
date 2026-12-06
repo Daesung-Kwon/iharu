@@ -5,10 +5,15 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseAllowanceConfig, parseAllowanceLedger } from '../utils/allowanceLedger';
+import { toLocalDateString } from '../utils/dateUtils';
+import { parsePlanSealed } from '../utils/planAhead';
 import { parseStoredExpansion } from '../utils/rewardExpansion';
 import { AppData, appDataFromStorage, appDataToStorage, parseBackupData } from './backupData';
+import { withLedgerCommit } from './ledgerQueue';
 import { BACKUP_READ_KEYS, KEYS, RESET_KEYS } from './storageKeys';
 import { runMigrations, MigrationResult } from './schema';
+import type { Schedule } from '../types';
 
 export { AppData, isValidAppData, parseBackupData } from './backupData';
 export { KEYS } from './storageKeys';
@@ -54,6 +59,21 @@ export const exportAllData = async (): Promise<AppData | null> => {
 /**
  * 앱 데이터 전체 가져오기 (복원용)
  */
+function parseStoredSchedules(raw: string | null): Schedule[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((row): row is Schedule => (
+      !!row && typeof row === 'object'
+      && typeof (row as Schedule).date === 'string'
+      && Array.isArray((row as Schedule).items)
+    ));
+  } catch {
+    return [];
+  }
+}
+
 export const importAllData = async (data: unknown): Promise<boolean> => {
   const parsed = parseBackupData(data);
   if (!parsed) {
@@ -61,18 +81,40 @@ export const importAllData = async (data: unknown): Promise<boolean> => {
     return false;
   }
 
-  try {
-    const current = parseStoredExpansion(await AsyncStorage.getItem(KEYS.REWARD_EXPANSION));
-    const { set, remove } = appDataToStorage(parsed, { rewardExpansion: current });
-    await AsyncStorage.multiSet(set);
-    if (remove.length > 0) await AsyncStorage.multiRemove(remove);
-    await ensureSchema();
-    console.log('Data imported successfully');
-    return true;
-  } catch (error) {
-    console.error('Failed to import data:', error);
-    return false;
-  }
+  // Hold the ledger queue across the read and the write so a payout in
+  // flight cannot be overwritten, then tell the balance to refresh.
+  return withLedgerCommit(async () => {
+    try {
+      const [expansionRaw, sealsRaw, configRaw, ledgerRaw, schedulesRaw] = await Promise.all([
+        AsyncStorage.getItem(KEYS.REWARD_EXPANSION),
+        AsyncStorage.getItem(KEYS.PLAN_SEALED),
+        AsyncStorage.getItem(KEYS.ALLOWANCE_CONFIG),
+        AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER),
+        AsyncStorage.getItem(KEYS.SCHEDULES),
+      ]);
+      const current = parseStoredExpansion(expansionRaw);
+      const planSealed = parsePlanSealed(sealsRaw);
+      const allowanceConfig = configRaw === null ? undefined : parseAllowanceConfig(configRaw);
+      const allowanceLedger = parseAllowanceLedger(ledgerRaw);
+      const schedules = parseStoredSchedules(schedulesRaw);
+      const { set, remove } = appDataToStorage(parsed, {
+        rewardExpansion: current,
+        planSealed,
+        allowanceConfig,
+        allowanceLedger,
+        schedules,
+        today: toLocalDateString(new Date()),
+      });
+      await AsyncStorage.multiSet(set);
+      if (remove.length > 0) await AsyncStorage.multiRemove(remove);
+      await ensureSchema();
+      console.log('Data imported successfully');
+      return { result: true, wrote: true };
+    } catch (error) {
+      console.error('Failed to import data:', error);
+      return { result: false, wrote: false };
+    }
+  });
 };
 
 /**

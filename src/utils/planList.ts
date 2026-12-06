@@ -82,6 +82,26 @@ export const validateSlot = (
 export const clampDuration = (d: number) =>
   Math.max(MIN_DURATION, Math.min(MAX_DURATION, Math.round(d / TIME_STEP_MIN) * TIME_STEP_MIN));
 
+/**
+ * Start and duration already on the item. The time-only sheet prefills these
+ * instead of the next free slot, so saving without edits does not move it.
+ */
+export function timeEditSeed(item: { startTime: string; endTime: string }): { startMin: number; durationMin: number } {
+  const startMin = toMinutes(item.startTime);
+  const endMin = toMinutes(item.endTime);
+  const span = endMin - startMin;
+  return { startMin, durationMin: span > 0 ? span : MIN_DURATION };
+}
+
+/** True when the time sheet would write the same start and end the item already has. */
+export function timeEditUnchanged(
+  current: { startTime: string; endTime: string },
+  startTime: string,
+  endTime: string,
+): boolean {
+  return current.startTime === startTime && current.endTime === endTime;
+}
+
 /** Default start for the sheet: first free slot after the last item, else 07:00 (or now on today). */
 export const defaultStart = (items: SpanItem[], durationMin: number, nowMin?: number): number => {
   const sorted = sortByStart(items);

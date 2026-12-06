@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidAppData, parseBackupData } from './backupData';
+import { isValidAppData, parseBackupData, appDataFromStorage, appDataToStorage } from './backupData';
+import type { PlanAheadStore, PlanSealedFile } from '../utils/planAhead';
+import { reconcilePlanSeals } from '../utils/planAhead';
+import { balanceOf, type AllowanceEntry } from '../utils/allowanceLedger';
+import { decidePinStep } from '../utils/pinFlow';
 
 const validAppData = {
   version: '1.0.0',
@@ -93,12 +97,22 @@ describe('isValidAppData', () => {
 describe('parseBackupData', () => {
   it('parses a valid JSON string', () => {
     const parsed = parseBackupData(JSON.stringify(validAppData));
-    assert.deepEqual(parsed, { ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [] });
+    assert.deepEqual(parsed, {
+      ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
+      allowanceConfig: { rate: 100, updatedAt: '' },
+      allowanceLedger: [],
+    });
   });
 
   it('parses a valid object', () => {
     const parsed = parseBackupData(validAppData);
-    assert.deepEqual(parsed, { ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [] });
+    assert.deepEqual(parsed, {
+      ...validAppData, weeklyPromise: null, weeklyPromises: [], weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
+      allowanceConfig: { rate: 100, updatedAt: '' },
+      allowanceLedger: [],
+    });
   });
 
   it('returns null for invalid JSON', () => {
@@ -190,6 +204,9 @@ describe('parseBackupData', () => {
       weeklyPromise: null,
       weeklyPromises: [],
       weeklyResults: [],
+      planSealed: { version: 1, dates: {} },
+      allowanceConfig: { rate: 100, updatedAt: '' },
+      allowanceLedger: [],
     });
   });
 
@@ -207,7 +224,6 @@ describe('parseBackupData', () => {
   });
 });
 
-import { appDataFromStorage, appDataToStorage } from './backupData';
 import { BACKUP_JSON_FIELDS, BACKUP_READ_KEYS, KEYS, RESET_KEYS } from './storageKeys';
 
 describe('backup key list', () => {
@@ -250,13 +266,15 @@ describe('backup round trip', () => {
     const { set, remove } = appDataToStorage(parsed);
     const restored = Object.fromEntries(set);
     assert.deepEqual(JSON.parse(restored[KEYS.SCHEDULES]), storedSchedules);
-    assert.equal(restored[KEYS.SETTINGS_PIN], '1234');
+    assert.equal(restored[KEYS.SETTINGS_PIN], undefined);
+    assert.equal(remove.includes(KEYS.SETTINGS_PIN), false);
     assert.equal(restored[KEYS.NOTIFICATIONS_ENABLED], 'false');
     assert.equal(restored[KEYS.NOTIFICATION_LEAD_MINUTES], '10');
     assert.equal(restored[KEYS.SCHEMA_VERSION], '2');
     assert.equal(restored[KEYS.USER_ID], 'user-1');
     assert.deepEqual(remove, []);
-    assert.deepEqual(appDataFromStorage(restored, opts), exported);
+    // Restore leaves the device PIN in place, so a round trip still sees it.
+    assert.deepEqual(appDataFromStorage({ ...restored, [KEYS.SETTINGS_PIN]: '1234' }, opts), exported);
   });
 
   it('empty store exports defaults like before', () => {
@@ -270,12 +288,34 @@ describe('backup round trip', () => {
     assert.equal(exported.schemaVersion, 1);
   });
 
-  it('an old backup without schemaVersion restores as v1 and drops the PIN key when it has none', () => {
+  it('an old backup without schemaVersion restores as v1 and does not touch the PIN', () => {
     const parsed = parseBackupData({ ...validAppData, settingsPin: null });
     assert.ok(parsed);
     const { set, remove } = appDataToStorage(parsed);
     assert.equal(Object.fromEntries(set)[KEYS.SCHEMA_VERSION], '1');
-    assert.deepEqual(remove, [KEYS.SETTINGS_PIN]);
+    assert.equal(remove.includes(KEYS.SETTINGS_PIN), false);
+    assert.equal(Object.fromEntries(set)[KEYS.SETTINGS_PIN], undefined);
+  });
+
+  it('a lock-off backup does not turn off a device lock, and the same PIN still unlocks', () => {
+    const devicePin = '1234';
+    const backup = parseBackupData({ ...validAppData, settingsPin: null });
+    assert.ok(backup);
+    const device = new Map<string, string>([[KEYS.SETTINGS_PIN, devicePin]]);
+    const { set, remove } = appDataToStorage(backup);
+    for (const [key, value] of set) device.set(key, value);
+    for (const key of remove) device.delete(key);
+    assert.equal(device.get(KEYS.SETTINGS_PIN), devicePin);
+    assert.equal(set.some(([key]) => key === KEYS.SETTINGS_PIN), false);
+    const otherPin = parseBackupData({ ...validAppData, settingsPin: '9999' });
+    assert.ok(otherPin);
+    const overwritten = appDataToStorage(otherPin);
+    assert.equal(overwritten.set.some(([key]) => key === KEYS.SETTINGS_PIN), false);
+    assert.equal(overwritten.remove.includes(KEYS.SETTINGS_PIN), false);
+    assert.deepEqual(
+      decidePinStep({ mode: 'unlock', pin: devicePin, storedPin: device.get(KEYS.SETTINGS_PIN) ?? null, pendingPin: '' }),
+      { kind: 'unlocked' },
+    );
   });
 
   it('rejects a bad schemaVersion', () => {
@@ -381,5 +421,213 @@ describe('reward expansion backup', () => {
   it('rejects a broken flag in a backup', () => {
     const exported = appDataFromStorage(base, opts);
     assert.equal(isValidAppData({ ...exported, rewardExpansion: { unlocked: 'yes' } }), false);
+  });
+});
+
+describe('plan sealed backup', () => {
+  const opts = { appVersion: '1.0.0', fallbackUserId: 'f', nowIso: 'NOW' };
+  const file = (dates: PlanSealedFile['dates']): PlanSealedFile => ({ version: 1, dates });
+  const seal = (sealedAt: string, itemCount?: number) => (
+    itemCount == null ? { sealedAt } : { sealedAt, itemCount }
+  );
+
+  it('round-trips versioned seals and resets with the other JSON keys', () => {
+    const stored = file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z', 3) });
+    const exported = appDataFromStorage({ [KEYS.PLAN_SEALED]: JSON.stringify(stored) }, opts);
+    assert.deepEqual(exported.planSealed, stored);
+    const parsed = parseBackupData(JSON.stringify(exported));
+    assert.ok(parsed);
+    const restored = Object.fromEntries(appDataToStorage(parsed).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), stored);
+    assert.ok(BACKUP_READ_KEYS.includes(KEYS.PLAN_SEALED));
+    assert.ok(RESET_KEYS.includes(KEYS.PLAN_SEALED));
+    assert.deepEqual(appDataFromStorage({}, opts).planSealed, file({}));
+  });
+
+  it('restore merges by date and keeps the earlier seal', () => {
+    const backup = file({
+      '2026-12-06': seal('2026-12-05T11:00:00.000Z', 2),
+      '2026-12-07': seal('2026-12-06T11:00:00.000Z', 4),
+    });
+    const local = file({
+      '2026-12-06': seal('2026-12-04T11:00:00.000Z'),
+      '2026-12-08': seal('2026-12-07T11:00:00.000Z', 2),
+    });
+    const parsed = parseBackupData({ ...validAppData, planSealed: backup });
+    assert.ok(parsed);
+    const restored = Object.fromEntries(appDataToStorage(parsed, { planSealed: local }).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), file({
+      '2026-12-06': seal('2026-12-04T11:00:00.000Z', 2),
+      '2026-12-08': seal('2026-12-07T11:00:00.000Z', 2),
+      '2026-12-07': seal('2026-12-06T11:00:00.000Z', 4),
+    }));
+  });
+
+  it('an old backup without seals does not wipe seals already on the device', () => {
+    const local = file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z', 2) });
+    const parsed = parseBackupData(validAppData);
+    assert.ok(parsed);
+    assert.deepEqual(parsed.planSealed, file({}));
+    const restored = Object.fromEntries(appDataToStorage(parsed, { planSealed: local }).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.PLAN_SEALED]), local);
+  });
+
+  it('rejects a non-object seal map and lifts a flat map', () => {
+    assert.equal(parseBackupData({ ...validAppData, planSealed: 'nope' }), null);
+    assert.equal(parseBackupData({ ...validAppData, planSealed: [] }), null);
+    assert.equal(isValidAppData({ ...validAppData, planSealed: { version: 2, dates: {} } }), false);
+    const parsed = parseBackupData({
+      ...validAppData,
+      planSealed: { '2026-12-06': '2026-12-05T11:00:00.000Z', bad: 1 },
+    });
+    assert.deepEqual(parsed?.planSealed, file({ '2026-12-06': seal('2026-12-05T11:00:00.000Z') }));
+  });
+});
+
+describe('allowance backup', () => {
+  const opts = { appVersion: '1.0.0', fallbackUserId: 'f', nowIso: 'NOW' };
+  const line = (id: string, amount = 100) => ({
+    id,
+    at: '2026-12-05T11:00:00.000Z',
+    kind: 'plan_card' as const,
+    date: '2026-12-06',
+    amount,
+    itemId: id,
+    activityId: 'act',
+    rateSnapshot: 100,
+  });
+
+  it('round-trips the rate and the ledger and resets both keys', () => {
+    const stored = {
+      [KEYS.ALLOWANCE_CONFIG]: JSON.stringify({ rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' }),
+      [KEYS.ALLOWANCE_LEDGER]: JSON.stringify([line('a')]),
+    };
+    const exported = appDataFromStorage(stored, opts);
+    assert.deepEqual(exported.allowanceConfig, { rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' });
+    const parsed = parseBackupData(JSON.stringify(exported));
+    assert.ok(parsed);
+    const restored = Object.fromEntries(appDataToStorage(parsed).set);
+    assert.deepEqual(JSON.parse(restored[KEYS.ALLOWANCE_LEDGER]), [line('a')]);
+    assert.deepEqual(JSON.parse(restored[KEYS.ALLOWANCE_CONFIG]), exported.allowanceConfig);
+    assert.ok(BACKUP_READ_KEYS.includes(KEYS.ALLOWANCE_LEDGER));
+    assert.ok(BACKUP_READ_KEYS.includes(KEYS.ALLOWANCE_CONFIG));
+    assert.ok(RESET_KEYS.includes(KEYS.ALLOWANCE_LEDGER));
+    assert.ok(RESET_KEYS.includes(KEYS.ALLOWANCE_CONFIG));
+  });
+
+  it('restore unions ledger ids and keeps a payout from either side once', () => {
+    const payout = { ...line('payout-1', -100), kind: 'payout' as const, note: '현금', itemId: undefined };
+    const local = [line('a'), line('b'), payout];
+    const longer = parseBackupData({ ...validAppData, allowanceLedger: [line('a'), line('c'), line('d')] });
+    assert.ok(longer);
+    const taken = JSON.parse(Object.fromEntries(appDataToStorage(longer, { allowanceLedger: local }).set)[KEYS.ALLOWANCE_LEDGER]);
+    assert.deepEqual(taken.map((entry: { id: string }) => entry.id), ['a', 'b', 'payout-1', 'c', 'd']);
+
+    const withPayout = parseBackupData({ ...validAppData, allowanceLedger: [line('a'), line('b'), line('c'), payout] });
+    assert.ok(withPayout);
+    const fromBackup = JSON.parse(Object.fromEntries(appDataToStorage(withPayout, { allowanceLedger: [line('a'), line('b')] }).set)[KEYS.ALLOWANCE_LEDGER]);
+    assert.equal(fromBackup.filter((entry: { id: string }) => entry.id === 'payout-1').length, 1);
+    const both = JSON.parse(Object.fromEntries(appDataToStorage(withPayout, { allowanceLedger: local }).set)[KEYS.ALLOWANCE_LEDGER]);
+    assert.equal(both.filter((entry: { id: string }) => entry.id === 'payout-1').length, 1);
+  });
+
+  it('a paid future day survives restore so reconcile does not take the payout back', async () => {
+    const today = '2026-12-05';
+    const future = '2026-12-06';
+    const past = '2026-12-04';
+    const plan = (id: string, activityId: string, date: string): AllowanceEntry => ({
+      id: `plan_card:${date}:${id}`,
+      at: '2026-12-05T11:00:00.000Z',
+      kind: 'plan_card',
+      date,
+      amount: 100,
+      itemId: id,
+      activityId,
+      rateSnapshot: 100,
+    });
+    const payout: AllowanceEntry = {
+      id: 'payout-1', at: '2026-12-05T12:00:00.000Z', kind: 'payout', date: today,
+      amount: -50, note: '현금', rateSnapshot: 100,
+    };
+    const localLedger = [plan('i1', 'play', future), plan('i2', 'read', future), payout];
+    const backupLedger = [
+      plan('i1', 'play', future), plan('i2', 'read', future),
+      plan('e1', 'music', '2026-12-07'), plan('e2', 'draw', '2026-12-07'), plan('e3', 'cook', '2026-12-07'),
+    ];
+    const futureItems = [
+      { id: 'i1', activityId: 'play', orderIndex: 0 },
+      { id: 'i2', activityId: 'read', orderIndex: 1 },
+    ];
+    const localSchedules = [
+      { id: 'past', date: past, items: [{ id: 'old', activityId: 'play', orderIndex: 0 }] },
+      { id: 'future', date: future, items: futureItems },
+    ];
+    const localSeals: PlanSealedFile = {
+      version: 1,
+      dates: {
+        [future]: {
+          sealedAt: '2026-12-05T11:00:00.000Z',
+          itemCount: 2,
+          items: [
+            { itemId: 'i1', activityId: 'play' },
+            { itemId: 'i2', activityId: 'read' },
+          ],
+        },
+      },
+    };
+    const backup = parseBackupData({
+      ...validAppData,
+      schedules: [{ id: 'past-new', date: past, items: [{ id: 'new', activityId: 'read', orderIndex: 0 }] }],
+      allowanceLedger: backupLedger,
+      planSealed: { version: 1, dates: {} },
+    });
+    assert.ok(backup);
+    const stored = Object.fromEntries(appDataToStorage(backup, {
+      schedules: localSchedules,
+      planSealed: localSeals,
+      allowanceLedger: localLedger,
+      today,
+    }).set);
+    const schedules = JSON.parse(stored[KEYS.SCHEDULES]) as { date: string; items: { id: string }[] }[];
+    assert.deepEqual(schedules.find(row => row.date === past)?.items.map(item => item.id), ['new']);
+    assert.deepEqual(schedules.find(row => row.date === future)?.items.map(item => item.id), ['i1', 'i2']);
+    const ledger = JSON.parse(stored[KEYS.ALLOWANCE_LEDGER]) as AllowanceEntry[];
+    assert.equal(ledger.filter(entry => entry.id === 'payout-1').length, 1);
+    assert.equal(balanceOf(ledger), 450);
+    const memory: PlanAheadStore & { data: Map<string, string> } = {
+      data: new Map(Object.entries(stored)),
+      getItem: async key => memory.data.get(key) ?? null,
+      setItem: async (key, value) => { memory.data.set(key, value); },
+    };
+    await reconcilePlanSeals(schedules, memory, '2026-12-05T13:00:00.000Z', today);
+    const after = JSON.parse(memory.data.get(KEYS.ALLOWANCE_LEDGER) ?? '[]') as AllowanceEntry[];
+    assert.equal(after.some(entry => entry.id.includes(':undo')), false);
+    assert.equal(after.some(entry => entry.id === 'payout-1'), true);
+    assert.equal(balanceOf(after), 450);
+  });
+
+  it('an old backup without a ledger does not wipe a longer device ledger', () => {
+    const local = [line('a')];
+    const parsed = parseBackupData(validAppData);
+    assert.ok(parsed);
+    assert.deepEqual(parsed.allowanceLedger, []);
+    const restored = JSON.parse(Object.fromEntries(appDataToStorage(parsed, { allowanceLedger: local }).set)[KEYS.ALLOWANCE_LEDGER]);
+    assert.deepEqual(restored, local);
+  });
+
+  it('rejects a non-array ledger, drops a bad line, and coerces a bad rate to 100', () => {
+    assert.equal(parseBackupData({ ...validAppData, allowanceLedger: 'nope' }), null);
+    assert.equal(isValidAppData({
+      ...validAppData,
+      allowanceConfig: { rate: 100, updatedAt: '' },
+      allowanceLedger: [line('a'), line('a')],
+    }), false);
+    const parsed = parseBackupData({
+      ...validAppData,
+      allowanceConfig: { rate: 75, updatedAt: '2026-12-01T00:00:00.000Z' },
+      allowanceLedger: [line('a'), { id: 1 }],
+    });
+    assert.deepEqual(parsed?.allowanceConfig, { rate: 100, updatedAt: '2026-12-01T00:00:00.000Z' });
+    assert.deepEqual(parsed?.allowanceLedger, [line('a')]);
   });
 });

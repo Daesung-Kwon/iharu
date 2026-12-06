@@ -4,9 +4,17 @@
 
 import { Activity, Schedule } from '../types';
 import { NotificationLeadMinutes } from '../utils/dateUtils';
-import { BACKUP_JSON_FIELDS, BACKUP_JSON_FIELD_NAMES, KEYS } from './storageKeys';
+import { BACKUP_JSON_FIELDS, BACKUP_JSON_FIELD_NAMES, KEYS, type BackupJsonField } from './storageKeys';
 import { parseSchemaVersion } from './schema';
 import { isRewardExpansion, mergeOnRestore, parseStoredExpansion, RewardExpansion } from '../utils/rewardExpansion';
+import {
+  distinctActivityIds, emptyPlanSealed, isPlanSealedFile, mergePlanSealed, parsePlanSealed, PlanSealedFile,
+} from '../utils/planAhead';
+import { openPlanCards } from '../utils/allowancePoints';
+import {
+  AllowanceConfig, AllowanceEntry, chooseConfig, isAllowanceConfig, isAllowanceEntry,
+  mergeLedger, parseAllowanceConfig, parseAllowanceLedger,
+} from '../utils/allowanceLedger';
 import { isWeeklyPromise, isWeeklyResult, WeeklyPromise, WeeklyResult } from '../utils/weeklyPromise';
 import { normalizePromises } from '../utils/weeklyPromises';
 
@@ -25,6 +33,15 @@ export interface AppData {
   /** All weekly promises (v5+). Old backups: lifted from weeklyPromise. */
   weeklyPromises?: WeeklyPromise[];
   weeklyResults?: WeeklyResult[];
+  /**
+   * Plan-ahead seals (missing in old backups → empty version-1 file).
+   * Restore merges with seals already on the device.
+   */
+  planSealed?: PlanSealedFile;
+  /** 용돈 rate (missing in old backups → 100, no updatedAt). */
+  allowanceConfig?: AllowanceConfig;
+  /** 용돈 lines. Restore unions by id so a payout on either side is kept. */
+  allowanceLedger?: AllowanceEntry[];
   /** '보상 확장' unlock (missing in old backups → locked). */
   rewardExpansion?: RewardExpansion;
   lastSync?: string;
@@ -89,6 +106,11 @@ export function isValidAppData(value: unknown): value is AppData {
       && new Set(value.weeklyPromises.map(p => (p as WeeklyPromise).id)).size === value.weeklyPromises.length)) return false;
   if (value.weeklyResults !== undefined
     && !(Array.isArray(value.weeklyResults) && value.weeklyResults.every(isWeeklyResult))) return false;
+  if (value.planSealed !== undefined && !isPlanSealedFile(value.planSealed)) return false;
+  if (value.allowanceConfig !== undefined && !isAllowanceConfig(value.allowanceConfig)) return false;
+  if (value.allowanceLedger !== undefined
+    && !(Array.isArray(value.allowanceLedger) && value.allowanceLedger.every(isAllowanceEntry)
+      && new Set(value.allowanceLedger.map(entry => entry.id)).size === value.allowanceLedger.length)) return false;
   if (value.rewardExpansion !== undefined && !isRewardExpansion(value.rewardExpansion)) return false;
   if (value.lastSync !== undefined && typeof value.lastSync !== 'string') return false;
   if (value.schemaVersion !== undefined
@@ -115,6 +137,16 @@ export function parseBackupData(input: string | unknown): AppData | null {
   if (value.weeklyPromise != null && !isWeeklyPromise(value.weeklyPromise)) return null;
   if (value.weeklyPromises !== undefined
     && !(Array.isArray(value.weeklyPromises) && value.weeklyPromises.every(isWeeklyPromise))) return null;
+  // A non-object seal map is corrupt. An object is normalized (bad dates dropped).
+  if (value.planSealed !== undefined
+    && (typeof value.planSealed !== 'object' || value.planSealed === null || Array.isArray(value.planSealed))) {
+    return null;
+  }
+  if (value.allowanceLedger !== undefined && !Array.isArray(value.allowanceLedger)) return null;
+  if (value.allowanceConfig !== undefined
+    && (typeof value.allowanceConfig !== 'object' || value.allowanceConfig === null || Array.isArray(value.allowanceConfig))) {
+    return null;
+  }
 
   const normalized = {
     ...value,
@@ -129,6 +161,9 @@ export function parseBackupData(input: string | unknown): AppData | null {
       ? normalizePromises([...value.weeklyPromises, ...(value.weeklyPromise ? [value.weeklyPromise] : [])])
       : normalizePromises(value.weeklyPromise ?? null),
     weeklyResults: value.weeklyResults ?? [],
+    planSealed: parsePlanSealed(value.planSealed),
+    allowanceConfig: parseAllowanceConfig(value.allowanceConfig),
+    allowanceLedger: parseAllowanceLedger(value.allowanceLedger),
   };
   return isValidAppData(normalized) ? normalized : null;
 }
@@ -153,13 +188,25 @@ export function appDataFromStorage(
   const json = {} as Record<string, unknown>;
   for (const field of BACKUP_JSON_FIELD_NAMES) {
     const raw = get(BACKUP_JSON_FIELDS[field].key);
+    if (field === 'planSealed') {
+      json[field] = parsePlanSealed(raw);
+      continue;
+    }
+    if (field === 'allowanceConfig') {
+      json[field] = parseAllowanceConfig(raw);
+      continue;
+    }
+    if (field === 'allowanceLedger') {
+      json[field] = parseAllowanceLedger(raw);
+      continue;
+    }
     json[field] = raw ? JSON.parse(raw) : BACKUP_JSON_FIELDS[field].empty;
   }
   const enabled = get(KEYS.NOTIFICATIONS_ENABLED);
   return {
     version: opts.appVersion,
     userId: get(KEYS.USER_ID) || opts.fallbackUserId,
-    ...(json as Pick<AppData, 'activities' | 'schedules' | 'deletedDefaultIds' | 'notificationSettings' | 'weeklyPromise' | 'weeklyPromises' | 'weeklyResults'>),
+    ...(json as Pick<AppData, 'activities' | 'schedules' | 'deletedDefaultIds' | 'notificationSettings' | 'weeklyPromise' | 'weeklyPromises' | 'weeklyResults' | 'planSealed' | 'allowanceConfig' | 'allowanceLedger'>),
     notificationsEnabled: enabled === null ? true : enabled === 'true',
     notificationLeadMinutes: parseStoredLeadMinutes(get(KEYS.NOTIFICATION_LEAD_MINUTES)),
     settingsPin: parseStoredPin(get(KEYS.SETTINGS_PIN)),
@@ -169,17 +216,119 @@ export function appDataFromStorage(
   };
 }
 
+type RestoreSchedule = {
+  date: string;
+  items: readonly { activityId?: string; activity?: { id?: string } }[];
+};
+
+function paidActivityIds(ledger: readonly AllowanceEntry[], date: string): Set<string> {
+  const ids = new Set<string>();
+  for (const card of openPlanCards(ledger, date)) {
+    if (card.activityId) ids.add(card.activityId);
+  }
+  return ids;
+}
+
+function scheduleActivityIds(rows: readonly RestoreSchedule[]): Set<string> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    for (const id of distinctActivityIds(row.items)) ids.add(id);
+  }
+  return ids;
+}
+
+/**
+ * Backup schedules replace the device, except a day the merged seal file
+ * still has money on. Reconcile rewrites future plan cards from the schedule
+ * it is given. Dropping a paid activity here would make that rewrite take
+ * the money back. When the device day still has those activities, that day
+ * is kept. Today and earlier are left to the backup: reconcile does not
+ * touch their plan cards. `today` empty protects every paid day.
+ */
+export function mergeSchedulesOnRestore<T extends RestoreSchedule>(
+  local: readonly T[],
+  incoming: readonly T[],
+  seals: PlanSealedFile,
+  ledger: readonly AllowanceEntry[],
+  today = '',
+): T[] {
+  const keep = new Set<string>();
+  for (const date of Object.keys(seals.dates)) {
+    if (today && date <= today) continue;
+    const paid = paidActivityIds(ledger, date);
+    if (paid.size === 0) continue;
+    const incomingIds = scheduleActivityIds(incoming.filter(row => row.date === date));
+    const missing = [...paid].filter(id => !incomingIds.has(id));
+    if (missing.length === 0) continue;
+    const localIds = scheduleActivityIds(local.filter(row => row.date === date));
+    if (missing.every(id => localIds.has(id))) keep.add(date);
+  }
+  const seen = new Set<string>();
+  const merged: T[] = [];
+  for (const row of incoming) {
+    if (!keep.has(row.date)) {
+      merged.push(row);
+      continue;
+    }
+    if (seen.has(row.date)) continue;
+    seen.add(row.date);
+    for (const localRow of local) {
+      if (localRow.date === row.date) merged.push(localRow);
+    }
+  }
+  for (const date of keep) {
+    if (seen.has(date)) continue;
+    for (const localRow of local) {
+      if (localRow.date === date) merged.push(localRow);
+    }
+  }
+  return merged;
+}
+
 /**
  * What restoring `data` writes. The schema version comes from the backup
  * (old backups → 1) so the migration runner upgrades restored data.
+ * The ledger is the union by id. Seals stay a per-date merge. Schedules
+ * follow the backup except a future day whose paid activities would vanish.
  */
 export function appDataToStorage(
   data: AppData,
-  current: { rewardExpansion?: RewardExpansion } = {},
+  current: {
+    rewardExpansion?: RewardExpansion;
+    planSealed?: PlanSealedFile;
+    allowanceConfig?: AllowanceConfig;
+    allowanceLedger?: AllowanceEntry[];
+    schedules?: readonly RestoreSchedule[];
+    /** Local YYYY-MM-DD. Empty protects every paid sealed day. */
+    today?: string;
+  } = {},
 ): { set: [string, string][]; remove: string[] } {
+  const mergedSeals = mergePlanSealed(
+    current.planSealed ?? emptyPlanSealed(),
+    data.planSealed ?? emptyPlanSealed(),
+  );
+  const chosenLedger = mergeLedger(current.allowanceLedger ?? [], data.allowanceLedger ?? []);
+  const chosenConfig = chooseConfig(
+    current.allowanceConfig ?? parseAllowanceConfig(null),
+    data.allowanceConfig ?? parseAllowanceConfig(null),
+  );
+  const schedules = mergeSchedulesOnRestore<RestoreSchedule>(
+    current.schedules ?? [],
+    data.schedules ?? [],
+    mergedSeals,
+    chosenLedger,
+    current.today ?? '',
+  );
+  const storedValue = (field: BackupJsonField): unknown => {
+    if (field === 'planSealed') return mergedSeals;
+    if (field === 'allowanceLedger') return chosenLedger;
+    if (field === 'allowanceConfig') return chosenConfig;
+    if (field === 'schedules') return schedules;
+    return data[field] ?? BACKUP_JSON_FIELDS[field].empty;
+  };
   const set: [string, string][] = BACKUP_JSON_FIELD_NAMES.map(field => [
     BACKUP_JSON_FIELDS[field].key,
-    JSON.stringify(data[field] ?? BACKUP_JSON_FIELDS[field].empty),
+    JSON.stringify(storedValue(field)),
   ]);
   set.push(
     [KEYS.USER_ID, data.userId],
@@ -192,8 +341,9 @@ export function appDataToStorage(
   const now = current.rewardExpansion ?? parseStoredExpansion(null);
   const merged = mergeOnRestore(now, data.rewardExpansion);
   if (merged !== now) set.push([KEYS.REWARD_EXPANSION, JSON.stringify(merged)]);
+  // The settings lock stays on this device. A backup may still carry
+  // settingsPin (export reads it), but restore neither writes nor removes
+  // @settings.pin. An old lock-off file must not turn the parent lock off.
   const remove: string[] = [];
-  if (data.settingsPin) set.push([KEYS.SETTINGS_PIN, data.settingsPin]);
-  else remove.push(KEYS.SETTINGS_PIN);
   return { set, remove };
 }

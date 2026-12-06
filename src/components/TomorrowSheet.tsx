@@ -1,0 +1,622 @@
+/**
+ * Three big cards for tomorrow. Tap one to place it after the previous item.
+ * Tap it again to take it back. "다른 활동" opens the full list in this same
+ * sheet (tap only, no typing). "내일 준비 끝" seals the day.
+ * The suggestion view sits on one iPhone SE screen (375 x 667) without a scroll.
+ * On the list, only the activity list scrolls.
+ */
+import React, { useEffect, useRef, useState } from 'react';
+import { Modal, View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialIcons } from '@expo/vector-icons';
+import type { Activity } from '../types';
+import ActivityIcon from './ActivityIcon';
+import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
+import { modalStyles } from '../constants/modalStyle';
+import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { Fonts } from '../constants/fonts';
+import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
+import { useReduceMotion } from '../hooks/useReduceMotion';
+import {
+  REWARD_COPY,
+  canFinishTomorrow,
+  formatRateBadge,
+  placedChipLabel,
+  placedProgressCopy,
+  sealedSummaryCopy,
+  showSealControl,
+} from '../utils/tomorrowPlan';
+import {
+  distinctActivityIds,
+  SHEET_CAP_HINT,
+  SHEET_ITEM_CAP,
+  SHEET_OTHER_ACTIVITY,
+  sheetPlaceAction,
+} from '../utils/planAhead';
+
+/**
+ * Link blue for this sheet only. SoftPopColors.link (#2196F3) is 3.12:1 on
+ * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on #FFF9F0.
+ */
+const SHEET_LINK = '#1565C0';
+
+type PlacedItem = {
+  id?: string;
+  activityId?: string;
+  activity?: { id: string; name?: string; emojiKey?: string };
+};
+
+type Props = {
+  visible: boolean;
+  /** Up to three suggestion cards, most-used first. */
+  activities: Activity[];
+  /** Full visible set, already in orderByUsage order. */
+  allActivities: Activity[];
+  rate: number;
+  items: PlacedItem[];
+  onClose: () => void;
+  onPlace: (activity: Activity) => boolean;
+  onRemove: (activity: Activity) => void;
+  /** Long-press on a placed chip or card. Edits that item's time only. */
+  onEditTime: (activityId: string) => void;
+  onSeal: () => Promise<boolean>;
+  onCreateActivity: () => void;
+  catalogReady: boolean;
+  /** Target date is already sealed. The sheet opens read-only until 다시 고치기. */
+  sealed?: boolean;
+};
+
+const SHORT_SCREEN = 700;
+
+function isPlaced(items: PlacedItem[], activityId: string): boolean {
+  return items.some(item => (item.activityId ?? item.activity?.id) === activityId);
+}
+
+export default function TomorrowSheet({
+  visible,
+  activities,
+  allActivities,
+  rate,
+  items,
+  onClose,
+  onPlace,
+  onRemove,
+  onEditTime,
+  onSeal,
+  onCreateActivity,
+  sealed = false,
+}: Props) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const reduceMotion = useReduceMotion();
+  const [note, setNote] = useState('');
+  const [sealing, setSealing] = useState(false);
+  const [listMode, setListMode] = useState(false);
+  const [reedit, setReedit] = useState(false);
+  // seal() may show the OS notification dialog and only resolves after it.
+  // A ref blocks a second tap before React re-renders the disabled button.
+  const sealingRef = useRef(false);
+  const compact = height <= SHORT_SCREEN;
+  const distinctIds = distinctActivityIds(items);
+  const sealedSummary = sealed && !reedit;
+  const allowSeal = showSealControl(sealed);
+  const canSeal = allowSeal && canFinishTomorrow(distinctIds.length) && !sealing;
+  const atCap = distinctIds.length >= SHEET_ITEM_CAP;
+  const catalog = new Map<string, Activity>();
+  for (const activity of [...allActivities, ...activities]) {
+    if (!catalog.has(activity.id)) catalog.set(activity.id, activity);
+  }
+  const placedChips = distinctIds.flatMap(id => {
+    const known = catalog.get(id);
+    const fromItem = items.find(item => (item.activityId ?? item.activity?.id) === id)?.activity;
+    const activity = known ?? (fromItem?.name ? {
+      id,
+      name: fromItem.name,
+      emojiKey: fromItem.emojiKey ?? 'pin',
+      colorKey: 'yellow',
+      durationMinutes: 30,
+      category: 'play',
+      isDefault: false,
+      createdAt: '',
+      updatedAt: '',
+    } satisfies Activity : null);
+    return activity ? [activity] : [];
+  });
+  const sheetMax = Math.max(320, height - insets.top - 8);
+  const outsideList = (compact ? 120 : 136) + (atCap ? 28 : 0);
+  const listMaxHeight = Math.max(96, sheetMax - outsideList);
+
+  useEffect(() => {
+    if (!visible) {
+      setListMode(false);
+      setReedit(false);
+      setNote('');
+    }
+  }, [visible]);
+
+  const place = (activity: Activity) => {
+    const action = sheetPlaceAction(items, activity.id);
+    if (action === 'blocked') return;
+    if (action === 'remove') {
+      setNote('');
+      onRemove(activity);
+      return;
+    }
+    const ok = onPlace(activity);
+    setNote(ok ? '' : REWARD_COPY.dayFull);
+    if (ok) setListMode(false);
+  };
+
+  const finish = () => {
+    if (!canFinishTomorrow(distinctIds.length) || sealingRef.current) return;
+    sealingRef.current = true;
+    setSealing(true);
+    setNote('');
+    onSeal()
+      .then(ok => { if (!ok) setNote(REWARD_COPY.sealFailed); })
+      .catch(() => { setNote(REWARD_COPY.sealFailed); })
+      .finally(() => {
+        sealingRef.current = false;
+        setSealing(false);
+      });
+  };
+  const requestClose = () => {
+    if (sealingRef.current) return;
+    onClose();
+  };
+  const onModalClose = () => {
+    if (sealingRef.current) return;
+    if (listMode) {
+      setListMode(false);
+      setNote('');
+      return;
+    }
+    onClose();
+  };
+
+  const capLine = atCap ? (
+    <Text testID="tomorrow-cap-hint" style={styles.hint}>{SHEET_CAP_HINT}</Text>
+  ) : null;
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reduceMotion ? 'none' : 'slide'}
+      onRequestClose={onModalClose}
+    >
+      <View style={modalStyles.sheetOverlay}>
+        <ModalBackdrop onPress={requestClose} />
+        <View
+          testID="tomorrow-sheet"
+          style={[sheetFrameStyle(insets.bottom), styles.sheet, { maxHeight: sheetMax }]}
+        >
+          <View style={styles.headerRow}>
+            {listMode ? (
+              <Pressable
+                testID="tomorrow-activity-back"
+                onPress={() => { setListMode(false); setNote(''); }}
+                disabled={sealing}
+                accessibilityRole="button"
+                accessibilityLabel="뒤로"
+                style={({ pressed }) => [styles.back, pressed && !reduceMotion && styles.cardPressed]}
+              >
+                <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
+              </Pressable>
+            ) : null}
+            {sealedSummary ? (
+              <Text
+                testID="tomorrow-sealed-summary"
+                style={[modalStyles.title, styles.title]}
+                numberOfLines={1}
+              >
+                {sealedSummaryCopy(distinctIds.length)}
+              </Text>
+            ) : (
+              <Text style={[modalStyles.title, styles.title]} numberOfLines={1}>
+                {listMode ? SHEET_OTHER_ACTIVITY : REWARD_COPY.tomorrowCard}
+              </Text>
+            )}
+            <Pressable
+              onPress={requestClose}
+              disabled={sealing}
+              style={({ pressed }) => [modalStyles.closeButton, pressed && !reduceMotion && modalStyles.closeButtonPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={REWARD_COPY.close}
+            >
+              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+            </Pressable>
+          </View>
+
+          {sealedSummary ? (
+            <>
+              {placedChips.length > 0 ? (
+                <View style={styles.chipRow}>
+                  {placedChips.map(activity => (
+                    <View
+                      key={activity.id}
+                      testID={`tomorrow-placed-${activity.id}`}
+                      accessibilityLabel={activity.name}
+                      style={styles.chip}
+                    >
+                      <ActivityIcon activity={activity} size={28} />
+                      <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              <Pressable
+                testID="tomorrow-close"
+                onPress={requestClose}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.close}
+                style={({ pressed }) => [
+                  styles.seal,
+                  styles.closeButton,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.close}</Text>
+              </Pressable>
+              <Pressable
+                testID="tomorrow-reedit"
+                onPress={() => setReedit(true)}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.reedit}
+                style={styles.link}
+              >
+                <Text style={styles.linkText}>{REWARD_COPY.reedit}</Text>
+              </Pressable>
+            </>
+          ) : listMode ? (
+            <>
+              {capLine}
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+              <ScrollView
+                testID="tomorrow-activity-list"
+                style={[styles.list, { maxHeight: listMaxHeight }]}
+                contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
+                bounces={false}
+              >
+                {allActivities.map(activity => {
+                  const placed = isPlaced(items, activity.id);
+                  const blocked = sheetPlaceAction(items, activity.id) === 'blocked';
+                  return (
+                    <Pressable
+                      key={activity.id}
+                      testID={`tomorrow-activity-${activity.id}`}
+                      onPress={() => place(activity)}
+                      disabled={blocked}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: blocked, selected: placed }}
+                      accessibilityLabel={placed ? `${activity.name}, 넣음` : activity.name}
+                      style={({ pressed }) => [
+                        styles.listCard,
+                        pressed && !blocked && !reduceMotion && styles.cardPressed,
+                      ]}
+                    >
+                      <ActivityIcon activity={activity} size={32} />
+                      <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
+                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  testID="tomorrow-create-activity"
+                  onPress={onCreateActivity}
+                  style={styles.link}
+                  accessibilityRole="button"
+                  accessibilityLabel={REWARD_COPY.createActivity}
+                >
+                  <Text style={styles.linkText}>{REWARD_COPY.createActivity}</Text>
+                </Pressable>
+              </ScrollView>
+            </>
+          ) : (
+            <>
+              {placedChips.length > 0 ? (
+                <View style={styles.chipRow}>
+                  {placedChips.map(activity => (
+                    <Pressable
+                      key={activity.id}
+                      testID={`tomorrow-placed-${activity.id}`}
+                      onPress={() => place(activity)}
+                      onLongPress={() => onEditTime(activity.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={placedChipLabel(activity.name)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        pressed && !reduceMotion && styles.cardPressed,
+                      ]}
+                    >
+                      <ActivityIcon activity={activity} size={28} />
+                      <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
+                      <Text style={styles.chipRemove}>×</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+
+              <View style={styles.cards}>
+                {activities.slice(0, 3).map((activity, index) => {
+                  const placed = isPlaced(items, activity.id);
+                  const blocked = sheetPlaceAction(items, activity.id) === 'blocked';
+                  return (
+                    <Pressable
+                      key={activity.id}
+                      testID={`tomorrow-card-${index}`}
+                      onPress={() => place(activity)}
+                      onLongPress={placed ? () => onEditTime(activity.id) : undefined}
+                      disabled={blocked}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: blocked, selected: placed }}
+                      accessibilityLabel={placed
+                        ? `${activity.name}, 넣음, ${formatRateBadge(rate)}`
+                        : `${activity.name}, ${formatRateBadge(rate)}`}
+                      style={({ pressed }) => [
+                        styles.card,
+                        { minHeight: compact ? 72 : 96 },
+                        pressed && !blocked && !reduceMotion && styles.cardPressed,
+                      ]}
+                    >
+                      <ActivityIcon activity={activity} size={compact ? 40 : 48} />
+                      <View style={styles.cardText}>
+                        <Text
+                          style={[styles.cardName, blocked && styles.cardNameOff]}
+                          numberOfLines={1}
+                        >{activity.name}</Text>
+                      </View>
+                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
+                      <Text style={styles.rate}>{formatRateBadge(rate)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Pressable
+                testID="tomorrow-other-activity"
+                onPress={() => { setNote(''); setListMode(true); }}
+                accessibilityRole="button"
+                accessibilityLabel={SHEET_OTHER_ACTIVITY}
+                style={({ pressed }) => [
+                  styles.other,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.otherText}>{SHEET_OTHER_ACTIVITY}</Text>
+              </Pressable>
+
+              <Text testID="tomorrow-progress" style={styles.hint}>
+                {placedProgressCopy(distinctIds.length)}
+              </Text>
+              {capLine}
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+
+              {allowSeal ? (
+              <Pressable
+                testID="tomorrow-seal"
+                onPress={finish}
+                disabled={!canSeal}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.seal}
+                accessibilityState={{ disabled: !canSeal }}
+                style={({ pressed }) => [
+                  styles.seal,
+                  !canSeal && styles.sealOff,
+                  pressed && canSeal && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.seal}</Text>
+              </Pressable>
+              ) : (
+              <Pressable
+                testID="tomorrow-close"
+                onPress={requestClose}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.close}
+                style={({ pressed }) => [
+                  styles.seal,
+                  styles.closeButton,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.close}</Text>
+              </Pressable>
+              )}
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    gap: 8,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: MIN_TOUCH_TARGET,
+    gap: 8,
+  },
+  title: {
+    flex: 1,
+  },
+  back: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cards: {
+    gap: 8,
+  },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: SoftPopColors.background,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  cardPressed: {
+    opacity: 0.85,
+  },
+  cardText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  cardName: {
+    fontFamily: Fonts.jua,
+    fontSize: 20,
+    lineHeight: 26,
+    color: SoftPopColors.text,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  cardNameOff: {
+    color: SoftPopColors.textSecondary,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chip: {
+    minHeight: MIN_TOUCH_TARGET,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.white,
+    borderWidth: 2,
+    borderColor: BrandAccent.strong,
+  },
+  chipName: {
+    flexShrink: 1,
+    minWidth: 0,
+    fontFamily: Fonts.jua,
+    fontSize: 15,
+    lineHeight: 20,
+    color: SoftPopColors.text,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  chipRemove: {
+    flexShrink: 0,
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    fontFamily: Fonts.jua,
+    fontSize: 16,
+    lineHeight: 20,
+    color: SoftPopColors.text,
+  },
+  cardCount: {
+    fontFamily: Fonts.jua,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SoftPopColors.textSecondary,
+  },
+  rate: {
+    fontFamily: Fonts.jua,
+    fontSize: 14,
+    lineHeight: 20,
+    color: SoftPopColors.textSecondary,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+  },
+  other: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: SoftPopColors.background,
+    paddingHorizontal: 16,
+  },
+  otherText: {
+    fontFamily: Fonts.jua,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SHEET_LINK,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  list: {
+    flexGrow: 0,
+  },
+  listContent: {
+    gap: 6,
+  },
+  listCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.background,
+  },
+  listName: {
+    flex: 1,
+    fontFamily: Fonts.jua,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SoftPopColors.text,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  hint: {
+    fontFamily: Fonts.jua,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SoftPopColors.textSecondary,
+    textAlign: 'center',
+  },
+  note: {
+    fontFamily: Fonts.jua,
+    fontSize: 13,
+    lineHeight: 18,
+    color: BrandAccent.text,
+    textAlign: 'center',
+  },
+  closeButton: {
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  seal: {
+    minHeight: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: BrandAccent.strong,
+    paddingHorizontal: 16,
+  },
+  sealOff: {
+    opacity: 0.4,
+  },
+  sealText: {
+    fontFamily: Fonts.jua,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SoftPopColors.white,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  link: {
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  linkText: {
+    fontFamily: Fonts.jua,
+    fontSize: 15,
+    lineHeight: 20,
+    color: SHEET_LINK,
+  },
+});

@@ -2,9 +2,10 @@
  * Parent sheet for weekly promises (Settings is already behind the PIN).
  * One slot: straight to the form. Several slots: a short list, then the form.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Modal, Pressable, TextInput, Platform, KeyboardAvoidingView, Alert, ScrollView,
+  Keyboard, type KeyboardEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -17,6 +18,34 @@ import {
 } from '../utils/weeklyPromise';
 import { promiseLine, UpsertResult } from '../utils/weeklyPromises';
 import { MULTI_PROMISE_COPY as M } from '../utils/multiPromiseCopy';
+import { modalSheetKeyboardInset } from '../utils/sheetKeyboard';
+
+/**
+ * Android Modal is a Dialog and does not resize with the IME (edge-to-edge
+ * ignores adjustResize). KeyboardAvoidingView's screenY overlap stays 0 there,
+ * so track the keyboard height ourselves. iOS keeps the padding behavior.
+ */
+function useAndroidModalKeyboardHeight(visible: boolean): number {
+  const [height, setHeight] = useState(0);
+
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') {
+      setHeight(0);
+      return;
+    }
+    setHeight(Keyboard.metrics()?.height ?? 0);
+    const onShow = (e: KeyboardEvent) => setHeight(e.endCoordinates?.height ?? 0);
+    const onHide = () => setHeight(0);
+    const show = Keyboard.addListener('keyboardDidShow', onShow);
+    const hide = Keyboard.addListener('keyboardDidHide', onHide);
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [visible]);
+
+  return height;
+}
 
 interface Props {
   visible: boolean;
@@ -38,6 +67,9 @@ export default function WeeklyPromiseSheet(props: Props) {
   const { visible, promises, limit, canExpand, today, onClose } = props;
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<View_>({ kind: 'list' });
+  const keyboardHeight = useAndroidModalKeyboardHeight(visible);
+  const keyboardInset = modalSheetKeyboardInset(Platform.OS, keyboardHeight, insets.bottom);
+  const wasVisible = useRef(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -47,6 +79,11 @@ export default function WeeklyPromiseSheet(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  useEffect(() => {
+    if (wasVisible.current && !visible) Keyboard.dismiss();
+    wasVisible.current = visible;
+  }, [visible]);
+
   const editing = view.kind === 'form' && view.id ? promises.find(p => p.id === view.id) ?? null : null;
   const canAdd = promises.length < limit;
 
@@ -54,7 +91,7 @@ export default function WeeklyPromiseSheet(props: Props) {
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={modalStyles.sheetOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ModalBackdrop onPress={onClose} />
-        <View style={sheetFrameStyle(insets.bottom)}>
+        <View style={[sheetFrameStyle(insets.bottom), keyboardInset > 0 && { marginBottom: keyboardInset }]}>
           <View style={styles.header}>
             {view.kind === 'form' && !view.direct ? (
               <Pressable
@@ -117,7 +154,7 @@ export default function WeeklyPromiseSheet(props: Props) {
               ) : null}
             </ScrollView>
           ) : (
-            <PromiseForm
+            <FormBody
               key={view.id ?? 'new'}
               promise={editing}
               today={today}
@@ -140,13 +177,15 @@ export default function WeeklyPromiseSheet(props: Props) {
   );
 }
 
-function PromiseForm({ promise, today, onSave, onStop, moreLink }: {
+interface FormProps {
   promise: WeeklyPromise | null;
   today: string;
   onSave: (input: TermsInput) => Promise<void>;
   onStop: () => Promise<void>;
   moreLink?: () => void;
-}) {
+}
+
+function PromiseForm({ promise, today, onSave, onStop, moreLink }: FormProps) {
   const thisWeek = weekOf(today).start;
   const active = termsForWeek(promise, thisWeek);
   const pending = pendingChange(promise, today);
@@ -233,11 +272,28 @@ function PromiseForm({ promise, today, onSave, onStop, moreLink }: {
   );
 }
 
+/** iOS stays a plain form so KeyboardAvoidingView layout is unchanged. */
+function FormBody(props: FormProps) {
+  if (Platform.OS !== 'android') return <PromiseForm {...props} />;
+  return (
+    <ScrollView
+      style={styles.formScroll}
+      keyboardShouldPersistTaps="handled"
+      bounces={false}
+      automaticallyAdjustContentInsets={false}
+      contentInsetAdjustmentBehavior="never"
+    >
+      <PromiseForm {...props} />
+    </ScrollView>
+  );
+}
+
 const bold = Platform.OS === 'android' ? 'normal' : '700';
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headerTitle: { flex: 1 },
   listScroll: { flexGrow: 0 },
+  formScroll: { flexGrow: 0 },
   listRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, minHeight: 56,
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: SoftPopColors.background,

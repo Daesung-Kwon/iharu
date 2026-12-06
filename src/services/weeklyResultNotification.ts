@@ -59,7 +59,30 @@ export function syncWeeklyResultNotifications(snapshot?: WeeklyResultNotificatio
   return job;
 }
 
+/** Weekly promise is off. Monday 08:00 scheduling stays cancelled; stored promises are kept. */
+const WEEKLY_RESULT_SCHEDULING = false;
+
+async function cancelScheduledWeeklyResults(): Promise<void> {
+  const stateRaw = await AsyncStorage.getItem(KEYS.WEEKLY_RESULT_NOTIFICATION_STATE);
+  const previous = parseWeeklyResultNotificationState(stateRaw);
+  const plan = planWeeklyResultNotification({
+    enabled: false,
+    promises: [],
+    results: [],
+    schedules: [],
+    today: '1970-01-01',
+    now: new Date(),
+    state: previous,
+  });
+  await applyCancels(plan, plan.state, []);
+  await saveState(plan.state);
+}
+
 async function runSync(snapshot?: WeeklyResultNotificationSnapshot): Promise<void> {
+  if (!WEEKLY_RESULT_SCHEDULING) {
+    await cancelScheduledWeeklyResults();
+    return;
+  }
   const [enabledRaw, stateRaw] = await AsyncStorage.multiGet([
     KEYS.WEEKLY_RESULT_NOTIFICATION,
     KEYS.WEEKLY_RESULT_NOTIFICATION_STATE,

@@ -11,13 +11,21 @@
  *      unreadable value is rewritten as locked.
  * v5 - several weekly promises ('@iharu.weeklyPromises', an array). The old
  *      single '@iharu.weeklyPromise' moves in with its id; the old key becomes null.
+ * v6 - plan-ahead seals ('@iharu.planSealed'). Rewrites the value into
+ *      { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }
+ *      and drops bad dates. A missing key is left missing.
+ * v7 - 용돈 ('@iharu.allowanceConfig', '@iharu.allowanceLedger'). Rewrites a
+ *      present value into the parsed shape and drops bad ledger lines.
+ *      A missing key is left missing.
  */
 import { KEYS } from './storageKeys';
+import { parseAllowanceConfig, parseAllowanceLedger } from '../utils/allowanceLedger';
+import { parsePlanSealed } from '../utils/planAhead';
 import { parseStoredResults } from '../utils/weeklyPromise';
 import { parseStoredExpansion } from '../utils/rewardExpansion';
 import { normalizePromises, parseStoredPromises } from '../utils/weeklyPromises';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
@@ -58,6 +66,27 @@ export const MIGRATIONS: Migration[] = [
         && (await store.getItem(KEYS.WEEKLY_PROMISE)) === null) return;
       await store.setItem(KEYS.WEEKLY_PROMISES, JSON.stringify(merged));
       await store.setItem(KEYS.WEEKLY_PROMISE, 'null');
+    },
+  },
+  {
+    to: 6,
+    run: async (store) => {
+      const raw = await store.getItem(KEYS.PLAN_SEALED);
+      if (raw === null) return;
+      await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(parsePlanSealed(raw)));
+    },
+  },
+  {
+    to: 7,
+    run: async (store) => {
+      const ledger = await store.getItem(KEYS.ALLOWANCE_LEDGER);
+      if (ledger !== null) {
+        await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(parseAllowanceLedger(ledger)));
+      }
+      const config = await store.getItem(KEYS.ALLOWANCE_CONFIG);
+      if (config !== null) {
+        await store.setItem(KEYS.ALLOWANCE_CONFIG, JSON.stringify(parseAllowanceConfig(config)));
+      }
     },
   },
 ];

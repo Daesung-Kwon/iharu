@@ -135,7 +135,7 @@ Dismiss the result modal. Pass:
 | Modal footer | 목표 80%에는 닿지 못했어요. 이번 주에 다시 해 봐요! |
 | Today card | 「이번 주 약속: 아이스크림」 and 「4일 중 0일 다 끝냈어요 (목표 80%)」 (or the printed `cardDetail`) |
 | Settings row | 「아이스크림 (목표 80%)」 |
-| 보상 확장 | 「주간 약속 1개 (무료)」 |
+| 보상 확장 | 「보상 칸 1개 (무료)」 |
 | 주간 약속 sheet | Opens the form directly (one slot). Link 「보상 확장으로 약속을 더 만들 수 있어요」. Do not buy. Do not save a second reward |
 
 ## 10. #15 midnight, last

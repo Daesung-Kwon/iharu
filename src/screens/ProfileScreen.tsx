@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useCallback, useRef, useReducer, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState, Linking } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { IhIcon } from '../components/icons/IhIcon';
 import type { IhIconName } from '../components/icons/ihIconPaths';
@@ -18,7 +18,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { exportAllData, importAllData, clearAllData, parseBackupData } from '../services/storage';
 import {
   requestNotificationPermissions,
-  getNotificationPermissionStatus,
   loadNotificationsMasterEnabled,
   saveNotificationsMasterEnabled,
   loadNotificationSettings,
@@ -27,11 +26,19 @@ import {
   cancelAllNotifications,
   rescheduleUpcomingNotifications,
 } from '../services/notificationService';
+import { allowanceParentGateOpen, getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
 import {
-  loadWeeklyResultNotificationEnabled,
-  saveWeeklyResultNotificationEnabled,
-  syncWeeklyResultNotifications,
-} from '../services/weeklyResultNotification';
+  loadPlanAheadToggleState,
+  turnPlanAheadOff,
+  turnPlanAheadOn,
+} from '../services/planAheadNotification';
+import {
+  PLAN_AHEAD_SETTINGS_COPY,
+  planAheadShowsSettingsLine,
+  planAheadToggleAccessibilityLabel,
+  planPlanAheadToggleTap,
+  type OsNotificationPermission,
+} from '../utils/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -40,13 +47,13 @@ import { NOTIFICATION_LEAD_OPTIONS, NotificationLeadMinutes } from '../utils/dat
 import { useActivity } from '../contexts/ActivityContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import { useWeeklyPromise } from '../contexts/WeeklyPromiseContext';
-import RewardExpansionSheet from '../components/RewardExpansionSheet';
+import RewardExpansionSheet, { SHOW_TEST_TOGGLE } from '../components/RewardExpansionSheet';
 import { useRewardExpansion } from '../contexts/RewardExpansionContext';
-import { EXPANSION_COPY } from '../utils/rewardExpansion';
+import { EXPANSION_COPY, showExpansionEntry } from '../utils/rewardExpansion';
 import WeeklyPromiseSheet from '../components/WeeklyPromiseSheet';
-import { daysLine } from '../utils/weeklyPromise';
-import { promiseLine } from '../utils/weeklyPromises';
-import { MULTI_PROMISE_COPY } from '../utils/multiPromiseCopy';
+import PayoutSheet from '../components/PayoutSheet';
+import { ALLOWANCE_RATES, ALLOWANCE_TITLE, formatAllowanceWon, type AllowanceRate } from '../utils/allowancePoints';
+import { REWARD_COPY } from '../utils/tomorrowPlan';
 import { toLocalDateString } from '../utils/dateUtils';
 import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
@@ -60,7 +67,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from '../components/Toast';
 import { BACKUP_SHARE_CLOSED_MESSAGE, formatLastBackup } from '../utils/lastBackup';
 import { DEVICE_MOVE_COPY } from '../utils/deviceMove';
-import { decidePinStep } from '../utils/pinFlow';
+import { decidePinStep, decideRestoreGate } from '../utils/pinFlow';
 import { lockReducer, lockView } from '../utils/lockState';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
 
@@ -85,6 +92,8 @@ export default function ProfileScreen() {
   const { resetSchedules, schedules, reloadFromStorage: reloadSchedules, todayKey } = useSchedule();
   const weekly = useWeeklyPromise();
   const [showPromiseSheet, setShowPromiseSheet] = useState(false);
+  const [allowanceRate, setAllowanceRate] = useState<AllowanceRate>(100);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const rewardExpansion = useRewardExpansion();
   const [showExpansionSheet, setShowExpansionSheet] = useState(false);
   const [rewardHandoff, setRewardHandoff] = useState(false);
@@ -101,16 +110,17 @@ export default function ProfileScreen() {
   useEffect(() => () => {
     if (rewardHandoffTimer.current) clearTimeout(rewardHandoffTimer.current);
   }, []);
+  // Product not loaded (unapproved / not attached to this version) and not
+  // unlocked: no row, no upsell, no sheet. Free single promise is unchanged.
+  const expansionShown = showExpansionEntry({
+    unlocked: rewardExpansion.expansion.unlocked,
+    store: rewardExpansion.storeAvailability,
+    qa: SHOW_TEST_TOGGLE,
+  });
   const expansionSummary = rewardExpansion.expansion.unlocked
     ? EXPANSION_COPY.unlockedSummary + (rewardExpansion.expansion.source === 'test' ? ' (테스트)' : '')
     : EXPANSION_COPY.lockedSummary;
   const managed = weekly.managed;
-  const firstLine = managed.length === 1 ? promiseLine(managed[0], todayKey) : null;
-  const weekLine = weekly.summary ? `이번 주: ${daysLine(weekly.summary.progress)}` : '';
-  const weeklySummary = managed.length === 0
-    ? '아직 없어요'
-    : firstLine ? firstLine.title : MULTI_PROMISE_COPY.rowMany(managed.length);
-  const weeklyNote = firstLine?.note || weekLine;
   const openExpansionFromPromise = () => {
     setShowPromiseSheet(false);
     setRewardHandoff(true);
@@ -122,8 +132,13 @@ export default function ProfileScreen() {
     }, 450);
   };
   const [notificationEnabled, setNotificationEnabled] = useState(false);
-  const [weeklyResultOn, setWeeklyResultOn] = useState(true);
-  const [weeklyResultHint, setWeeklyResultHint] = useState(false);
+  // Effective switch: stored intent AND an OS grant. Starts off so a denial
+  // never flashes on before the permission read returns.
+  const [planAheadOn, setPlanAheadOn] = useState(false);
+  const [planAheadHint, setPlanAheadHint] = useState(false);
+  const [planAheadLabel, setPlanAheadLabel] = useState('내일 준비하기');
+  const planAheadGen = useRef(0);
+  const planAheadSnap = useRef<{ preference: boolean; permission: OsNotificationPermission } | null>(null);
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
@@ -136,10 +151,12 @@ export default function ProfileScreen() {
   useAppUpdateBlocker('pin', pinModal !== null);
   useAppUpdateBlocker(
     'reward',
-    showPromiseSheet || showExpansionSheet || rewardHandoff,
+    showPromiseSheet || showExpansionSheet || rewardHandoff || payoutOpen,
   );
   const [recovery, setRecovery] = useState<RecoveryState>(initialRecovery);
   const [pendingPin, setPendingPin] = useState('');
+  const restoreAfterPin = useRef(false);
+  const beginRestoreRef = useRef<() => Promise<void>>(async () => {});
   const [pinError, setPinError] = useState('');
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -162,7 +179,11 @@ export default function ProfileScreen() {
       dispatchLock({ type: 'LOADED', hasPin: Boolean(pin) });
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
-      setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
+      try {
+        setAllowanceRate(await getRate());
+      } catch {
+        // Default 100 won stays until the ledger can be read.
+      }
       setLeadMinutes(await loadNotificationLeadMinutes());
       setLastBackupAt(await AsyncStorage.getItem(LAST_BACKUP_KEY));
     };
@@ -172,29 +193,60 @@ export default function ProfileScreen() {
   // Leaving the tab or backgrounding the app re-locks and closes any PIN
   // step, so the gate is already up when the screen is seen again.
   const leave = useCallback(() => {
+    restoreAfterPin.current = false;
     dispatchLock({ type: 'LEAVE' });
     setPinModal(null);
     setPendingPin('');
     setPinError('');
   }, []);
   useFocusEffect(useCallback(() => leave, [leave]));
+  const applyPlanAhead = useCallback((snap: Awaited<ReturnType<typeof loadPlanAheadToggleState>>) => {
+    planAheadSnap.current = { preference: snap.preference, permission: snap.permission };
+    setPlanAheadOn(snap.show);
+    setPlanAheadHint(planAheadShowsSettingsLine(snap.preference, snap.permission));
+    setPlanAheadLabel(planAheadToggleAccessibilityLabel(snap.preference, snap.permission));
+  }, []);
+
+  const openPlanAheadSettings = useCallback(() => {
+    Linking.openSettings();
+  }, []);
+
+  // Read only. Scheduling on foreground lives in ScheduleContext (`sync`),
+  // which never calls requestPermissions.
+  const refreshPlanAhead = useCallback(async () => {
+    const seen = planAheadGen.current;
+    try {
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
+    } catch {
+      // Keep the switch. The next foreground reads again.
+    }
+  }, [applyPlanAhead]);
+
+  useEffect(() => {
+    void refreshPlanAhead();
+  }, [refreshPlanAhead]);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') leave();
+      // Live update while Settings is open. Does not prompt.
+      if (next === 'active') void refreshPlanAhead();
     });
     return () => sub.remove();
-  }, [leave]);
+  }, [leave, refreshPlanAhead]);
+
+  useEffect(() => {
+    setAllowanceParentGate(view === 'settings');
+    if (view !== 'settings') setPayoutOpen(false);
+    return () => setAllowanceParentGate(false);
+  }, [view]);
 
   useEffect(() => {
     if (view !== 'settings') return;
-    let cancelled = false;
-    getNotificationPermissionStatus()
-      .then(status => {
-        if (!cancelled) setWeeklyResultHint(weeklyResultOn && status === 'denied');
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [view, weeklyResultOn]);
+    void refreshPlanAhead();
+  }, [view, refreshPlanAhead]);
 
   const openUnlock = () => {
     setPinError('');
@@ -254,38 +306,37 @@ export default function ProfileScreen() {
     await cancelAllNotifications();
   };
 
-  const handleWeeklyResultToggle = async (value: boolean) => {
+  const handlePlanAheadToggle = async (value: boolean) => {
+    const snap = planAheadSnap.current;
+    if (snap && planPlanAheadToggleTap(value, snap.preference, snap.permission) === 'open-settings') {
+      openPlanAheadSettings();
+      return;
+    }
+    planAheadGen.current += 1;
     if (!value) {
-      setWeeklyResultOn(false);
-      setWeeklyResultHint(false);
+      setPlanAheadOn(false);
+      setPlanAheadHint(false);
+      setPlanAheadLabel('내일 준비하기');
       try {
-        await saveWeeklyResultNotificationEnabled(false);
-        await syncWeeklyResultNotifications();
+        await turnPlanAheadOff();
       } catch {
-        showToast('결과 알림을 끄지 못했어요');
+        showToast('내일 준비 알림을 끄지 못했어요');
       }
-      return;
-    }
-    const ok = await requestNotificationPermissions();
-    if (!ok) {
-      setWeeklyResultOn(false);
-      setWeeklyResultHint(true);
+    } else {
       try {
-        await saveWeeklyResultNotificationEnabled(false);
-        await syncWeeklyResultNotifications();
+        await turnPlanAheadOn();
       } catch {
-        // The switch already shows off.
+        showToast('내일 준비 알림을 켜지 못했어요');
       }
-      Alert.alert('알림 권한 필요', '주간 결과를 알리려면 알림을 허용해 주세요.');
-      return;
     }
-    setWeeklyResultHint(false);
-    setWeeklyResultOn(true);
+    planAheadGen.current += 1;
+    const seen = planAheadGen.current;
     try {
-      await saveWeeklyResultNotificationEnabled(true);
-      await syncWeeklyResultNotifications();
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
     } catch {
-      showToast('결과 알림을 켜지 못했어요');
+      // The next foreground read corrects the switch.
     }
   };
 
@@ -306,11 +357,18 @@ export default function ProfileScreen() {
       case 'error':
         setPinError(decision.message);
         return;
-      case 'unlocked':
+      case 'unlocked': {
+        const resumeRestore = restoreAfterPin.current;
+        restoreAfterPin.current = false;
         setPinError('');
         dispatchLock({ type: 'UNLOCK_OK' });
         setPinModal(null);
+        // Let the PIN modal finish closing before the restore confirm.
+        if (resumeRestore && allowanceParentGateOpen()) {
+          setTimeout(() => { void beginRestoreRef.current(); }, 450);
+        }
         return;
+      }
       case 'toConfirm':
         setPinError('');
         setPendingPin(decision.pendingPin);
@@ -444,8 +502,8 @@ export default function ProfileScreen() {
     }
   };
 
-  // 데이터 복원
-  const handleRestore = async () => {
+  // 데이터 복원. A set PIN is entered again before the file picker.
+  const beginRestore = async () => {
     try {
       Alert.alert(
         '데이터 복원',
@@ -492,11 +550,10 @@ export default function ProfileScreen() {
                   ]);
                   const enabled = await loadNotificationsMasterEnabled();
                   setNotificationEnabled(enabled);
-                  setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
                   setLeadMinutes(await loadNotificationLeadMinutes());
-                  const pin = await loadSettingsPin();
-                  setStoredPin(pin);
-                  dispatchLock({ type: 'DATA_REPLACED', hasPin: Boolean(pin) });
+                  // The device PIN was not part of the restore. Leave the
+                  // in-memory lock and storedPin as they are so they still
+                  // match storage without a relaunch.
                   await cancelAllNotifications();
                   if (enabled) {
                     await rescheduleUpcomingNotifications(
@@ -520,6 +577,17 @@ export default function ProfileScreen() {
       console.error('Restore error:', error);
       showToast('복원하지 못했어요. 다시 시도해 주세요');
     }
+  };
+  beginRestoreRef.current = beginRestore;
+
+  const handleRestore = () => {
+    if (decideRestoreGate(storedPin != null) === 'needPin' || (storedPin != null && !allowanceParentGateOpen())) {
+      restoreAfterPin.current = true;
+      setPinError('');
+      setPinModal('unlock');
+      return;
+    }
+    void beginRestore();
   };
 
   // 데이터 초기화
@@ -548,7 +616,6 @@ export default function ProfileScreen() {
               resetSchedules();
               await weekly.reload();
               setNotificationEnabled(await loadNotificationsMasterEnabled());
-              setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
               setLeadMinutes(await loadNotificationLeadMinutes());
               const pin = await loadSettingsPin();
               setStoredPin(pin);
@@ -627,6 +694,50 @@ export default function ProfileScreen() {
               thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
             />
           </View>
+          <View style={styles.settingItem}>
+            <SettingsIcon name="ih-notification" />
+            <View style={styles.settingTextBlock}>
+              <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
+              <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+            </View>
+            <View style={styles.planAheadSwitch}>
+              <Switch
+                key={planAheadOn ? 'plan-ahead-on' : 'plan-ahead-off'}
+                testID="settings-plan-ahead"
+                accessibilityLabel={planAheadHint ? undefined : planAheadLabel}
+                accessible={!planAheadHint}
+                pointerEvents={planAheadHint ? 'none' : 'auto'}
+                value={planAheadOn}
+                onValueChange={handlePlanAheadToggle}
+                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+                thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+              />
+              {planAheadHint ? (
+                <Pressable
+                  testID="settings-plan-ahead-toggle"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: false }}
+                  accessibilityLabel={planAheadLabel}
+                  onPress={openPlanAheadSettings}
+                  style={styles.planAheadSwitchHit}
+                />
+              ) : null}
+            </View>
+          </View>
+          {planAheadHint ? (
+            <View testID="settings-plan-ahead-hint" style={styles.planAheadDeniedRow}>
+              <Text numberOfLines={1} style={styles.planAheadDeniedText}>{PLAN_AHEAD_SETTINGS_COPY.deniedLine}</Text>
+              <Pressable
+                testID="settings-plan-ahead-open-settings"
+                accessibilityRole="link"
+                accessibilityLabel={PLAN_AHEAD_SETTINGS_COPY.openSettings}
+                onPress={openPlanAheadSettings}
+                style={styles.planAheadSettingsLink}
+              >
+                <Text style={styles.planAheadSettingsLinkText}>{PLAN_AHEAD_SETTINGS_COPY.openSettings}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={styles.leadRow}>
             <Text style={styles.leadLabel}>미리 알림</Text>
             <View style={styles.leadChips}>
@@ -681,36 +792,60 @@ export default function ProfileScreen() {
           }}
         >
           <Text style={styles.sectionTitle}>보상 약속</Text>
+          <View testID="settings-rate" accessibilityLabel={ALLOWANCE_TITLE}>
+            <Text style={styles.leadLabel}>{ALLOWANCE_TITLE}</Text>
+            <View style={styles.rateChips}>
+              {ALLOWANCE_RATES.map((rate) => {
+                const selected = allowanceRate === rate;
+                return (
+                  <Pressable
+                    key={rate}
+                    onPress={() => {
+                      setAllowanceRate(rate);
+                      setRate(rate).then(ok => {
+                        if (!ok) getRate().then(setAllowanceRate).catch(() => {});
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={formatAllowanceWon(rate)}
+                    accessibilityState={{ selected }}
+                    style={[styles.rateChip, selected && styles.rateChipOn]}
+                  >
+                    <Text style={[styles.rateChipText, selected && styles.rateChipTextOn]}>{formatAllowanceWon(rate)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           <Pressable
+            testID="settings-payout"
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
-            onPress={() => setShowPromiseSheet(true)}
+            onPress={() => setPayoutOpen(true)}
             accessibilityRole="button"
-            accessibilityLabel={`주간 보상 약속, ${weeklySummary}`}
+            accessibilityLabel={REWARD_COPY.payout}
           >
             <SettingsIcon name="ih-gift" />
-            <View style={styles.settingTextBlock}>
-              <Text style={styles.settingText}>주간 약속</Text>
-              <Text style={styles.settingSubText} numberOfLines={1}>{weeklySummary}</Text>
-              {weeklyNote ? <Text style={styles.settingSubText} numberOfLines={1}>{weeklyNote}</Text> : null}
-            </View>
+            <Text style={styles.settingText}>{REWARD_COPY.payout}</Text>
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
-          <View style={styles.settingItem} accessibilityLabel="결과 알림">
-            <SettingsIcon name="ih-notification" />
-            <View style={styles.settingTextBlock}>
-              <Text style={[styles.settingText, styles.settingTextInBlock]}>결과 알림</Text>
-              <Text style={styles.settingSubText}>한 주가 끝나면 알려 드려요</Text>
-              {weeklyResultHint ? (
-                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
-              ) : null}
-            </View>
-            <Switch
-              value={weeklyResultOn}
-              onValueChange={handleWeeklyResultToggle}
-              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-              thumbColor={weeklyResultOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
-            />
-          </View>
+          <Text style={styles.moneyNote}>{REWARD_COPY.noMoneyMoves}</Text>
+          {storedPin ? null : (
+            <Pressable
+              testID="settings-enable-lock"
+              style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
+              onPress={() => {
+                setPinError('');
+                setPinModal('set');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={REWARD_COPY.enableLock}
+            >
+              <SettingsIcon name="ih-lock-open" />
+              <Text style={styles.settingText}>{REWARD_COPY.enableLock}</Text>
+              <SettingsIcon name="ih-chevron" size={24} />
+            </Pressable>
+          )}
+          {expansionShown && (
           <Pressable
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
             onPress={() => setShowExpansionSheet(true)}
@@ -724,6 +859,7 @@ export default function ProfileScreen() {
             </View>
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
+          )}
         </View>
 
         {/* 정보 섹션 */}
@@ -824,7 +960,7 @@ export default function ProfileScreen() {
         visible={showPromiseSheet}
         promises={managed}
         limit={rewardExpansion.slotLimit}
-        canExpand={!rewardExpansion.expansion.unlocked}
+        canExpand={!rewardExpansion.expansion.unlocked && expansionShown}
         today={todayKey}
         onSave={(id, input) => weekly.save(id, input, rewardExpansion.slotLimit)}
         onStop={weekly.stop}
@@ -832,8 +968,14 @@ export default function ProfileScreen() {
         onClose={() => setShowPromiseSheet(false)}
       />
 
+      <PayoutSheet
+        visible={payoutOpen}
+        onClose={() => setPayoutOpen(false)}
+        onSave={(amount, memo) => recordPayout(amount, memo)}
+      />
+
       <RewardExpansionSheet
-        visible={showExpansionSheet}
+        visible={showExpansionSheet && expansionShown}
         onClose={() => setShowExpansionSheet(false)}
         onMessage={text => showToast(text)}
       />
@@ -871,7 +1013,10 @@ export default function ProfileScreen() {
 
       <PinLockModal
         visible={pinModal !== null && pinModal !== 'recover'}
-        onForgot={pinModal === 'unlock' ? () => openRecover(true) : undefined}
+        onForgot={pinModal === 'unlock' ? () => {
+          restoreAfterPin.current = false;
+          openRecover(true);
+        } : undefined}
         stepKey={pinModal ?? 'closed'}
         title={
           pinModal === 'unlock' ? '잠금 풀기'
@@ -889,6 +1034,7 @@ export default function ProfileScreen() {
         confirmLabel={pinModal === 'remove' ? '잠금 끄기' : '확인'}
         errorText={pinError}
         onCancel={() => {
+          restoreAfterPin.current = false;
           setPinModal(null);
           setPinError('');
         }}
@@ -936,6 +1082,45 @@ const styles = StyleSheet.create({
   },
   settingTextBlock: {
     flex: 1,
+  },
+  planAheadSwitch: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planAheadSwitchHit: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    minWidth: 44,
+    minHeight: 44,
+  },
+  planAheadDeniedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 48,
+    marginTop: -8,
+    marginBottom: 4,
+  },
+  planAheadDeniedText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: SoftPopColors.textSecondary,
+    fontFamily: 'BMJUA',
+  },
+  planAheadSettingsLink: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  planAheadSettingsLinkText: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    color: '#1565C0',
   },
   settingTextInBlock: {
     flex: 0,
@@ -1029,6 +1214,40 @@ const styles = StyleSheet.create({
   },
   leadChipTextActive: {
     color: SoftPopColors.white,
+  },
+  rateChips: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  rateChip: {
+    minHeight: 44,
+    minWidth: 72,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rateChipOn: {
+    backgroundColor: SoftPopColors.primary,
+  },
+  rateChipText: {
+    fontFamily: 'BMJUA',
+    fontSize: 16,
+    color: SoftPopColors.text,
+  },
+  rateChipTextOn: {
+    // White on primary (#FF6B6B) is 2.78:1. Ink on that fill is 4.57:1.
+    color: SoftPopColors.text,
+  },
+  moneyNote: {
+    fontFamily: 'BMJUA',
+    fontSize: 13,
+    lineHeight: 18,
+    color: SoftPopColors.textSecondary,
+    paddingHorizontal: 4,
+    paddingBottom: 12,
   },
   appInfoCard: {
     backgroundColor: SoftPopColors.white,
