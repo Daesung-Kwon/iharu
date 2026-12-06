@@ -336,7 +336,7 @@ def summary(seed: dict, profile: str, today: date) -> dict:
     expansion_line = (
         "보상 칸 3개까지 쓸 수 있어요 (테스트)"
         if expansion["unlocked"] and expansion["source"] == "test"
-        else "주간 약속 1개 (무료)"
+        else "보상 칸 1개 (무료)"
     )
     return {
         "profile": profile,
