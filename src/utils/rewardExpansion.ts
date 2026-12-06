@@ -1,7 +1,7 @@
 /**
  * '보상 확장' one-time purchase: the unlock flag and what it allows. Pure.
  *
- * Free: one weekly promise. Expansion: more reward slots (REWARD_SLOTS).
+ * Free: one reward slot (REWARD_SLOTS.free). Expansion: more reward slots.
  * The store is the source of truth for real purchases; this flag is the
  * on-device cache (restored from the store, or from a backup file).
  */
@@ -101,7 +101,7 @@ export function testOff(current: RewardExpansion): RewardExpansion {
 
 export const EXPANSION_COPY = {
   title: '보상 확장',
-  lockedSummary: '주간 약속 1개 (무료)',
+  lockedSummary: `보상 칸 ${REWARD_SLOTS.free}개 (무료)`,
   unlockedSummary: `보상 칸 ${REWARD_SLOTS.expanded}개까지 쓸 수 있어요`,
   intro: '한 번 구매하면 보상 칸을 더 쓸 수 있어요. 광고나 정기 결제는 없어요.',
   benefits: [

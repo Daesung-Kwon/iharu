@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAddRewardSlot, EXPANSION_COPY, LOCKED, mergeOnRestore, parseStoredExpansion,
-  rewardSlotLimit, showExpansionEntry, showRestore, storeAvailabilityFromPrice, testOff, unlock,
+  REWARD_SLOTS, rewardSlotLimit, showExpansionEntry, showRestore, storeAvailabilityFromPrice, testOff, unlock,
 } from './rewardExpansion';
 
 const NOW = '2026-10-28T03:00:00.000Z';
@@ -41,6 +41,12 @@ test('the test toggle only turns off a test unlock', () => {
 test('copy uses no glyphs missing from BMJUA', () => {
   const all = Object.values(EXPANSION_COPY).flat().join(' ');
   assert.ok(!/[–·]/.test(all));
+});
+
+test('locked summary names the free reward slot', () => {
+  assert.equal(EXPANSION_COPY.lockedSummary, `보상 칸 ${REWARD_SLOTS.free}개 (무료)`);
+  assert.equal(EXPANSION_COPY.lockedSummary.includes('주간 약속'), false);
+  assert.equal(EXPANSION_COPY.lockedSummary.includes('₩'), false);
 });
 
 test('store availability comes from the one product fetch', () => {
