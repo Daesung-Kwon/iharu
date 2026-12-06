@@ -27,11 +27,13 @@ import {
   cancelAllNotifications,
   rescheduleUpcomingNotifications,
 } from '../services/notificationService';
+import { setAllowanceParentGate } from '../services/allowanceStore';
 import {
-  loadWeeklyResultNotificationEnabled,
-  saveWeeklyResultNotificationEnabled,
-  syncWeeklyResultNotifications,
-} from '../services/weeklyResultNotification';
+  loadPlanAheadNotificationEnabled,
+  savePlanAheadNotificationEnabled,
+  requestPlanAheadPermission,
+  syncPlanAheadNotifications,
+} from '../services/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -44,9 +46,6 @@ import RewardExpansionSheet from '../components/RewardExpansionSheet';
 import { useRewardExpansion } from '../contexts/RewardExpansionContext';
 import { EXPANSION_COPY } from '../utils/rewardExpansion';
 import WeeklyPromiseSheet from '../components/WeeklyPromiseSheet';
-import { daysLine } from '../utils/weeklyPromise';
-import { promiseLine } from '../utils/weeklyPromises';
-import { MULTI_PROMISE_COPY } from '../utils/multiPromiseCopy';
 import { toLocalDateString } from '../utils/dateUtils';
 import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
@@ -105,12 +104,6 @@ export default function ProfileScreen() {
     ? EXPANSION_COPY.unlockedSummary + (rewardExpansion.expansion.source === 'test' ? ' (테스트)' : '')
     : EXPANSION_COPY.lockedSummary;
   const managed = weekly.managed;
-  const firstLine = managed.length === 1 ? promiseLine(managed[0], todayKey) : null;
-  const weekLine = weekly.summary ? `이번 주: ${daysLine(weekly.summary.progress)}` : '';
-  const weeklySummary = managed.length === 0
-    ? '아직 없어요'
-    : firstLine ? firstLine.title : MULTI_PROMISE_COPY.rowMany(managed.length);
-  const weeklyNote = firstLine?.note || weekLine;
   const openExpansionFromPromise = () => {
     setShowPromiseSheet(false);
     setRewardHandoff(true);
@@ -122,8 +115,8 @@ export default function ProfileScreen() {
     }, 450);
   };
   const [notificationEnabled, setNotificationEnabled] = useState(false);
-  const [weeklyResultOn, setWeeklyResultOn] = useState(true);
-  const [weeklyResultHint, setWeeklyResultHint] = useState(false);
+  const [planAheadOn, setPlanAheadOn] = useState(true);
+  const [planAheadHint, setPlanAheadHint] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
@@ -162,7 +155,7 @@ export default function ProfileScreen() {
       dispatchLock({ type: 'LOADED', hasPin: Boolean(pin) });
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
-      setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
+      setPlanAheadOn(await loadPlanAheadNotificationEnabled());
       setLeadMinutes(await loadNotificationLeadMinutes());
       setLastBackupAt(await AsyncStorage.getItem(LAST_BACKUP_KEY));
     };
@@ -186,15 +179,20 @@ export default function ProfileScreen() {
   }, [leave]);
 
   useEffect(() => {
+    setAllowanceParentGate(view === 'settings');
+    return () => setAllowanceParentGate(false);
+  }, [view]);
+
+  useEffect(() => {
     if (view !== 'settings') return;
     let cancelled = false;
     getNotificationPermissionStatus()
       .then(status => {
-        if (!cancelled) setWeeklyResultHint(weeklyResultOn && status === 'denied');
+        if (!cancelled) setPlanAheadHint(planAheadOn && status === 'denied');
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [view, weeklyResultOn]);
+  }, [view, planAheadOn]);
 
   const openUnlock = () => {
     setPinError('');
@@ -254,38 +252,35 @@ export default function ProfileScreen() {
     await cancelAllNotifications();
   };
 
-  const handleWeeklyResultToggle = async (value: boolean) => {
+  const handlePlanAheadToggle = async (value: boolean) => {
     if (!value) {
-      setWeeklyResultOn(false);
-      setWeeklyResultHint(false);
+      setPlanAheadOn(false);
       try {
-        await saveWeeklyResultNotificationEnabled(false);
-        await syncWeeklyResultNotifications();
+        await savePlanAheadNotificationEnabled(false);
+        await syncPlanAheadNotifications();
       } catch {
-        showToast('결과 알림을 끄지 못했어요');
+        showToast('내일 준비 알림을 끄지 못했어요');
       }
       return;
     }
-    const ok = await requestNotificationPermissions();
+    const ok = await requestPlanAheadPermission();
     if (!ok) {
-      setWeeklyResultOn(false);
-      setWeeklyResultHint(true);
+      setPlanAheadOn(false);
       try {
-        await saveWeeklyResultNotificationEnabled(false);
-        await syncWeeklyResultNotifications();
+        await savePlanAheadNotificationEnabled(false);
+        await syncPlanAheadNotifications();
       } catch {
         // The switch already shows off.
       }
-      Alert.alert('알림 권한 필요', '주간 결과를 알리려면 알림을 허용해 주세요.');
+      Alert.alert('알림 권한 필요', '내일 준비를 알리려면 알림을 허용해 주세요.');
       return;
     }
-    setWeeklyResultHint(false);
-    setWeeklyResultOn(true);
+    setPlanAheadOn(true);
     try {
-      await saveWeeklyResultNotificationEnabled(true);
-      await syncWeeklyResultNotifications();
+      await savePlanAheadNotificationEnabled(true);
+      await syncPlanAheadNotifications();
     } catch {
-      showToast('결과 알림을 켜지 못했어요');
+      showToast('내일 준비 알림을 켜지 못했어요');
     }
   };
 
@@ -492,7 +487,6 @@ export default function ProfileScreen() {
                   ]);
                   const enabled = await loadNotificationsMasterEnabled();
                   setNotificationEnabled(enabled);
-                  setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
                   setLeadMinutes(await loadNotificationLeadMinutes());
                   const pin = await loadSettingsPin();
                   setStoredPin(pin);
@@ -548,7 +542,6 @@ export default function ProfileScreen() {
               resetSchedules();
               await weekly.reload();
               setNotificationEnabled(await loadNotificationsMasterEnabled());
-              setWeeklyResultOn(await loadWeeklyResultNotificationEnabled());
               setLeadMinutes(await loadNotificationLeadMinutes());
               const pin = await loadSettingsPin();
               setStoredPin(pin);
@@ -627,6 +620,22 @@ export default function ProfileScreen() {
               thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
             />
           </View>
+          <View style={styles.settingItem} accessibilityLabel="내일 준비하기">
+            <SettingsIcon name="ih-notification" />
+            <View style={styles.settingTextBlock}>
+              <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
+              <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+              {planAheadHint ? (
+                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
+              ) : null}
+            </View>
+            <Switch
+              value={planAheadOn}
+              onValueChange={handlePlanAheadToggle}
+              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+              thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+            />
+          </View>
           <View style={styles.leadRow}>
             <Text style={styles.leadLabel}>미리 알림</Text>
             <View style={styles.leadChips}>
@@ -681,36 +690,6 @@ export default function ProfileScreen() {
           }}
         >
           <Text style={styles.sectionTitle}>보상 약속</Text>
-          <Pressable
-            style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
-            onPress={() => setShowPromiseSheet(true)}
-            accessibilityRole="button"
-            accessibilityLabel={`주간 보상 약속, ${weeklySummary}`}
-          >
-            <SettingsIcon name="ih-gift" />
-            <View style={styles.settingTextBlock}>
-              <Text style={styles.settingText}>주간 약속</Text>
-              <Text style={styles.settingSubText} numberOfLines={1}>{weeklySummary}</Text>
-              {weeklyNote ? <Text style={styles.settingSubText} numberOfLines={1}>{weeklyNote}</Text> : null}
-            </View>
-            <SettingsIcon name="ih-chevron" size={24} />
-          </Pressable>
-          <View style={styles.settingItem} accessibilityLabel="결과 알림">
-            <SettingsIcon name="ih-notification" />
-            <View style={styles.settingTextBlock}>
-              <Text style={[styles.settingText, styles.settingTextInBlock]}>결과 알림</Text>
-              <Text style={styles.settingSubText}>한 주가 끝나면 알려 드려요</Text>
-              {weeklyResultHint ? (
-                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
-              ) : null}
-            </View>
-            <Switch
-              value={weeklyResultOn}
-              onValueChange={handleWeeklyResultToggle}
-              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-              thumbColor={weeklyResultOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
-            />
-          </View>
           <Pressable
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
             onPress={() => setShowExpansionSheet(true)}
