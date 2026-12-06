@@ -39,13 +39,55 @@ export const REWARD_COPY = {
   payoutMemoHint: '메모를 적어 주세요',
   payoutFailed: '지금은 지급할 수 없어요',
   close: '닫기',
+  /** Settings row shown only while the settings lock is off. */
+  enableLock: '설정 잠금 켜기',
   /**
    * Today card subtitle. Sealing pays PLAN_CARD_UNITS × rate for each
    * counting card, and at most MAX_COUNTING_CARDS cards count.
    */
   tomorrowReward: (rate: number) =>
     `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+  /**
+   * Quiet status after a valid seal. N is the sealed card count.
+   * A comma, not a middle dot: BMJUA has no U+00B7 glyph.
+   */
+  sealedLine: (count: number) => `내일 준비 끝, ${count}개`,
 } as const;
+
+export type TomorrowPrepSurface = 'hidden' | 'card' | 'line';
+
+/**
+ * Count shown on the sealed line. An unsealed day is 0.
+ * A stored seal count wins; a missing count falls back to the live list.
+ */
+export function sealedCardCount(
+  sealed: boolean,
+  storedCount: number | null | undefined,
+  liveCount: number,
+): number {
+  if (!sealed) return 0;
+  if (typeof storedCount === 'number' && Number.isInteger(storedCount) && storedCount >= 0) {
+    return storedCount;
+  }
+  if (Number.isInteger(liveCount) && liveCount > 0) return liveCount;
+  return 0;
+}
+
+/**
+ * Card, quiet line, or nothing. Same gate as the prep card (18:00 or today
+ * all done). A seal counts only at MIN_PLACED_TO_SEAL items; fewer, including
+ * an unsealed day, keeps the card. Null hides both until the seal read lands.
+ */
+export function tomorrowPrepSurface(input: {
+  now: Date;
+  todayItems: readonly { status: string }[];
+  sealedCount: number | null;
+}): TomorrowPrepSurface {
+  if (input.sealedCount == null) return 'hidden';
+  const open = isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
+  if (!open) return 'hidden';
+  return canFinishTomorrow(input.sealedCount) ? 'line' : 'card';
+}
 
 /** Small label on a tomorrow card, e.g. "+100원". */
 export function formatRateBadge(rate: number): string {

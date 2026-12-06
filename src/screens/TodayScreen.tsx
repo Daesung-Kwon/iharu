@@ -36,7 +36,7 @@ import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
-import { getClayShadow, useLayout } from '../hooks/useLayout';
+import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
@@ -68,7 +68,7 @@ import {
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes } from '../utils/planList';
-import { isSealed, seal, topActivities } from '../utils/planAhead';
+import { isSealed, loadPlanSealed, seal, topActivities } from '../utils/planAhead';
 import { getBalance, getRate } from '../services/allowanceStore';
 import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
@@ -76,7 +76,8 @@ import {
   REWARD_COPY,
   balanceLine,
   nextAppendStart,
-  shouldShowTomorrowCard,
+  sealedCardCount,
+  tomorrowPrepSurface,
 } from '../utils/tomorrowPlan';
 
 /** One entrance. No repeat. Omitted when Reduce Motion is on. */
@@ -139,6 +140,7 @@ export default function TodayScreen() {
   const [toastActionLabel, setToastActionLabel] = useState<string | undefined>();
   const toastActionRef = useRef<(() => void) | undefined>(undefined);
   const [tomorrowSealed, setTomorrowSealed] = useState<boolean | null>(null);
+  const [sealedItemCount, setSealedItemCount] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [tomorrowOpen, setTomorrowOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
@@ -189,6 +191,13 @@ export default function TodayScreen() {
       isSealed(tomorrowKey)
         .then(value => { if (alive) setTomorrowSealed(value); })
         .catch(() => { if (alive) setTomorrowSealed(false); });
+      loadPlanSealed()
+        .then(file => {
+          if (!alive) return;
+          const count = file.dates[tomorrowKey]?.itemCount;
+          setSealedItemCount(typeof count === 'number' ? count : null);
+        })
+        .catch(() => { if (alive) setSealedItemCount(null); });
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => { if (alive) setBalance(0); });
@@ -412,11 +421,17 @@ export default function TodayScreen() {
   const showBalance = isViewingToday;
   const todayItems = getScheduleForDate(parseLocalDateString(todayKey))?.items ?? [];
   const tomorrowItems = getScheduleForDate(tomorrowDate)?.items ?? [];
-  const showTomorrowCard = isViewingToday && shouldShowTomorrowCard({
-    now: currentTime,
-    todayItems,
-    tomorrowSealed: tomorrowSealed !== false,
-  });
+  const sealedCount = tomorrowSealed == null
+    ? null
+    : tomorrowSealed
+      ? sealedCardCount(true, sealedItemCount, tomorrowItems.length)
+      : 0;
+  const tomorrowPrep = !isViewingToday || sealedCount == null
+    ? 'hidden'
+    : tomorrowPrepSurface({ now: currentTime, todayItems, sealedCount });
+  const sealedStatus = sealedCount != null && sealedCount >= 2
+    ? REWARD_COPY.sealedLine(sealedCount)
+    : '';
   const pickerActivities = orderByUsage(activities, schedules);
   const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
   const tomorrowHint = REWARD_COPY.tomorrowReward(allowanceRate);
@@ -447,6 +462,13 @@ export default function TodayScreen() {
       setTomorrowOpen(false);
       setTimeOpen(false);
       getBalance().then(setBalance).catch(() => {});
+      const liveCount = tomorrowItems.length;
+      loadPlanSealed()
+        .then(file => {
+          const count = file.dates[tomorrowKey]?.itemCount;
+          setSealedItemCount(typeof count === 'number' ? count : liveCount);
+        })
+        .catch(() => setSealedItemCount(liveCount));
     }
     return ok;
   };
@@ -546,7 +568,19 @@ export default function TodayScreen() {
         showsVerticalScrollIndicator={false}
       >
 
-        {showTomorrowCard && (
+        {tomorrowPrep === 'line' && (
+          <Pressable
+            testID="today-tomorrow-sealed-line"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={sealedStatus}
+            style={[styles.tomorrowSealedLine, isPhone && { marginBottom: space }]}
+          >
+            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'card' && (
           <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
             <Pressable
               testID="today-tomorrow-card"
@@ -1521,6 +1555,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: SoftPopColors.text,
+  },
+  tomorrowSealedLine: {
+    minHeight: MIN_TOUCH_TARGET,
+    justifyContent: 'center',
+    marginBottom: 16,
+    paddingHorizontal: 4,
+  },
+  tomorrowSealedLineText: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    lineHeight: 22,
+    color: SoftPopColors.textSecondary,
   },
 });
 
