@@ -9,6 +9,10 @@ import {
   balanceLine,
   canFinishTomorrow,
   formatRateBadge,
+  placedChipLabel,
+  placedProgressCopy,
+  sealedSummaryCopy,
+  showSealControl,
   isEveningOrLater,
   nextAppendStart,
   parsePayoutAmount,
@@ -91,9 +95,26 @@ describe('tomorrow sheet seal button', () => {
     assert.equal(canFinishTomorrow(1.5), false);
   });
 
-  it('explains a single placed card instead of a dead end', () => {
-    assert.equal(canFinishTomorrow(1), false);
-    assert.equal(REWARD_COPY.needTwo, '2개 이상 고르면 끝낼 수 있어요');
+  it('explains how many distinct activities are still needed', () => {
+    assert.equal(placedProgressCopy(0), '2개 이상 골라요');
+    assert.equal(placedProgressCopy(1), '1개 더 골라요');
+    assert.equal(placedProgressCopy(2), '좋아요, 1개 더 넣을 수 있어요');
+    assert.equal(placedProgressCopy(3), '다 골랐어요');
+    assert.equal(placedProgressCopy(4), '다 골랐어요');
+    assert.equal(REWARD_COPY.pickZero.includes('·'), false);
+    assert.equal(placedChipLabel('책 읽기'), '책 읽기, 누르면 빼기');
+    const longName = '아주 긴 활동 이름입니다 잘리지 않고 읽혀요';
+    assert.equal(placedChipLabel(longName), `${longName}, 누르면 빼기`);
+  });
+
+  it('summarizes a sealed day and hides the seal control until it is unsealed', () => {
+    assert.equal(sealedSummaryCopy(3), '내일 준비 끝, 3개');
+    assert.equal(sealedSummaryCopy(0), '내일 준비 끝, 0개');
+    assert.equal(sealedSummaryCopy(3).includes('·'), false);
+    assert.equal(showSealControl(true), false);
+    assert.equal(showSealControl(false), true);
+    assert.equal(REWARD_COPY.reedit, '다시 고치기');
+    assert.equal(REWARD_COPY.close, '닫기');
   });
 
   it('appends after the previous item, starting at 07:00 on an empty day', () => {
@@ -173,7 +194,14 @@ describe('phase-1 UI wiring', () => {
       assert.ok(sheet.includes(`testID="${id}"`), id);
     }
     assert.ok(sheet.includes('tomorrow-card-${index}'));
-    assert.ok(sheet.includes('REWARD_COPY.needTwo'));
+    assert.ok(sheet.includes('placedProgressCopy'));
+    assert.ok(sheet.includes('testID="tomorrow-sealed-summary"'));
+    assert.ok(sheet.includes('testID="tomorrow-close"'));
+    assert.ok(sheet.includes('testID="tomorrow-reedit"'));
+    assert.ok(sheet.includes('showSealControl'));
+    assert.ok(sheet.includes('tomorrow-placed-${activity.id}'));
+    assert.equal(sheet.includes('REWARD_COPY.changeTime'), false);
+    assert.equal(sheet.includes('·'), false);
     assert.ok(sheet.includes('sealingRef'));
     assert.ok(sheet.includes('onSeal()'));
     assert.match(sheet, /cardCount:[\s\S]*?fontSize:\s*14/);
