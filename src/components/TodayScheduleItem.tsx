@@ -15,7 +15,10 @@ import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
 import { overdueScheduleAppearance } from '../utils/overdueCard';
 import { getClayShadow, useLayout } from '../hooks/useLayout';
+import { useMinuteClock } from '../hooks/useMinuteClock';
 import { getCheckboxState } from '../utils/completionLogic';
+import { remainingRingViewModel, scheduleLeadingIconSize } from '../utils/remainingRing';
+import RemainingTimeRing from './RemainingTimeRing';
 
 interface TodayScheduleItemProps {
   scheduleItem: ScheduleItem;
@@ -43,6 +46,7 @@ export default function TodayScheduleItem({
   const swipeRef = useRef<Swipeable>(null);
   const handlingRef = useRef(false);
   const reduceMotion = useReduceMotion();
+  const minuteNow = useMinuteClock(itemStatus === 'current');
   const isCompleted = scheduleItem.status === 'completed';
   // Check "pop": the box dips and springs back with the tick growing in;
   // unchecking shrinks the tick away. Only on a change, not on first render.
@@ -79,6 +83,14 @@ export default function TodayScheduleItem({
   const activity = scheduleItem.activity;
   if (!activity) return null;
 
+  const ring = remainingRingViewModel({
+    itemStatus,
+    now: minuteNow,
+    startTime: scheduleItem.startTime,
+    endTime: scheduleItem.endTime,
+    reduceMotion,
+    isCompact,
+  });
   const colorScheme = ActivityMaterialColors[activity.colorKey];
   const canComplete = swipeEnabled && itemStatus !== 'future';
   const canNotify = Boolean(onToggleNotification) && (itemStatus === 'upcoming' || itemStatus === 'future');
@@ -253,10 +265,14 @@ export default function TodayScheduleItem({
 
       <View style={styles.infoContainer}>
         <View style={styles.emojiWrapper}>
-          <ActivityIcon
-            activity={activity}
-            size={isCompact ? 40 : 48}
-          />
+          {ring.visible ? (
+            <RemainingTimeRing model={ring} activity={activity} />
+          ) : (
+            <ActivityIcon
+              activity={activity}
+              size={scheduleLeadingIconSize(isCompact)}
+            />
+          )}
         </View>
 
         <View style={styles.textInfo}>
