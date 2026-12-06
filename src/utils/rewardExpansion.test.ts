@@ -49,6 +49,15 @@ test('locked summary names the free reward slot', () => {
   assert.equal(EXPANSION_COPY.lockedSummary.includes('₩'), false);
 });
 
+test('purchase sheet names the unlocked reward slots', () => {
+  assert.equal(REWARD_SLOTS.free, 1);
+  assert.equal(REWARD_SLOTS.expanded, 3);
+  assert.equal(EXPANSION_COPY.benefits[0], `보상 칸을 ${REWARD_SLOTS.expanded}개까지 쓸 수 있어요`);
+  const shown = Object.values(EXPANSION_COPY).flat().join('\n');
+  assert.equal(shown.includes('주간 약속'), false);
+  assert.equal(shown.includes('₩'), false);
+});
+
 test('store availability comes from the one product fetch', () => {
   assert.equal(storeAvailabilityFromPrice('₩2,200'), 'available');
   assert.equal(storeAvailabilityFromPrice(null), 'unavailable');

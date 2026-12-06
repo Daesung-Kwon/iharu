@@ -105,7 +105,7 @@ export const EXPANSION_COPY = {
   unlockedSummary: `보상 칸 ${REWARD_SLOTS.expanded}개까지 쓸 수 있어요`,
   intro: '한 번 구매하면 보상 칸을 더 쓸 수 있어요. 광고나 정기 결제는 없어요.',
   benefits: [
-    `주간 약속을 ${REWARD_SLOTS.expanded}개까지 만들 수 있어요`,
+    `보상 칸을 ${REWARD_SLOTS.expanded}개까지 쓸 수 있어요`,
     '한 번만 결제하고 계속 써요',
     '구매 기록은 스토어에서 다시 불러올 수 있어요',
   ],
