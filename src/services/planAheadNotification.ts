@@ -181,22 +181,23 @@ export async function loadPlanAheadToggleState(): Promise<PlanAheadToggleState> 
   };
 }
 
-async function applySwitchPlan(plan: PlanAheadSwitchPlan): Promise<{ show: boolean; openSettingsAlert: boolean }> {
+async function applySwitchPlan(plan: PlanAheadSwitchPlan): Promise<{ show: boolean }> {
   if (plan.preferenceWrite === 'on') await savePlanAheadNotificationEnabled(true);
   else if (plan.preferenceWrite === 'off') await savePlanAheadNotificationEnabled(false);
   // `sync` schedules only when intent is on and the OS has granted.
   // Otherwise it cancels plan-ahead reminders. It never prompts.
   if (plan.notifications !== 'unchanged') await syncPlanAheadNotifications();
-  return { show: plan.show, openSettingsAlert: plan.openSettingsAlert };
+  return { show: plan.show };
 }
 
 /**
- * Settings switch turned on.
- * Asks when the OS can still show a dialog. A permanent denial returns
- * `openSettingsAlert` so the screen can offer system settings; the switch
- * stays off and the stored intent stays on.
+ * Settings switch turned on from "not wanted".
+ * Asks when the OS can still show a dialog. A denial stores wanted and
+ * leaves the switch off; the settings line is the way to phone settings.
+ * Already-wanted plus a denial does not come through here: that tap opens
+ * settings and does not write the stored value.
  */
-export async function turnPlanAheadOn(): Promise<{ show: boolean; openSettingsAlert: boolean }> {
+export async function turnPlanAheadOn(): Promise<{ show: boolean }> {
   const plan = planPlanAheadToggleOn(await readOsPermission());
   if (!plan.request) return applySwitchPlan(plan);
   let after: OsNotificationPermission;
@@ -204,7 +205,7 @@ export async function turnPlanAheadOn(): Promise<{ show: boolean; openSettingsAl
     after = await requestOsPermission();
   } catch (error) {
     console.error('내일 준비 알림 권한 요청 실패:', error);
-    return { show: false, openSettingsAlert: false };
+    return { show: false };
   }
   return applySwitchPlan(planPlanAheadToggleOnAfterAsk(after));
 }

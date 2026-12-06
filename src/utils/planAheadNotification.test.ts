@@ -10,15 +10,18 @@ import {
   planAheadFireAt,
   planAheadIdsToCancel,
   planAheadNotificationId,
+  PLAN_AHEAD_SETTINGS_COPY,
   decidePlanAheadPermission,
   effectivePlanAheadToggle,
   normalizeOsNotificationPermission,
-  planAheadPermissionHint,
+  planAheadShowsSettingsLine,
+  planAheadToggleAccessibilityLabel,
   planPlanAheadForeground,
   planPlanAheadNotification,
   planPlanAheadToggleOff,
   planPlanAheadToggleOn,
   planPlanAheadToggleOnAfterAsk,
+  planPlanAheadToggleTap,
   parsePlanAheadNotificationEnabled,
   type OsNotificationPermission,
   type PlanAheadOsStatus,
@@ -142,9 +145,56 @@ test('effective switch is stored intent AND an OS grant; canAskAgain does not ch
           preference && granted,
           `${preference} ${status} canAskAgain=${canAskAgain}`,
         );
-        assert.equal(planAheadPermissionHint(preference, perm), preference && status === 'denied');
+        const settingsLine = preference && status === 'denied';
+        assert.equal(planAheadShowsSettingsLine(preference, perm), settingsLine);
+        const label = planAheadToggleAccessibilityLabel(preference, perm);
+        if (settingsLine) {
+          assert.ok(label.includes(PLAN_AHEAD_SETTINGS_COPY.deniedA11y));
+        } else {
+          assert.equal(label.includes(PLAN_AHEAD_SETTINGS_COPY.deniedA11y), false);
+        }
       }
     }
+  }
+});
+
+test('settings display follows wanted and the real permission, and a denied tap opens settings', () => {
+  const granted = permission('granted', false);
+  const provisional = permission('provisional', true);
+  assert.equal(effectivePlanAheadToggle(true, granted), true);
+  assert.equal(planAheadShowsSettingsLine(true, granted), false);
+  assert.equal(effectivePlanAheadToggle(true, provisional), true);
+  assert.equal(planAheadShowsSettingsLine(true, provisional), false);
+
+  for (const canAskAgain of [true, false]) {
+    const denied = permission('denied', canAskAgain);
+    assert.equal(effectivePlanAheadToggle(true, denied), false);
+    assert.equal(planAheadShowsSettingsLine(true, denied), true);
+    assert.equal(planPlanAheadToggleTap(true, true, denied), 'open-settings');
+    assert.equal(planPlanAheadForeground(true, denied).preferenceWrite, 'keep');
+  }
+
+  const undetermined = permission('undetermined', true);
+  assert.equal(effectivePlanAheadToggle(true, undetermined), false);
+  assert.equal(planAheadShowsSettingsLine(true, undetermined), false);
+  assert.equal(planPlanAheadToggleTap(true, true, undetermined), 'turn-on');
+
+  for (const status of OS_STATUSES) {
+    for (const canAskAgain of [true, false]) {
+      const perm = permission(status, canAskAgain);
+      assert.equal(effectivePlanAheadToggle(false, perm), false);
+      assert.equal(planAheadShowsSettingsLine(false, perm), false);
+      assert.equal(planPlanAheadToggleTap(true, false, perm), 'turn-on');
+      assert.equal(planPlanAheadToggleTap(false, true, perm), 'turn-off');
+    }
+  }
+
+  assert.equal(PLAN_AHEAD_SETTINGS_COPY.deniedLine, '휴대폰 설정에서 알림이 꺼져 있어요');
+  assert.equal(PLAN_AHEAD_SETTINGS_COPY.openSettings, '설정 열기');
+  assert.equal(PLAN_AHEAD_SETTINGS_COPY.deniedA11y, '휴대폰 설정에서 꺼짐');
+  for (const text of Object.values(PLAN_AHEAD_SETTINGS_COPY)) {
+    assert.equal(text.includes('\u00B7'), false);
+    assert.equal(text.includes('\u2013'), false);
   }
 });
 
@@ -153,7 +203,6 @@ interface SwitchWorld {
   permission: OsNotificationPermission;
   scheduled: boolean;
   requests: number;
-  settingsAlerts: number;
 }
 
 /** Applies a switch plan the way the service does, including one OS dialog. */
@@ -164,7 +213,6 @@ function applyPlan(world: SwitchWorld, plan: PlanAheadSwitchPlan, asked?: OsNoti
     world.permission = asked;
     return applyPlan(world, planPlanAheadToggleOnAfterAsk(asked));
   }
-  if (plan.openSettingsAlert) world.settingsAlerts += 1;
   if (plan.preferenceWrite === 'on') world.preference = true;
   else if (plan.preferenceWrite === 'off') world.preference = false;
   if (plan.notifications === 'schedule') world.scheduled = true;
@@ -180,46 +228,44 @@ test('turning the reminder on requests, schedules, or opens settings for each pe
       const enable = decidePlanAheadPermission(before, 'enable', true);
       const plan = planPlanAheadToggleOn(before);
       assert.equal(plan.request, enable.action === 'request', `${status} ${canAskAgain}`);
-      assert.equal(plan.openSettingsAlert, enable.action === 'skip');
 
-      const world: SwitchWorld = { preference: false, permission: before, scheduled: true, requests: 0, settingsAlerts: 0 };
+      const world: SwitchWorld = { preference: false, permission: before, scheduled: true, requests: 0 };
       if (status === 'granted' || status === 'provisional') {
         const done = applyPlan(world, plan);
         assert.equal(world.requests, 0);
-        assert.equal(world.settingsAlerts, 0);
         assert.equal(world.preference, true);
         assert.equal(done.show, true);
         assert.equal(world.scheduled, true);
+        assert.equal(planAheadShowsSettingsLine(world.preference, world.permission), false);
         continue;
       }
       if (plan.request) {
         const denied = applyPlan(world, plan, permission('denied', false));
         assert.equal(world.requests, 1);
-        assert.equal(world.settingsAlerts, 0);
         assert.equal(world.preference, true);
         assert.equal(denied.show, false);
         assert.equal(world.scheduled, false);
-        assert.equal(denied.openSettingsAlert, false);
+        assert.equal(planAheadShowsSettingsLine(world.preference, world.permission), true);
+        assert.equal(planPlanAheadToggleTap(true, world.preference, world.permission), 'open-settings');
 
         const grantedWorld: SwitchWorld = {
           preference: false,
           permission: before,
           scheduled: false,
           requests: 0,
-          settingsAlerts: 0,
         };
         const granted = applyPlan(grantedWorld, planPlanAheadToggleOn(before), permission('granted', false));
         assert.equal(grantedWorld.requests, 1);
         assert.equal(granted.show, true);
         assert.equal(grantedWorld.preference, true);
         assert.equal(grantedWorld.scheduled, true);
+        assert.equal(planAheadShowsSettingsLine(grantedWorld.preference, grantedWorld.permission), false);
 
         const provisionalWorld: SwitchWorld = {
           preference: false,
           permission: before,
           scheduled: false,
           requests: 0,
-          settingsAlerts: 0,
         };
         const provisional = applyPlan(
           provisionalWorld,
@@ -233,11 +279,11 @@ test('turning the reminder on requests, schedules, or opens settings for each pe
       }
       const blocked = applyPlan(world, plan);
       assert.equal(world.requests, 0);
-      assert.equal(world.settingsAlerts, 1);
       assert.equal(world.preference, true);
       assert.equal(blocked.show, false);
       assert.equal(world.scheduled, false);
       assert.equal(blocked.preferenceWrite, 'on');
+      assert.equal(planAheadShowsSettingsLine(world.preference, world.permission), true);
     }
   }
 });
@@ -248,17 +294,15 @@ test('turning the reminder off cancels it and stores intent off without asking',
     permission: permission('granted', false),
     scheduled: true,
     requests: 0,
-    settingsAlerts: 0,
   };
   const plan = applyPlan(world, planPlanAheadToggleOff());
   assert.equal(world.requests, 0);
-  assert.equal(world.settingsAlerts, 0);
   assert.equal(world.preference, false);
   assert.equal(world.scheduled, false);
   assert.equal(plan.show, false);
+  assert.equal(planAheadShowsSettingsLine(world.preference, world.permission), false);
   assert.deepEqual(planPlanAheadToggleOff(), {
     request: false,
-    openSettingsAlert: false,
     show: false,
     preferenceWrite: 'off',
     notifications: 'cancel',
@@ -276,14 +320,12 @@ test('foreground recheck schedules a grant, cancels a revoke, and never requests
           assert.equal(sync.markPrompted, false);
           const plan = planPlanAheadForeground(preference, perm);
           assert.equal(plan.request, false);
-          assert.equal(plan.openSettingsAlert, false);
           assert.equal(plan.preferenceWrite, 'keep');
           const world: SwitchWorld = {
             preference,
             permission: perm,
             scheduled: true,
             requests: 0,
-            settingsAlerts: 0,
           };
           applyPlan(world, plan);
           assert.equal(world.requests, 0);
@@ -317,13 +359,28 @@ test('settings foreground recheck reads permission and does not request it', () 
   const service = readFileSync('src/services/planAheadNotification.ts', 'utf8');
   const context = readFileSync('src/contexts/ScheduleContext.tsx', 'utf8');
 
+  const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
   assert.ok(screen.includes('testID="settings-plan-ahead"'));
   assert.ok(screen.includes('testID="settings-plan-ahead-hint"'));
-  assert.ok(screen.includes("Alert.alert(\n            '알림 권한 필요'"));
+  assert.ok(screen.includes('testID="settings-plan-ahead-open-settings"'));
+  assert.ok(screen.includes('testID="settings-plan-ahead-toggle"'));
+  assert.ok(screen.includes('PLAN_AHEAD_SETTINGS_COPY.deniedLine'));
+  assert.ok(screen.includes('PLAN_AHEAD_SETTINGS_COPY.openSettings'));
+  assert.ok(screen.includes("color: '#1565C0'"));
+  assert.ok(screen.includes('minHeight: 44'));
   assert.ok(screen.includes('Linking.openSettings()'));
+  assert.ok(screen.includes("planPlanAheadToggleTap(value, snap.preference, snap.permission) === 'open-settings'"));
+  assert.ok(screen.includes('key={planAheadOn ? \'plan-ahead-on\' : \'plan-ahead-off\'}'));
+  assert.equal(screen.includes('알림 권한이 없어 보내지 못해요'), false);
+  assert.equal(today.includes('휴대폰 설정에서 알림이 꺼져 있어요'), false);
+  assert.equal(today.includes('settings-plan-ahead'), false);
   assert.ok(screen.includes('turnPlanAheadOn'));
   assert.ok(screen.includes('turnPlanAheadOff'));
   assert.ok(screen.includes('loadPlanAheadToggleState'));
+
+  const toggleAt = screen.indexOf('const handlePlanAheadToggle');
+  const toggle = screen.slice(toggleAt, screen.indexOf('const handleLeadMinutes'));
+  assert.equal(toggle.includes('Alert.alert'), false);
 
   const listenerAt = screen.indexOf("AppState.addEventListener('change'");
   const listener = screen.slice(listenerAt, screen.indexOf('sub.remove()', listenerAt));

@@ -32,7 +32,13 @@ import {
   turnPlanAheadOff,
   turnPlanAheadOn,
 } from '../services/planAheadNotification';
-import { planAheadPermissionHint } from '../utils/planAheadNotification';
+import {
+  PLAN_AHEAD_SETTINGS_COPY,
+  planAheadShowsSettingsLine,
+  planAheadToggleAccessibilityLabel,
+  planPlanAheadToggleTap,
+  type OsNotificationPermission,
+} from '../utils/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -130,7 +136,9 @@ export default function ProfileScreen() {
   // never flashes on before the permission read returns.
   const [planAheadOn, setPlanAheadOn] = useState(false);
   const [planAheadHint, setPlanAheadHint] = useState(false);
+  const [planAheadLabel, setPlanAheadLabel] = useState('내일 준비하기');
   const planAheadGen = useRef(0);
+  const planAheadSnap = useRef<{ preference: boolean; permission: OsNotificationPermission } | null>(null);
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
@@ -193,8 +201,14 @@ export default function ProfileScreen() {
   }, []);
   useFocusEffect(useCallback(() => leave, [leave]));
   const applyPlanAhead = useCallback((snap: Awaited<ReturnType<typeof loadPlanAheadToggleState>>) => {
+    planAheadSnap.current = { preference: snap.preference, permission: snap.permission };
     setPlanAheadOn(snap.show);
-    setPlanAheadHint(planAheadPermissionHint(snap.preference, snap.permission));
+    setPlanAheadHint(planAheadShowsSettingsLine(snap.preference, snap.permission));
+    setPlanAheadLabel(planAheadToggleAccessibilityLabel(snap.preference, snap.permission));
+  }, []);
+
+  const openPlanAheadSettings = useCallback(() => {
+    Linking.openSettings();
   }, []);
 
   // Read only. Scheduling on foreground lives in ScheduleContext (`sync`),
@@ -293,10 +307,16 @@ export default function ProfileScreen() {
   };
 
   const handlePlanAheadToggle = async (value: boolean) => {
+    const snap = planAheadSnap.current;
+    if (snap && planPlanAheadToggleTap(value, snap.preference, snap.permission) === 'open-settings') {
+      openPlanAheadSettings();
+      return;
+    }
     planAheadGen.current += 1;
     if (!value) {
       setPlanAheadOn(false);
       setPlanAheadHint(false);
+      setPlanAheadLabel('내일 준비하기');
       try {
         await turnPlanAheadOff();
       } catch {
@@ -304,17 +324,7 @@ export default function ProfileScreen() {
       }
     } else {
       try {
-        const result = await turnPlanAheadOn();
-        if (result.openSettingsAlert) {
-          Alert.alert(
-            '알림 권한 필요',
-            '내일 준비를 알리려면 알림을 허용해 주세요.',
-            [
-              { text: '취소', style: 'cancel' },
-              { text: '설정 열기', onPress: () => Linking.openSettings() },
-            ],
-          );
-        }
+        await turnPlanAheadOn();
       } catch {
         showToast('내일 준비 알림을 켜지 못했어요');
       }
@@ -684,23 +694,50 @@ export default function ProfileScreen() {
               thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
             />
           </View>
-          <View style={styles.settingItem} accessibilityLabel="내일 준비하기">
+          <View style={styles.settingItem}>
             <SettingsIcon name="ih-notification" />
             <View style={styles.settingTextBlock}>
               <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
               <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+            </View>
+            <View style={styles.planAheadSwitch}>
+              <Switch
+                key={planAheadOn ? 'plan-ahead-on' : 'plan-ahead-off'}
+                testID="settings-plan-ahead"
+                accessibilityLabel={planAheadHint ? undefined : planAheadLabel}
+                accessible={!planAheadHint}
+                pointerEvents={planAheadHint ? 'none' : 'auto'}
+                value={planAheadOn}
+                onValueChange={handlePlanAheadToggle}
+                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+                thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+              />
               {planAheadHint ? (
-                <Text testID="settings-plan-ahead-hint" style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
+                <Pressable
+                  testID="settings-plan-ahead-toggle"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: false }}
+                  accessibilityLabel={planAheadLabel}
+                  onPress={openPlanAheadSettings}
+                  style={styles.planAheadSwitchHit}
+                />
               ) : null}
             </View>
-            <Switch
-              testID="settings-plan-ahead"
-              value={planAheadOn}
-              onValueChange={handlePlanAheadToggle}
-              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-              thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
-            />
           </View>
+          {planAheadHint ? (
+            <View testID="settings-plan-ahead-hint" style={styles.planAheadDeniedRow}>
+              <Text numberOfLines={1} style={styles.planAheadDeniedText}>{PLAN_AHEAD_SETTINGS_COPY.deniedLine}</Text>
+              <Pressable
+                testID="settings-plan-ahead-open-settings"
+                accessibilityRole="link"
+                accessibilityLabel={PLAN_AHEAD_SETTINGS_COPY.openSettings}
+                onPress={openPlanAheadSettings}
+                style={styles.planAheadSettingsLink}
+              >
+                <Text style={styles.planAheadSettingsLinkText}>{PLAN_AHEAD_SETTINGS_COPY.openSettings}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={styles.leadRow}>
             <Text style={styles.leadLabel}>미리 알림</Text>
             <View style={styles.leadChips}>
@@ -1029,6 +1066,45 @@ const styles = StyleSheet.create({
   },
   settingTextBlock: {
     flex: 1,
+  },
+  planAheadSwitch: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planAheadSwitchHit: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    minWidth: 44,
+    minHeight: 44,
+  },
+  planAheadDeniedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 48,
+    marginTop: -8,
+    marginBottom: 4,
+  },
+  planAheadDeniedText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: SoftPopColors.textSecondary,
+    fontFamily: 'BMJUA',
+  },
+  planAheadSettingsLink: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  planAheadSettingsLinkText: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    color: '#1565C0',
   },
   settingTextInBlock: {
     flex: 0,

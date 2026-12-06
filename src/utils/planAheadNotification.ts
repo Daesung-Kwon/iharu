@@ -110,12 +110,53 @@ export function effectivePlanAheadToggle(
   return preference && isPlanAheadOsGranted(permission);
 }
 
-/** Hint under the switch: intent is on, but a denial is why nothing will send. */
-export function planAheadPermissionHint(
+/** One line under the switch. No middle dot: BMJUA has no glyph for it. */
+export const PLAN_AHEAD_SETTINGS_COPY = {
+  deniedLine: '휴대폰 설정에서 알림이 꺼져 있어요',
+  openSettings: '설정 열기',
+  /** Included in the switch accessibility label while this line is showing. */
+  deniedA11y: '휴대폰 설정에서 꺼짐',
+} as const;
+
+/**
+ * Wanted, but the OS status is denied. The switch is shown off and the
+ * stored wanted value stays. `canAskAgain` does not change this line:
+ * the parent opens phone settings from here. Undetermined has no line.
+ */
+export function planAheadShowsSettingsLine(
   preference: boolean,
   permission: OsNotificationPermission,
 ): boolean {
   return preference && permission.status === 'denied';
+}
+
+/** Switch label. The denied state names that phone settings turned notifications off. */
+export function planAheadToggleAccessibilityLabel(
+  preference: boolean,
+  permission: OsNotificationPermission,
+): string {
+  if (planAheadShowsSettingsLine(preference, permission)) {
+    return `내일 준비하기, ${PLAN_AHEAD_SETTINGS_COPY.deniedA11y}`;
+  }
+  return '내일 준비하기';
+}
+
+export type PlanAheadToggleTap = 'turn-on' | 'turn-off' | 'open-settings';
+
+/**
+ * Tap on a switch that is shown off because wanted is set and the OS denied:
+ * open system settings, leave the stored value alone.
+ * A switch that is actually on turns wanted off.
+ * Any other on-tap is the parent asking for the reminder.
+ */
+export function planPlanAheadToggleTap(
+  nextOn: boolean,
+  preference: boolean,
+  permission: OsNotificationPermission,
+): PlanAheadToggleTap {
+  if (!nextOn) return 'turn-off';
+  if (planAheadShowsSettingsLine(preference, permission)) return 'open-settings';
+  return 'turn-on';
 }
 
 export type PlanAheadPreferenceWrite = 'on' | 'off' | 'keep';
@@ -123,8 +164,6 @@ export type PlanAheadPreferenceWrite = 'on' | 'off' | 'keep';
 export interface PlanAheadSwitchPlan {
   /** Show the OS dialog. Never set on a foreground recheck. */
   request: boolean;
-  /** In-app "알림 권한 필요" alert. Its button opens system settings. */
-  openSettingsAlert: boolean;
   /** Effective switch position. */
   show: boolean;
   /** `keep` leaves the stored intent untouched. */
@@ -169,14 +208,13 @@ export function decidePlanAheadPermission(
  * Granted (or provisional): store intent and schedule.
  * Undetermined, or denied while `canAskAgain`: ask. Intent is stored only
  * after the dialog returns (`planPlanAheadToggleOnAfterAsk`).
- * Permanently denied: keep the switch off, store intent, and tell the
- * caller to open system settings. Do not ask.
+ * Permanently denied: store wanted, keep the switch off. The settings line
+ * is the way to the OS. Do not ask and do not show an alert.
  */
 export function planPlanAheadToggleOn(permission: OsNotificationPermission): PlanAheadSwitchPlan {
   if (isPlanAheadOsGranted(permission)) {
     return {
       request: false,
-      openSettingsAlert: false,
       show: true,
       preferenceWrite: 'on',
       notifications: 'schedule',
@@ -185,7 +223,6 @@ export function planPlanAheadToggleOn(permission: OsNotificationPermission): Pla
   if (permission.status === 'undetermined' || permission.canAskAgain === true) {
     return {
       request: true,
-      openSettingsAlert: false,
       show: false,
       preferenceWrite: 'keep',
       notifications: 'unchanged',
@@ -193,7 +230,6 @@ export function planPlanAheadToggleOn(permission: OsNotificationPermission): Pla
   }
   return {
     request: false,
-    openSettingsAlert: true,
     show: false,
     preferenceWrite: 'on',
     notifications: 'cancel',
@@ -203,13 +239,12 @@ export function planPlanAheadToggleOn(permission: OsNotificationPermission): Pla
 /**
  * After the OS dialog from a switch-on. A grant schedules. A denial shows
  * off and cancels, but still stores intent so a later Settings grant can
- * turn the reminder on. No second alert: the dialog already answered.
+ * turn the reminder on. The settings line replaces any alert.
  */
 export function planPlanAheadToggleOnAfterAsk(permission: OsNotificationPermission): PlanAheadSwitchPlan {
   if (isPlanAheadOsGranted(permission)) {
     return {
       request: false,
-      openSettingsAlert: false,
       show: true,
       preferenceWrite: 'on',
       notifications: 'schedule',
@@ -217,7 +252,6 @@ export function planPlanAheadToggleOnAfterAsk(permission: OsNotificationPermissi
   }
   return {
     request: false,
-    openSettingsAlert: false,
     show: false,
     preferenceWrite: 'on',
     notifications: 'cancel',
@@ -228,7 +262,6 @@ export function planPlanAheadToggleOnAfterAsk(permission: OsNotificationPermissi
 export function planPlanAheadToggleOff(): PlanAheadSwitchPlan {
   return {
     request: false,
-    openSettingsAlert: false,
     show: false,
     preferenceWrite: 'off',
     notifications: 'cancel',
@@ -247,7 +280,6 @@ export function planPlanAheadForeground(
   const show = effectivePlanAheadToggle(preference, permission);
   return {
     request: false,
-    openSettingsAlert: false,
     show,
     preferenceWrite: 'keep',
     notifications: show ? 'schedule' : 'cancel',
