@@ -5,7 +5,7 @@
  */
 import { KEYS } from './storageKeys';
 import type { PlanAheadStore } from '../utils/planAhead';
-import { loadPlanSealed } from '../utils/planAhead';
+import { isDateSealed, loadPlanSealed } from '../utils/planAhead';
 import {
   DEFAULT_ALLOWANCE_RATE, entriesForCompletion, entriesForSeal, isAllowanceRate, AllowanceRate,
   type SealSnapshotItem,
@@ -141,6 +141,7 @@ export async function accrueCompletion(
 ): Promise<number> {
   const store = opts.store ?? defaultStore;
   const file = await loadPlanSealed(store);
+  if (!isDateSealed(file, date)) return 0;
   const snapshot = file.dates[date]?.items ?? [];
   if (snapshot.length === 0) return 0;
   const nowIso = opts.nowIso ?? new Date().toISOString();

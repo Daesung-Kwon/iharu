@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ACHIEVE_ITEM_UNITS, ALLOWANCE_TITLE, countingCards, DAY_BONUS_UNITS, entriesForCompletion,
-  entriesForSeal, formatAllowanceWon, MAX_COUNTING_CARDS, MAX_R_PER_DAY, MAX_R_PER_WEEK,
-  PLAN_CARD_UNITS,
+  ACHIEVE_ITEM_UNITS, activePlanCardCount, ALLOWANCE_TITLE, correctionsForRemovedCards,
+  countingCards, DAY_BONUS_UNITS, entriesForCompletion, entriesForSeal, formatAllowanceWon,
+  MAX_COUNTING_CARDS, MAX_R_PER_DAY, MAX_R_PER_WEEK, netPlanCardAmount, PLAN_CARD_UNITS,
 } from './allowancePoints';
 import { balanceOf, chooseConfig, chooseLedger, planAdjust, planPayout, AllowanceEntry } from './allowanceLedger';
 
@@ -150,6 +150,51 @@ test('display is 용돈 and 원, never the currency sign', () => {
   ].map(path => readFileSync(path, 'utf8')).join('\n');
   assert.equal(src.includes('₩'), false);
   assert.equal(src.includes('\\u20A9'), false);
+});
+
+test('a reversed plan card can be earned again and the date still stops at 3', () => {
+  const first = [card(1), card(2), card(3)];
+  const paid = entriesForSeal(first, tomorrow, today, { entries: [], rate, nowIso: now });
+  const reversed = correctionsForRemovedCards(paid, tomorrow, first, now);
+  assert.equal(reversed.length, 3);
+  assert.deepEqual(reversed.map(entry => entry.amount), [-100, -100, -100]);
+  assert.equal(paid[0].amount, 100);
+  const againItems = [card(4), card(5), card(6), card(7)];
+  const again = entriesForSeal(againItems, tomorrow, today, {
+    entries: [...paid, ...reversed], rate, nowIso: now,
+  });
+  assert.equal(again.length, 3);
+  assert.equal(activePlanCardCount([...paid, ...reversed, ...again], tomorrow), 3);
+  assert.equal(netPlanCardAmount([...paid, ...reversed, ...again], tomorrow), 3 * rate);
+  const fourth = entriesForSeal(againItems, tomorrow, today, {
+    entries: [...paid, ...reversed, ...again], rate, nowIso: now,
+  });
+  assert.deepEqual(fourth, []);
+});
+
+test('corrections come only out of the unpaid balance and clamp at 0', () => {
+  const cards = [card(1), card(2), card(3)];
+  const paid = entriesForSeal(cards, tomorrow, today, { entries: [], rate, nowIso: now });
+  const payout: AllowanceEntry = {
+    id: 'payout-1', at: now, kind: 'payout', date: today, amount: -300, note: '현금', rateSnapshot: rate,
+  };
+  assert.deepEqual(correctionsForRemovedCards([...paid, payout], tomorrow, cards, now), []);
+  assert.equal(payout.amount, -300);
+  assert.equal(balanceOf([...paid, payout]), 0);
+
+  const partial: AllowanceEntry = { ...payout, id: 'payout-2', amount: -150 };
+  const corrected = correctionsForRemovedCards([...paid, partial], tomorrow, cards, now);
+  assert.equal(corrected.length, 1);
+  assert.equal(corrected[0].amount, -100);
+  assert.equal(corrected[0].kind, 'plan_card');
+  assert.equal(corrected[0].itemId, 'item-1');
+  assert.equal(balanceOf([...paid, partial, ...corrected]), 50);
+  assert.equal(partial.amount, -150);
+  assert.ok(balanceOf([...paid, partial, ...corrected]) >= 0);
+
+  const exact = correctionsForRemovedCards(paid, tomorrow, [card(1)], now);
+  assert.equal(exact.length, 1);
+  assert.equal(balanceOf([...paid, ...exact]), 200);
 });
 
 test('Mon–Fri repeat and copy do not seal or accrue', () => {
