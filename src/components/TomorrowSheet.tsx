@@ -101,7 +101,7 @@ export default function TomorrowSheet({
   const sealedSummary = sealed && !reedit;
   const allowSeal = showSealControl(sealed);
   const canSeal = allowSeal && canFinishTomorrow(distinctIds.length) && !sealing;
-  const atCap = items.length >= SHEET_ITEM_CAP;
+  const atCap = distinctIds.length >= SHEET_ITEM_CAP;
   const catalog = new Map<string, Activity>();
   for (const activity of [...allActivities, ...activities]) {
     if (!catalog.has(activity.id)) catalog.set(activity.id, activity);
@@ -231,12 +231,7 @@ export default function TomorrowSheet({
           {sealedSummary ? (
             <>
               {placedChips.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.chipScroll}
-                  contentContainerStyle={styles.chipRow}
-                >
+                <View style={styles.chipRow}>
                   {placedChips.map(activity => (
                     <View
                       key={activity.id}
@@ -248,7 +243,7 @@ export default function TomorrowSheet({
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                     </View>
                   ))}
-                </ScrollView>
+                </View>
               ) : null}
               <Pressable
                 testID="tomorrow-close"
@@ -322,12 +317,7 @@ export default function TomorrowSheet({
           ) : (
             <>
               {placedChips.length > 0 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.chipScroll}
-                  contentContainerStyle={styles.chipRow}
-                >
+                <View style={styles.chipRow}>
                   {placedChips.map(activity => (
                     <Pressable
                       key={activity.id}
@@ -346,7 +336,7 @@ export default function TomorrowSheet({
                       <Text style={styles.chipRemove}>×</Text>
                     </Pressable>
                   ))}
-                </ScrollView>
+                </View>
               ) : null}
 
               <View style={styles.cards}>
@@ -493,19 +483,15 @@ const styles = StyleSheet.create({
   cardNameOff: {
     color: SoftPopColors.textSecondary,
   },
-  chipScroll: {
-    flexGrow: 0,
-    minHeight: MIN_TOUCH_TARGET,
-    maxHeight: MIN_TOUCH_TARGET + 4,
-  },
   chipRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
   chip: {
     minHeight: MIN_TOUCH_TARGET,
-    maxWidth: 168,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -517,6 +503,7 @@ const styles = StyleSheet.create({
   },
   chipName: {
     flexShrink: 1,
+    minWidth: 0,
     fontFamily: Fonts.jua,
     fontSize: 15,
     lineHeight: 20,
@@ -524,6 +511,11 @@ const styles = StyleSheet.create({
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
   },
   chipRemove: {
+    flexShrink: 0,
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    textAlign: 'center',
+    textAlignVertical: 'center',
     fontFamily: Fonts.jua,
     fontSize: 16,
     lineHeight: 20,

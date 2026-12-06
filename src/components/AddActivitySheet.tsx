@@ -211,7 +211,9 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
           style={({ pressed }) => [styles.saveBtn, (!activity || !result.ok) && styles.disabled, pressed && styles.pressed]}
         >
           <Text style={styles.saveText}>
-            {result.ok ? `${formatRange(fromMinutes(start), result.endTime)} 추가하기` : '겹치지 않는 시간을 골라 주세요'}
+            {timeOnly
+              ? '시간 저장'
+              : result.ok ? `${formatRange(fromMinutes(start), result.endTime)} 추가하기` : '겹치지 않는 시간을 골라 주세요'}
           </Text>
         </Pressable>
       </View>

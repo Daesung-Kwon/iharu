@@ -45,7 +45,7 @@ import {
 export const PLAN_SEALED_VERSION = 1;
 /** A date needs at least this many distinct activities before it can be sealed. */
 export const MIN_ITEMS_TO_SEAL = 2;
-/** The tomorrow sheet can place at most this many items. The plan tab is not capped. */
+/** The tomorrow sheet can place at most this many distinct activities. The plan tab is not capped. */
 export const SHEET_ITEM_CAP = 3;
 export const SHEET_OTHER_ACTIVITY = '다른 활동';
 export const SHEET_CAP_HINT = '더 넣고 싶으면 계획 탭에서';
@@ -111,14 +111,16 @@ function placedActivityId(item: { activityId?: string; activity?: { id?: string 
 
 /**
  * Sheet tap. A placed activity is removed (undo). A new one is placed until
- * the day holds SHEET_ITEM_CAP items. The same activity is not placed twice.
+ * the day holds SHEET_ITEM_CAP distinct activities. Duplicate rows of an
+ * activity that is already placed do not fill the cap. The same activity is
+ * not placed twice.
  */
 export function sheetPlaceAction(
   items: readonly { activityId?: string; activity?: { id?: string } }[],
   activityId: string,
 ): SheetPlaceAction {
   if (items.some(item => placedActivityId(item) === activityId)) return 'remove';
-  if (items.length >= SHEET_ITEM_CAP) return 'blocked';
+  if (distinctActivityIds(items).length >= SHEET_ITEM_CAP) return 'blocked';
   return 'place';
 }
 
@@ -615,13 +617,15 @@ function countingTargets(items: readonly PlanSealItem[]): SealSnapshotItem[] {
 }
 
 /**
- * After every schedule save. Only future dates move.
- * While sealed, net plan_card won becomes min(distinct current activities, 3) × R
- * (a paid line is kept when any item of that activity remains, including a
- * duplicate that takes over). New activities earn up to that cap. Gone
- * activities are reversed from the unpaid balance only. Today and the past
- * are left untouched, so a sealed day that arrives does not lose its seal or
- * its completion points. Does not toast and does not ask for notification permission.
+ * After every schedule save. Future dates reconcile plan cards. Today only
+ * refreshes itemCount and items to the current rows, so a deleted card does
+ * not block the day bonus. Past dates are left untouched. There is no
+ * plan-card correction and no unseal for today or the past.
+ * While a future date is sealed, net plan_card won becomes
+ * min(distinct current activities, 3) × R (a paid line is kept when any item
+ * of that activity remains, including a duplicate that takes over). New
+ * activities earn up to that cap. Gone activities are reversed from the
+ * unpaid balance only. Does not toast and does not ask for notification permission.
  */
 export async function reconcilePlanSeals(
   schedules: readonly PlanSealSchedule[],
@@ -639,11 +643,16 @@ export async function reconcilePlanSeals(
   const added: AllowanceEntry[] = [];
   let unsealed = false;
   for (const date of dates) {
-    if (!isLocalDateKey(date) || !isLocalDateKey(today) || date <= today) continue;
+    if (!isLocalDateKey(date) || !isLocalDateKey(today) || date < today) continue;
     const record = next.dates[date];
     if (!record) continue;
     const rows = rowsForDate(schedules, date);
     const items = currentSealItems(rows);
+    if (date === today) {
+      const scheduled = withCurrentSchedule(next, date, items, rows.length);
+      if (scheduled !== next) next = scheduled;
+      continue;
+    }
     const distinct = distinctActivityIds(rows);
     if (isRecordSealed(record) && distinct.length < MIN_ITEMS_TO_SEAL) {
       const unsealedFile = unsealDate(next, date, nowIso);

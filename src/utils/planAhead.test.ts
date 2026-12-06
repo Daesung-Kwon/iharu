@@ -591,8 +591,51 @@ test('a sealed date that has become today is not unsealed', async () => {
       '2026-12-06',
     );
     assert.equal(await isSealed('2026-12-06', store), true);
-    assert.equal(store.data.get(KEYS.PLAN_SEALED), beforeSeal);
     assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), beforeLedger);
+    const pruned = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.equal(pruned.dates['2026-12-06'].unsealedAt, undefined);
+    assert.equal(pruned.dates['2026-12-06'].itemCount, 0);
+    assert.deepEqual(pruned.dates['2026-12-06'].items, []);
+    assert.notEqual(store.data.get(KEYS.PLAN_SEALED), beforeSeal);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('a duplicate row does not use up a sheet slot', () => {
+  const items = [{ activityId: 'play' }, { activityId: 'play' }, { activityId: 'read' }];
+  assert.equal(distinctActivityIds(items).length, 2);
+  assert.equal(sheetPlaceAction(items, 'draw'), 'place');
+  assert.equal(sheetPlaceAction(items, 'play'), 'remove');
+  assert.equal(sheetPlaceAction([...items, { activityId: 'draw' }], 'music'), 'blocked');
+});
+
+test('deleting one item on a sealed day that is now today still pays the day bonus once', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    const beforeLedger = store.data.get(KEYS.ALLOWANCE_LEDGER);
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [row('i1', 'play'), row('i2', 'read')] }],
+      store,
+      '2026-12-06T08:00:00.000Z',
+      '2026-12-06',
+    );
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), beforeLedger);
+    const file = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.equal(file.dates['2026-12-06'].itemCount, 2);
+    assert.deepEqual(file.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i2']);
+    assert.equal(await accrueCompletion('2026-12-06', ['i1', 'i2'], {
+      store,
+      nowIso: '2026-12-06T10:00:00.000Z',
+    }), 600);
+    assert.equal(await accrueCompletion('2026-12-06', ['i1', 'i2'], {
+      store,
+      nowIso: '2026-12-06T11:00:00.000Z',
+    }), 0);
   } finally {
     setPlanAheadAfterSealForTests(null);
   }
@@ -625,10 +668,16 @@ test('off-card picks are chips and a removed activity can be placed again', () =
   const sheet = readFileSync('src/components/TomorrowSheet.tsx', 'utf8');
   const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
   assert.ok(sheet.includes('onLongPress'));
+  assert.ok(sheet.includes("flexWrap: 'wrap'"));
+  assert.ok(sheet.includes("maxWidth: '100%'"));
+  assert.equal(sheet.includes('horizontal'), false);
   assert.ok(sheet.includes('numberOfLines={1}'));
   assert.equal(sheet.includes('allActivities.length < 3'), false);
   assert.ok(today.includes('isPlanTargetStale'));
   assert.ok(today.includes('saveTimeEdit'));
   assert.ok(today.includes('timeOnly'));
   assert.equal(today.includes('onChangeTime'), false);
+  const timeSheet = readFileSync('src/components/AddActivitySheet.tsx', 'utf8');
+  assert.ok(timeSheet.includes("'시간 저장'"));
+  assert.ok(timeSheet.includes('timeOnly ? false : weekdays'));
 });
