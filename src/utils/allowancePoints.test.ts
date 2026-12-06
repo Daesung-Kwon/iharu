@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ACHIEVE_ITEM_UNITS, ALLOWANCE_TITLE, countingCards, DAY_BONUS_UNITS, entriesForCompletion,
-  entriesForSeal, formatAllowanceWon, MAX_COUNTING_CARDS, MAX_R_PER_DAY, MAX_R_PER_WEEK,
-  PLAN_CARD_UNITS,
+  ACHIEVE_ITEM_UNITS, activePlanCardCount, ALLOWANCE_TITLE, correctionsForRemovedCards,
+  countingCards, DAY_BONUS_UNITS, entriesForCompletion, entriesForSeal, formatAllowanceWon,
+  MAX_COUNTING_CARDS, MAX_R_PER_DAY, MAX_R_PER_WEEK, netPlanCardAmount, PLAN_CARD_UNITS,
 } from './allowancePoints';
-import { balanceOf, chooseConfig, chooseLedger, planAdjust, planPayout, AllowanceEntry } from './allowanceLedger';
+import { balanceOf, chooseConfig, legacyLedgerId, mergeLedger, parseAllowanceLedger, planAdjust, planPayout, AllowanceEntry } from './allowanceLedger';
 
 const today = '2026-12-05';
 const tomorrow = '2026-12-06';
@@ -118,16 +118,39 @@ test('payout subtracts a step of 50 up to the balance; adjust needs a reason and
   assert.equal(planAdjust(entries, 50, '  ', { today, nowIso: now, id: 'adjust-3', rate: 50 }).ok, false);
 });
 
-test('restore takes the longer ledger and does not merge lines', () => {
-  const line = (id: string): AllowanceEntry => ({
-    id, at: now, kind: 'payout', date: today, amount: -100, note: id, rateSnapshot: 100,
+test('R5 restore unions the ledger by id and keeps a payout from either side', () => {
+  const acc = (id: string, amount = 100): AllowanceEntry => ({
+    id, at: now, kind: 'plan_card', date: today, amount, itemId: id, activityId: 'a', rateSnapshot: 100,
   });
-  const local = [line('a'), line('b')];
-  const incoming = [line('a'), line('c'), line('d')];
-  assert.deepEqual(chooseLedger(local, incoming).map(entry => entry.id), ['a', 'c', 'd']);
-  assert.deepEqual(chooseLedger(incoming, local).map(entry => entry.id), ['a', 'c', 'd']);
-  const otherTie = [line('x'), line('y')];
-  assert.deepEqual(chooseLedger(local, otherTie).map(entry => entry.id), ['a', 'b']);
+  const payout: AllowanceEntry = {
+    id: 'payout-1', at: now, kind: 'payout', date: today, amount: -300, note: '현금', rateSnapshot: 100,
+  };
+  const local = [acc('a1'), acc('a2'), acc('a3'), payout];
+  const backup = [acc('a1'), acc('a2'), acc('a3'), acc('b4'), acc('b5')];
+  const merged = mergeLedger(local, backup);
+  assert.equal(merged.filter(entry => entry.kind === 'payout').length, 1);
+  assert.equal(merged.filter(entry => entry.id === 'payout-1').length, 1);
+  assert.equal(balanceOf(local), 0);
+  assert.equal(balanceOf(merged), 200);
+  const otherWay = mergeLedger(backup, local);
+  assert.equal(otherWay.filter(entry => entry.id === 'payout-1').length, 1);
+  assert.equal(balanceOf(otherWay), 200);
+  assert.equal(new Set(merged.map(entry => entry.id)).size, merged.length);
+  const sameId = mergeLedger(
+    [{ ...payout, amount: -300 }],
+    [{ ...payout, amount: -100 }],
+  );
+  assert.equal(sameId.length, 1);
+  assert.equal(sameId[0].amount, -300);
+  const bare = {
+    at: now, kind: 'payout', date: today, amount: -100, note: '현금', rateSnapshot: 100,
+  };
+  const parsed = parseAllowanceLedger([bare, { ...bare }]);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].id, legacyLedgerId({
+    kind: 'payout', date: today, amount: -100, at: now, note: '현금', rateSnapshot: 100,
+  }));
+  assert.equal(mergeLedger(parsed, parseAllowanceLedger([bare])).length, 1);
   assert.deepEqual(
     chooseConfig({ rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' }, { rate: 50, updatedAt: '2026-12-01T00:00:00.000Z' }),
     { rate: 200, updatedAt: '2026-12-02T00:00:00.000Z' },
@@ -150,6 +173,51 @@ test('display is 용돈 and 원, never the currency sign', () => {
   ].map(path => readFileSync(path, 'utf8')).join('\n');
   assert.equal(src.includes('₩'), false);
   assert.equal(src.includes('\\u20A9'), false);
+});
+
+test('a reversed plan card can be earned again and the date still stops at 3', () => {
+  const first = [card(1), card(2), card(3)];
+  const paid = entriesForSeal(first, tomorrow, today, { entries: [], rate, nowIso: now });
+  const reversed = correctionsForRemovedCards(paid, tomorrow, first, now);
+  assert.equal(reversed.length, 3);
+  assert.deepEqual(reversed.map(entry => entry.amount), [-100, -100, -100]);
+  assert.equal(paid[0].amount, 100);
+  const againItems = [card(4), card(5), card(6), card(7)];
+  const again = entriesForSeal(againItems, tomorrow, today, {
+    entries: [...paid, ...reversed], rate, nowIso: now,
+  });
+  assert.equal(again.length, 3);
+  assert.equal(activePlanCardCount([...paid, ...reversed, ...again], tomorrow), 3);
+  assert.equal(netPlanCardAmount([...paid, ...reversed, ...again], tomorrow), 3 * rate);
+  const fourth = entriesForSeal(againItems, tomorrow, today, {
+    entries: [...paid, ...reversed, ...again], rate, nowIso: now,
+  });
+  assert.deepEqual(fourth, []);
+});
+
+test('corrections come only out of the unpaid balance and clamp at 0', () => {
+  const cards = [card(1), card(2), card(3)];
+  const paid = entriesForSeal(cards, tomorrow, today, { entries: [], rate, nowIso: now });
+  const payout: AllowanceEntry = {
+    id: 'payout-1', at: now, kind: 'payout', date: today, amount: -300, note: '현금', rateSnapshot: rate,
+  };
+  assert.deepEqual(correctionsForRemovedCards([...paid, payout], tomorrow, cards, now), []);
+  assert.equal(payout.amount, -300);
+  assert.equal(balanceOf([...paid, payout]), 0);
+
+  const partial: AllowanceEntry = { ...payout, id: 'payout-2', amount: -150 };
+  const corrected = correctionsForRemovedCards([...paid, partial], tomorrow, cards, now);
+  assert.equal(corrected.length, 1);
+  assert.equal(corrected[0].amount, -100);
+  assert.equal(corrected[0].kind, 'plan_card');
+  assert.equal(corrected[0].itemId, 'item-1');
+  assert.equal(balanceOf([...paid, partial, ...corrected]), 50);
+  assert.equal(partial.amount, -150);
+  assert.ok(balanceOf([...paid, partial, ...corrected]) >= 0);
+
+  const exact = correctionsForRemovedCards(paid, tomorrow, [card(1)], now);
+  assert.equal(exact.length, 1);
+  assert.equal(balanceOf([...paid, ...exact]), 200);
 });
 
 test('Mon–Fri repeat and copy do not seal or accrue', () => {

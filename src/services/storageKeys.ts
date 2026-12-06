@@ -36,7 +36,7 @@ export const KEYS = {
   REWARD_EXPANSION: '@iharu.rewardExpansion',
   /**
    * Per-date "내일 준비 끝" seals.
-   * JSON { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount? } } }.
+   * JSON { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }.
    * Since schema v6. Backed up; restore merges by date (earlier sealedAt wins).
    */
   PLAN_SEALED: '@iharu.planSealed',
@@ -44,7 +44,8 @@ export const KEYS = {
   ALLOWANCE_CONFIG: '@iharu.allowanceConfig',
   /**
    * 용돈 장부. JSON AllowanceEntry[]. Since schema v7.
-   * Restore does not merge: the longer list wins, a tie keeps the device copy.
+   * Restore unions by id (device line wins on a shared id). Old lines with no
+   * id use legacyLedgerId (kind, date, amount, at, item, activity, note, rate).
    */
   ALLOWANCE_LEDGER: '@iharu.allowanceLedger',
   /**
@@ -54,6 +55,9 @@ export const KEYS = {
   WEEKLY_RESULT_NOTIFICATION: '@settings.weeklyResultNotification',
   /**
    * Daily 20:30 "내일 준비하기" reminder. 'true' | 'false'; missing means on.
+   * This is intent, not the settings switch. The switch is on only when this
+   * is on AND the OS notification permission is granted (iOS provisional counts).
+   * A denial does not clear it, so a later grant can schedule again.
    * A settings key only — not part of the backup schema.
    */
   PLAN_AHEAD_NOTIFICATION: '@settings.planAheadNotification',

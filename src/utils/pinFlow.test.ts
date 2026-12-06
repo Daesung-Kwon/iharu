@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { decidePinStep, normalizePin } from './pinFlow';
+import { decidePinStep, decideRestoreGate, normalizePin } from './pinFlow';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('decidePinStep', () => {
   it('on, then off, then on again', () => {
@@ -24,6 +26,25 @@ describe('decidePinStep', () => {
   it('ignores incomplete input or no open step', () => {
     assert.equal(decidePinStep({ mode: 'remove', pin: '123', storedPin: '1234', pendingPin: '' }).kind, 'ignore');
     assert.equal(decidePinStep({ mode: null, pin: '1234', storedPin: '1234', pendingPin: '' }).kind, 'ignore');
+  });
+});
+
+describe('decideRestoreGate', () => {
+  it('asks for the PIN only when a settings lock is on', () => {
+    assert.equal(decideRestoreGate(false), 'proceed');
+    assert.equal(decideRestoreGate(true), 'needPin');
+    const screen = readFileSync(join(process.cwd(), 'src/screens/ProfileScreen.tsx'), 'utf8');
+    assert.match(screen, /decideRestoreGate\(storedPin != null\) === 'needPin'[\s\S]*?beginRestore\(\)/);
+    assert.match(screen, /allowanceParentGateOpen\(\)/);
+    assert.match(screen, /restoreAfterPin/);
+    assert.match(screen, /resumeRestore && allowanceParentGateOpen\(\)/);
+    assert.match(screen, /beginRestoreRef\.current\(\)/);
+    const begin = screen.indexOf('const beginRestore = async');
+    const assign = screen.indexOf('beginRestoreRef.current = beginRestore');
+    const body = screen.slice(begin, assign);
+    assert.equal(body.includes('DATA_REPLACED'), false);
+    assert.equal(body.includes('setStoredPin'), false);
+    assert.equal(body.includes('loadSettingsPin'), false);
   });
 });
 

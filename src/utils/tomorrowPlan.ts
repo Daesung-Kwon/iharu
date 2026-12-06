@@ -3,9 +3,16 @@
  * Seal visibility and the "내일 준비 끝" gate. Amounts use formatAllowanceWon.
  */
 
+import { distinctActivityIds } from './planAhead';
 import { findNextFreeStart, sortByStart, type SpanItem } from './planList';
 import { toMinutes } from './timelineLayout';
-import { ALLOWANCE_TITLE, formatAllowanceWon, PAYOUT_STEP } from './allowancePoints';
+import {
+  ALLOWANCE_TITLE,
+  MAX_COUNTING_CARDS,
+  PLAN_CARD_UNITS,
+  formatAllowanceWon,
+  PAYOUT_STEP,
+} from './allowancePoints';
 
 /** Local hour at which the tomorrow card appears even if today is unfinished. */
 export const TOMORROW_CARD_HOUR = 18;
@@ -22,6 +29,10 @@ export const REWARD_COPY = {
   noMoneyMoves: '앱에서 돈이 오가지 않아요',
   balancePrefix: `모은 ${ALLOWANCE_TITLE}`,
   needTwo: '2개 이상 고르면 끝낼 수 있어요',
+  pickZero: '2개 이상 골라요',
+  pickOne: '1개 더 골라요',
+  pickTwo: '좋아요, 1개 더 넣을 수 있어요',
+  pickThree: '다 골랐어요',
   sealFailed: '지금은 끝낼 수 없어요',
   dayFull: '내일은 더 못 넣어요',
   historyTitle: '최근 기록',
@@ -33,7 +44,90 @@ export const REWARD_COPY = {
   payoutMemoHint: '메모를 적어 주세요',
   payoutFailed: '지금은 지급할 수 없어요',
   close: '닫기',
+  /** Settings row shown only while the settings lock is off. */
+  enableLock: '설정 잠금 켜기',
+  /**
+   * Today card subtitle. Sealing pays PLAN_CARD_UNITS × rate for each
+   * counting card, and at most MAX_COUNTING_CARDS cards count.
+   */
+  tomorrowReward: (rate: number) =>
+    `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+  /**
+   * Quiet status after a valid seal. N is the sealed card count.
+   * A comma, not a middle dot: BMJUA has no U+00B7 glyph.
+   */
+  sealedLine: (count: number) => `내일 준비 끝, ${count}개`,
+  reedit: '다시 고치기',
 } as const;
+
+export type TomorrowPrepSurface = 'hidden' | 'card' | 'line';
+
+type SealCountRecord = {
+  /** Row count. Duplicates of one activity are included. */
+  itemCount?: number;
+  /** Snapshot rows. Today's line counts distinct activities here, matching the sealed sheet. */
+  items?: readonly { activityId?: string; activity?: { id?: string } }[];
+};
+
+/**
+ * Distinct activities stored for one sealed date. A snapshot with activity
+ * ids wins over the raw row count, so two rows of the same activity count
+ * once. A missing snapshot falls back to itemCount. A missing record is
+ * null so a refresh replaces the previous N instead of keeping it.
+ */
+export function storedSealItemCount(
+  dates: Readonly<Record<string, SealCountRecord | undefined>>,
+  date: string,
+): number | null {
+  const record = dates[date];
+  if (!record) return null;
+  if (record.items && record.items.length > 0) {
+    const distinct = distinctActivityIds(record.items).length;
+    if (distinct > 0) return distinct;
+  }
+  const count = record.itemCount;
+  return typeof count === 'number' ? count : null;
+}
+
+/** Distinct activities on the live day. The sealed line's fallback, not the row count. */
+export function liveSealItemCount(
+  items: readonly { activityId?: string; activity?: { id?: string } }[],
+): number {
+  return distinctActivityIds(items).length;
+}
+
+/**
+ * Count shown on the sealed line. An unsealed day is 0.
+ * A stored distinct count wins; a missing count falls back to the live distinct count.
+ */
+export function sealedCardCount(
+  sealed: boolean,
+  storedCount: number | null | undefined,
+  liveCount: number,
+): number {
+  if (!sealed) return 0;
+  if (typeof storedCount === 'number' && Number.isInteger(storedCount) && storedCount >= 0) {
+    return storedCount;
+  }
+  if (Number.isInteger(liveCount) && liveCount > 0) return liveCount;
+  return 0;
+}
+
+/**
+ * Card, quiet line, or nothing. Same gate as the prep card (18:00 or today
+ * all done). A seal counts only at MIN_PLACED_TO_SEAL items; fewer, including
+ * an unsealed day, keeps the card. Null hides both until the seal read lands.
+ */
+export function tomorrowPrepSurface(input: {
+  now: Date;
+  todayItems: readonly { status: string }[];
+  sealedCount: number | null;
+}): TomorrowPrepSurface {
+  if (input.sealedCount == null) return 'hidden';
+  const open = isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
+  if (!open) return 'hidden';
+  return canFinishTomorrow(input.sealedCount) ? 'line' : 'card';
+}
 
 /** Small label on a tomorrow card, e.g. "+100원". */
 export function formatRateBadge(rate: number): string {
@@ -71,9 +165,33 @@ export function shouldShowTomorrowCard(input: {
   return isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
 }
 
-/** Seal control is enabled only at 2 or more items already on tomorrow. */
+/** Seal control is enabled only at 2 or more distinct activities. */
 export function canFinishTomorrow(placedCount: number): boolean {
   return Number.isInteger(placedCount) && placedCount >= MIN_PLACED_TO_SEAL;
+}
+
+/** One line under the cards. `count` is distinct activities already placed. */
+export function placedProgressCopy(count: number): string {
+  if (count <= 0) return REWARD_COPY.pickZero;
+  if (count === 1) return REWARD_COPY.pickOne;
+  if (count === 2) return REWARD_COPY.pickTwo;
+  return REWARD_COPY.pickThree;
+}
+
+/** Chip accessibility label. The full name is kept so a long name is still announced. */
+export function placedChipLabel(name: string): string {
+  return `${name}, 누르면 빼기`;
+}
+
+/** Sealed-sheet title. N is the number of distinct activities still placed. */
+export function sealedSummaryCopy(count: number): string {
+  const n = Number.isInteger(count) && count > 0 ? count : 0;
+  return `내일 준비 끝, ${n}개`;
+}
+
+/** The seal control is only for a date that is not sealed yet. */
+export function showSealControl(sealed: boolean): boolean {
+  return !sealed;
 }
 
 /** Whole won, a multiple of 50. Null when empty, zero, or off-step. */

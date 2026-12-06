@@ -12,7 +12,7 @@
  * v5 - several weekly promises ('@iharu.weeklyPromises', an array). The old
  *      single '@iharu.weeklyPromise' moves in with its id; the old key becomes null.
  * v6 - plan-ahead seals ('@iharu.planSealed'). Rewrites the value into
- *      { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount?, items? } } }
+ *      { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }
  *      and drops bad dates. A missing key is left missing.
  * v7 - 용돈 ('@iharu.allowanceConfig', '@iharu.allowanceLedger'). Rewrites a
  *      present value into the parsed shape and drops bad ledger lines.

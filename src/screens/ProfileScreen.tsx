@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useCallback, useRef, useReducer, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState, Linking } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { IhIcon } from '../components/icons/IhIcon';
 import type { IhIconName } from '../components/icons/ihIconPaths';
@@ -18,7 +18,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { exportAllData, importAllData, clearAllData, parseBackupData } from '../services/storage';
 import {
   requestNotificationPermissions,
-  getNotificationPermissionStatus,
   loadNotificationsMasterEnabled,
   saveNotificationsMasterEnabled,
   loadNotificationSettings,
@@ -27,13 +26,19 @@ import {
   cancelAllNotifications,
   rescheduleUpcomingNotifications,
 } from '../services/notificationService';
-import { getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
+import { allowanceParentGateOpen, getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
 import {
-  loadPlanAheadNotificationEnabled,
-  savePlanAheadNotificationEnabled,
-  requestPlanAheadPermission,
-  syncPlanAheadNotifications,
+  loadPlanAheadToggleState,
+  turnPlanAheadOff,
+  turnPlanAheadOn,
 } from '../services/planAheadNotification';
+import {
+  PLAN_AHEAD_SETTINGS_COPY,
+  planAheadShowsSettingsLine,
+  planAheadToggleAccessibilityLabel,
+  planPlanAheadToggleTap,
+  type OsNotificationPermission,
+} from '../utils/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -62,7 +67,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from '../components/Toast';
 import { BACKUP_SHARE_CLOSED_MESSAGE, formatLastBackup } from '../utils/lastBackup';
 import { DEVICE_MOVE_COPY } from '../utils/deviceMove';
-import { decidePinStep } from '../utils/pinFlow';
+import { decidePinStep, decideRestoreGate } from '../utils/pinFlow';
 import { lockReducer, lockView } from '../utils/lockState';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
 
@@ -127,8 +132,13 @@ export default function ProfileScreen() {
     }, 450);
   };
   const [notificationEnabled, setNotificationEnabled] = useState(false);
-  const [planAheadOn, setPlanAheadOn] = useState(true);
+  // Effective switch: stored intent AND an OS grant. Starts off so a denial
+  // never flashes on before the permission read returns.
+  const [planAheadOn, setPlanAheadOn] = useState(false);
   const [planAheadHint, setPlanAheadHint] = useState(false);
+  const [planAheadLabel, setPlanAheadLabel] = useState('내일 준비하기');
+  const planAheadGen = useRef(0);
+  const planAheadSnap = useRef<{ preference: boolean; permission: OsNotificationPermission } | null>(null);
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
@@ -145,6 +155,8 @@ export default function ProfileScreen() {
   );
   const [recovery, setRecovery] = useState<RecoveryState>(initialRecovery);
   const [pendingPin, setPendingPin] = useState('');
+  const restoreAfterPin = useRef(false);
+  const beginRestoreRef = useRef<() => Promise<void>>(async () => {});
   const [pinError, setPinError] = useState('');
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState('');
@@ -167,7 +179,6 @@ export default function ProfileScreen() {
       dispatchLock({ type: 'LOADED', hasPin: Boolean(pin) });
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
-      setPlanAheadOn(await loadPlanAheadNotificationEnabled());
       try {
         setAllowanceRate(await getRate());
       } catch {
@@ -182,18 +193,49 @@ export default function ProfileScreen() {
   // Leaving the tab or backgrounding the app re-locks and closes any PIN
   // step, so the gate is already up when the screen is seen again.
   const leave = useCallback(() => {
+    restoreAfterPin.current = false;
     dispatchLock({ type: 'LEAVE' });
     setPinModal(null);
     setPendingPin('');
     setPinError('');
   }, []);
   useFocusEffect(useCallback(() => leave, [leave]));
+  const applyPlanAhead = useCallback((snap: Awaited<ReturnType<typeof loadPlanAheadToggleState>>) => {
+    planAheadSnap.current = { preference: snap.preference, permission: snap.permission };
+    setPlanAheadOn(snap.show);
+    setPlanAheadHint(planAheadShowsSettingsLine(snap.preference, snap.permission));
+    setPlanAheadLabel(planAheadToggleAccessibilityLabel(snap.preference, snap.permission));
+  }, []);
+
+  const openPlanAheadSettings = useCallback(() => {
+    Linking.openSettings();
+  }, []);
+
+  // Read only. Scheduling on foreground lives in ScheduleContext (`sync`),
+  // which never calls requestPermissions.
+  const refreshPlanAhead = useCallback(async () => {
+    const seen = planAheadGen.current;
+    try {
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
+    } catch {
+      // Keep the switch. The next foreground reads again.
+    }
+  }, [applyPlanAhead]);
+
+  useEffect(() => {
+    void refreshPlanAhead();
+  }, [refreshPlanAhead]);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') leave();
+      // Live update while Settings is open. Does not prompt.
+      if (next === 'active') void refreshPlanAhead();
     });
     return () => sub.remove();
-  }, [leave]);
+  }, [leave, refreshPlanAhead]);
 
   useEffect(() => {
     setAllowanceParentGate(view === 'settings');
@@ -203,14 +245,8 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     if (view !== 'settings') return;
-    let cancelled = false;
-    getNotificationPermissionStatus()
-      .then(status => {
-        if (!cancelled) setPlanAheadHint(planAheadOn && status === 'denied');
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [view, planAheadOn]);
+    void refreshPlanAhead();
+  }, [view, refreshPlanAhead]);
 
   const openUnlock = () => {
     setPinError('');
@@ -271,34 +307,36 @@ export default function ProfileScreen() {
   };
 
   const handlePlanAheadToggle = async (value: boolean) => {
+    const snap = planAheadSnap.current;
+    if (snap && planPlanAheadToggleTap(value, snap.preference, snap.permission) === 'open-settings') {
+      openPlanAheadSettings();
+      return;
+    }
+    planAheadGen.current += 1;
     if (!value) {
       setPlanAheadOn(false);
+      setPlanAheadHint(false);
+      setPlanAheadLabel('내일 준비하기');
       try {
-        await savePlanAheadNotificationEnabled(false);
-        await syncPlanAheadNotifications();
+        await turnPlanAheadOff();
       } catch {
         showToast('내일 준비 알림을 끄지 못했어요');
       }
-      return;
-    }
-    const ok = await requestPlanAheadPermission();
-    if (!ok) {
-      setPlanAheadOn(false);
+    } else {
       try {
-        await savePlanAheadNotificationEnabled(false);
-        await syncPlanAheadNotifications();
+        await turnPlanAheadOn();
       } catch {
-        // The switch already shows off.
+        showToast('내일 준비 알림을 켜지 못했어요');
       }
-      Alert.alert('알림 권한 필요', '내일 준비를 알리려면 알림을 허용해 주세요.');
-      return;
     }
-    setPlanAheadOn(true);
+    planAheadGen.current += 1;
+    const seen = planAheadGen.current;
     try {
-      await savePlanAheadNotificationEnabled(true);
-      await syncPlanAheadNotifications();
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
     } catch {
-      showToast('내일 준비 알림을 켜지 못했어요');
+      // The next foreground read corrects the switch.
     }
   };
 
@@ -319,11 +357,18 @@ export default function ProfileScreen() {
       case 'error':
         setPinError(decision.message);
         return;
-      case 'unlocked':
+      case 'unlocked': {
+        const resumeRestore = restoreAfterPin.current;
+        restoreAfterPin.current = false;
         setPinError('');
         dispatchLock({ type: 'UNLOCK_OK' });
         setPinModal(null);
+        // Let the PIN modal finish closing before the restore confirm.
+        if (resumeRestore && allowanceParentGateOpen()) {
+          setTimeout(() => { void beginRestoreRef.current(); }, 450);
+        }
         return;
+      }
       case 'toConfirm':
         setPinError('');
         setPendingPin(decision.pendingPin);
@@ -457,8 +502,8 @@ export default function ProfileScreen() {
     }
   };
 
-  // 데이터 복원
-  const handleRestore = async () => {
+  // 데이터 복원. A set PIN is entered again before the file picker.
+  const beginRestore = async () => {
     try {
       Alert.alert(
         '데이터 복원',
@@ -506,9 +551,9 @@ export default function ProfileScreen() {
                   const enabled = await loadNotificationsMasterEnabled();
                   setNotificationEnabled(enabled);
                   setLeadMinutes(await loadNotificationLeadMinutes());
-                  const pin = await loadSettingsPin();
-                  setStoredPin(pin);
-                  dispatchLock({ type: 'DATA_REPLACED', hasPin: Boolean(pin) });
+                  // The device PIN was not part of the restore. Leave the
+                  // in-memory lock and storedPin as they are so they still
+                  // match storage without a relaunch.
                   await cancelAllNotifications();
                   if (enabled) {
                     await rescheduleUpcomingNotifications(
@@ -532,6 +577,17 @@ export default function ProfileScreen() {
       console.error('Restore error:', error);
       showToast('복원하지 못했어요. 다시 시도해 주세요');
     }
+  };
+  beginRestoreRef.current = beginRestore;
+
+  const handleRestore = () => {
+    if (decideRestoreGate(storedPin != null) === 'needPin' || (storedPin != null && !allowanceParentGateOpen())) {
+      restoreAfterPin.current = true;
+      setPinError('');
+      setPinModal('unlock');
+      return;
+    }
+    void beginRestore();
   };
 
   // 데이터 초기화
@@ -638,22 +694,50 @@ export default function ProfileScreen() {
               thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
             />
           </View>
-          <View style={styles.settingItem} accessibilityLabel="내일 준비하기">
+          <View style={styles.settingItem}>
             <SettingsIcon name="ih-notification" />
             <View style={styles.settingTextBlock}>
               <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
               <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+            </View>
+            <View style={styles.planAheadSwitch}>
+              <Switch
+                key={planAheadOn ? 'plan-ahead-on' : 'plan-ahead-off'}
+                testID="settings-plan-ahead"
+                accessibilityLabel={planAheadHint ? undefined : planAheadLabel}
+                accessible={!planAheadHint}
+                pointerEvents={planAheadHint ? 'none' : 'auto'}
+                value={planAheadOn}
+                onValueChange={handlePlanAheadToggle}
+                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+                thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+              />
               {planAheadHint ? (
-                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
+                <Pressable
+                  testID="settings-plan-ahead-toggle"
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: false }}
+                  accessibilityLabel={planAheadLabel}
+                  onPress={openPlanAheadSettings}
+                  style={styles.planAheadSwitchHit}
+                />
               ) : null}
             </View>
-            <Switch
-              value={planAheadOn}
-              onValueChange={handlePlanAheadToggle}
-              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-              thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
-            />
           </View>
+          {planAheadHint ? (
+            <View testID="settings-plan-ahead-hint" style={styles.planAheadDeniedRow}>
+              <Text numberOfLines={1} style={styles.planAheadDeniedText}>{PLAN_AHEAD_SETTINGS_COPY.deniedLine}</Text>
+              <Pressable
+                testID="settings-plan-ahead-open-settings"
+                accessibilityRole="link"
+                accessibilityLabel={PLAN_AHEAD_SETTINGS_COPY.openSettings}
+                onPress={openPlanAheadSettings}
+                style={styles.planAheadSettingsLink}
+              >
+                <Text style={styles.planAheadSettingsLinkText}>{PLAN_AHEAD_SETTINGS_COPY.openSettings}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={styles.leadRow}>
             <Text style={styles.leadLabel}>미리 알림</Text>
             <View style={styles.leadChips}>
@@ -745,6 +829,22 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
           <Text style={styles.moneyNote}>{REWARD_COPY.noMoneyMoves}</Text>
+          {storedPin ? null : (
+            <Pressable
+              testID="settings-enable-lock"
+              style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
+              onPress={() => {
+                setPinError('');
+                setPinModal('set');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={REWARD_COPY.enableLock}
+            >
+              <SettingsIcon name="ih-lock-open" />
+              <Text style={styles.settingText}>{REWARD_COPY.enableLock}</Text>
+              <SettingsIcon name="ih-chevron" size={24} />
+            </Pressable>
+          )}
           {expansionShown && (
           <Pressable
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
@@ -913,7 +1013,10 @@ export default function ProfileScreen() {
 
       <PinLockModal
         visible={pinModal !== null && pinModal !== 'recover'}
-        onForgot={pinModal === 'unlock' ? () => openRecover(true) : undefined}
+        onForgot={pinModal === 'unlock' ? () => {
+          restoreAfterPin.current = false;
+          openRecover(true);
+        } : undefined}
         stepKey={pinModal ?? 'closed'}
         title={
           pinModal === 'unlock' ? '잠금 풀기'
@@ -931,6 +1034,7 @@ export default function ProfileScreen() {
         confirmLabel={pinModal === 'remove' ? '잠금 끄기' : '확인'}
         errorText={pinError}
         onCancel={() => {
+          restoreAfterPin.current = false;
           setPinModal(null);
           setPinError('');
         }}
@@ -978,6 +1082,45 @@ const styles = StyleSheet.create({
   },
   settingTextBlock: {
     flex: 1,
+  },
+  planAheadSwitch: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planAheadSwitchHit: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    minWidth: 44,
+    minHeight: 44,
+  },
+  planAheadDeniedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 48,
+    marginTop: -8,
+    marginBottom: 4,
+  },
+  planAheadDeniedText: {
+    flexShrink: 1,
+    fontSize: 13,
+    color: SoftPopColors.textSecondary,
+    fontFamily: 'BMJUA',
+  },
+  planAheadSettingsLink: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  planAheadSettingsLinkText: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    color: '#1565C0',
   },
   settingTextInBlock: {
     flex: 0,

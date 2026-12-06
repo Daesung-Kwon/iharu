@@ -13,10 +13,21 @@ import { filterEditableDays } from '../utils/planActions';
 import { cancelActivityNotification, clearItemNotifications } from '../services/notificationService';
 import { syncPlanAheadNotifications } from '../services/planAheadNotification';
 import { KEYS, ensureSchema } from '../services/storage';
+import { reconcilePlanSeals, type PlanSealSchedule } from '../utils/planAhead';
 import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from '../utils/scheduleUpdates';
 
 const createScheduleItemId = (): string =>
   `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+// Saves run in order. A newer edit skips the seal reconcile of an older one,
+// so a fast delete cannot be undone by the schedule it replaced.
+let scheduleSaveGeneration = 0;
+let scheduleSaveTail: Promise<void> = Promise.resolve();
+
+/** Resolves when schedule saves already queued have finished. */
+export function flushScheduleSaves(): Promise<void> {
+  return scheduleSaveTail;
+}
 
 function findScheduleItem(schedules: Schedule[], itemId: string): { date: string; item: ScheduleItem; items: ScheduleItem[] } | null {
   for (const schedule of schedules) {
@@ -131,6 +142,8 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     syncPlanAheadNotifications().catch(error => console.error('내일 준비 알림 동기화 실패:', error));
   }, [isLoaded]);
 
+  // Foreground recheck: read permission and reconcile. `sync` never prompts.
+  // A grant plus stored intent schedules; a revoke cancels plan-ahead only.
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
@@ -139,20 +152,27 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => sub.remove();
   }, []);
 
-  // 일정 변경 시 AsyncStorage에 저장
+  // 일정 변경 시 AsyncStorage에 저장한 뒤, 봉인된 날의 장부를 맞춘다.
   useEffect(() => {
-    if (isLoaded) {
-      const saveSchedules = async () => {
-        try {
-          await AsyncStorage.setItem(KEYS.SCHEDULES, JSON.stringify(schedules));
-          console.log('Schedules saved to storage:', schedules.length);
-        } catch (error) {
-          console.error('Failed to save schedules:', error);
-        }
-      };
-
-      saveSchedules();
-    }
+    if (!isLoaded) return;
+    const ticket = ++scheduleSaveGeneration;
+    const pending: PlanSealSchedule[] = schedules;
+    const run = scheduleSaveTail.then(async () => {
+      try {
+        await AsyncStorage.setItem(KEYS.SCHEDULES, JSON.stringify(pending));
+        console.log('Schedules saved to storage:', pending.length);
+      } catch (error) {
+        console.error('Failed to save schedules:', error);
+        return;
+      }
+      if (ticket !== scheduleSaveGeneration) return;
+      try {
+        await reconcilePlanSeals(pending);
+      } catch (error) {
+        console.error('내일 준비 장부 맞추기 실패:', error);
+      }
+    });
+    scheduleSaveTail = run.then(() => {}, () => {});
   }, [schedules, isLoaded]);
 
   const getScheduleForDate = useCallback((date: Date): Schedule | null => {

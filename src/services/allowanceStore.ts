@@ -4,8 +4,9 @@
  * screen is unlocked (PIN, or no PIN set).
  */
 import { KEYS } from './storageKeys';
+import { subscribeLedger, withLedgerCommit } from './ledgerQueue';
 import type { PlanAheadStore } from '../utils/planAhead';
-import { loadPlanSealed } from '../utils/planAhead';
+import { isDateSealed, loadPlanSealed } from '../utils/planAhead';
 import {
   DEFAULT_ALLOWANCE_RATE, entriesForCompletion, entriesForSeal, isAllowanceRate, AllowanceRate,
   type SealSnapshotItem,
@@ -37,6 +38,8 @@ export function setAllowanceParentGate(open: boolean): void {
 export function allowanceParentGateOpen(): boolean {
   return parentGate;
 }
+
+export { subscribeLedger };
 
 async function readLedger(store: PlanAheadStore): Promise<AllowanceEntry[]> {
   return parseAllowanceLedger(await store.getItem(KEYS.ALLOWANCE_LEDGER));
@@ -83,16 +86,18 @@ export async function recordPayout(
   store: PlanAheadStore = defaultStore,
 ): Promise<boolean> {
   if (!parentGate) return false;
-  const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
-  const planned = planPayout(entries, amount, memo, {
-    today: toLocalDateString(new Date()),
-    nowIso: new Date().toISOString(),
-    id: newLineId('payout'),
-    rate: config.rate,
+  return withLedgerCommit(async () => {
+    const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
+    const planned = planPayout(entries, amount, memo, {
+      today: toLocalDateString(new Date()),
+      nowIso: new Date().toISOString(),
+      id: newLineId('payout'),
+      rate: config.rate,
+    });
+    if (!planned.ok) return { result: false, wrote: false };
+    await writeLedger(store, [...entries, planned.entry]);
+    return { result: true, wrote: true };
   });
-  if (!planned.ok) return false;
-  await writeLedger(store, [...entries, planned.entry]);
-  return true;
 }
 
 /** Signed correction. `reason` is required. PIN gate applies. */
@@ -102,16 +107,18 @@ export async function recordAdjust(
   store: PlanAheadStore = defaultStore,
 ): Promise<boolean> {
   if (!parentGate) return false;
-  const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
-  const planned = planAdjust(entries, amount, reason, {
-    today: toLocalDateString(new Date()),
-    nowIso: new Date().toISOString(),
-    id: newLineId('adjust'),
-    rate: config.rate,
+  return withLedgerCommit(async () => {
+    const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
+    const planned = planAdjust(entries, amount, reason, {
+      today: toLocalDateString(new Date()),
+      nowIso: new Date().toISOString(),
+      id: newLineId('adjust'),
+      rate: config.rate,
+    });
+    if (!planned.ok) return { result: false, wrote: false };
+    await writeLedger(store, [...entries, planned.entry]);
+    return { result: true, wrote: true };
   });
-  if (!planned.ok) return false;
-  await writeLedger(store, [...entries, planned.entry]);
-  return true;
 }
 
 /** Idempotent. Calling twice for the same seal does not pay the cards again. */
@@ -123,11 +130,13 @@ export async function accruePlanCards(
   const store = opts.store ?? defaultStore;
   const today = opts.today ?? toLocalDateString(new Date());
   const nowIso = opts.nowIso ?? new Date().toISOString();
-  const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
-  const fresh = entriesForSeal(items, date, today, { entries, rate: config.rate, nowIso });
-  if (fresh.length === 0) return 0;
-  await writeLedger(store, [...entries, ...fresh]);
-  return fresh.reduce((sum, entry) => sum + entry.amount, 0);
+  return withLedgerCommit(async () => {
+    const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
+    const fresh = entriesForSeal(items, date, today, { entries, rate: config.rate, nowIso });
+    if (fresh.length === 0) return { result: 0, wrote: false };
+    await writeLedger(store, [...entries, ...fresh]);
+    return { result: fresh.reduce((sum, entry) => sum + entry.amount, 0), wrote: true };
+  });
 }
 
 /**
@@ -140,16 +149,19 @@ export async function accrueCompletion(
   opts: { store?: PlanAheadStore; nowIso?: string } = {},
 ): Promise<number> {
   const store = opts.store ?? defaultStore;
-  const file = await loadPlanSealed(store);
-  const snapshot = file.dates[date]?.items ?? [];
-  if (snapshot.length === 0) return 0;
   const nowIso = opts.nowIso ?? new Date().toISOString();
-  const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
-  const rate = config.rate || DEFAULT_ALLOWANCE_RATE;
-  const fresh = entriesForCompletion(snapshot, date, completedItemIds, { entries, rate, nowIso });
-  if (fresh.length === 0) return 0;
-  await writeLedger(store, [...entries, ...fresh]);
-  return fresh.reduce((sum, entry) => sum + entry.amount, 0);
+  return withLedgerCommit(async () => {
+    const file = await loadPlanSealed(store);
+    if (!isDateSealed(file, date)) return { result: 0, wrote: false };
+    const snapshot = file.dates[date]?.items ?? [];
+    if (snapshot.length === 0) return { result: 0, wrote: false };
+    const [entries, config] = await Promise.all([readLedger(store), readConfig(store)]);
+    const rate = config.rate || DEFAULT_ALLOWANCE_RATE;
+    const fresh = entriesForCompletion(snapshot, date, completedItemIds, { entries, rate, nowIso });
+    if (fresh.length === 0) return { result: 0, wrote: false };
+    await writeLedger(store, [...entries, ...fresh]);
+    return { result: fresh.reduce((sum, entry) => sum + entry.amount, 0), wrote: true };
+  });
 }
 
 export { chooseConfig, parseAllowanceConfig, parseAllowanceLedger };
