@@ -67,7 +67,7 @@ import {
   loadNotificationLeadMinutes,
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
-import { fromMinutes } from '../utils/planList';
+import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
 import { isPlanTargetStale, isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
 import { getBalance, getRate, subscribeLedger } from '../services/allowanceStore';
 import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
@@ -75,6 +75,7 @@ import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLed
 import {
   REWARD_COPY,
   balanceLine,
+  liveSealItemCount,
   nextAppendStart,
   sealedCardCount,
   storedSealItemCount,
@@ -479,7 +480,7 @@ export default function TodayScreen() {
   const sealedCount = tomorrowSealed == null
     ? null
     : tomorrowSealed
-      ? sealedCardCount(true, sealedItemCount, tomorrowItems.length)
+      ? sealedCardCount(true, sealedItemCount, liveSealItemCount(tomorrowItems))
       : 0;
   const tomorrowPrep = !isViewingToday || sealedCount == null
     ? 'hidden'
@@ -537,6 +538,7 @@ export default function TodayScreen() {
     const endHours = Math.floor(endMinutes / 60);
     const endMins = endMinutes % 60;
     const endTime = `${endHours.toString().padStart(2, '0')}:${endMins.toString().padStart(2, '0')}`;
+    if (timeEditUnchanged(target, time, endTime)) return true;
     if (checkTimeConflict(sheetDate, time, endTime, target.id)) return false;
     const kept = target.activity ?? activity;
     updateScheduleItem(target.id, {
@@ -553,11 +555,11 @@ export default function TodayScreen() {
       setTomorrowOpen(false);
       setTimeOpen(false);
       getBalance().then(setBalance).catch(() => {});
-      const liveCount = tomorrowItems.length;
+      const liveCount = liveSealItemCount(tomorrowItems);
       loadPlanSealed()
         .then(file => {
-          const count = file.dates[tomorrowKey]?.itemCount;
-          setSealedItemCount(typeof count === 'number' ? count : liveCount);
+          const count = storedSealItemCount(file.dates, tomorrowKey);
+          setSealedItemCount(count == null ? liveCount : count);
         })
         .catch(() => setSealedItemCount(liveCount));
     }
@@ -1123,6 +1125,10 @@ export default function TodayScreen() {
       <AddActivitySheet
         visible={timeOpen}
         timeOnly
+        timeSeed={(() => {
+          const editing = sheetItems.find(item => item.id === editItemId);
+          return editing ? timeEditSeed(editing) : null;
+        })()}
         activities={(() => {
           const editing = sheetItems.find(item => item.id === editItemId);
           const known = editing?.activity

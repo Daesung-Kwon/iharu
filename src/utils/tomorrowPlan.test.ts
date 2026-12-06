@@ -23,6 +23,7 @@ import {
   isEveningOrLater,
   nextAppendStart,
   parsePayoutAmount,
+  liveSealItemCount,
   sealedCardCount,
   shouldShowTomorrowCard,
   storedSealItemCount,
@@ -214,6 +215,28 @@ describe('won copy', () => {
     assert.ok(refresh.includes('loadPlanSealed()'), refresh);
     assert.ok(refresh.includes('setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey))'), refresh);
     assert.equal(refresh.includes('subscribeLedger'), false);
+  });
+
+  it('counts distinct activities on the sealed line, matching the sealed sheet', () => {
+    const date = '2026-12-07';
+    const rows = [
+      { activityId: 'read' },
+      { activityId: 'play' },
+      { activityId: 'play' },
+      { activityId: 'homework' },
+    ];
+    const stored = { [date]: { itemCount: 4, items: rows } };
+    assert.equal(storedSealItemCount(stored, date), 3);
+    assert.equal(liveSealItemCount(rows), 3);
+    assert.equal(sealedCardCount(true, storedSealItemCount(stored, date), liveSealItemCount(rows)), 3);
+    assert.equal(sealedCardCount(true, null, liveSealItemCount(rows)), 3);
+    assert.equal(REWARD_COPY.sealedLine(3), '내일 준비 끝, 3개');
+    assert.equal(sealedSummaryCopy(3), REWARD_COPY.sealedLine(3));
+    assert.equal(REWARD_COPY.sealedLine(3).includes('·'), false);
+
+    const today = readFileSync(join(__dirname, '..', 'screens', 'TodayScreen.tsx'), 'utf8');
+    assert.ok(today.includes('liveSealItemCount(tomorrowItems)'));
+    assert.ok(today.includes('storedSealItemCount(file.dates, tomorrowKey)'));
   });
 
   it('treats an unsealed day and a short seal as not a line', () => {

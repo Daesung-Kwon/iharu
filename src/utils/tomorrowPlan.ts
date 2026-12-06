@@ -3,6 +3,7 @@
  * Seal visibility and the "내일 준비 끝" gate. Amounts use formatAllowanceWon.
  */
 
+import { distinctActivityIds } from './planAhead';
 import { findNextFreeStart, sortByStart, type SpanItem } from './planList';
 import { toMinutes } from './timelineLayout';
 import {
@@ -61,21 +62,43 @@ export const REWARD_COPY = {
 
 export type TomorrowPrepSurface = 'hidden' | 'card' | 'line';
 
+type SealCountRecord = {
+  /** Row count. Duplicates of one activity are included. */
+  itemCount?: number;
+  /** Snapshot rows. Today's line counts distinct activities here, matching the sealed sheet. */
+  items?: readonly { activityId?: string; activity?: { id?: string } }[];
+};
+
 /**
- * Item count stored for one sealed date. Missing, or not a number, is null
- * so a refresh replaces the previous N instead of keeping it.
+ * Distinct activities stored for one sealed date. A snapshot with activity
+ * ids wins over the raw row count, so two rows of the same activity count
+ * once. A missing snapshot falls back to itemCount. A missing record is
+ * null so a refresh replaces the previous N instead of keeping it.
  */
 export function storedSealItemCount(
-  dates: Readonly<Record<string, { itemCount?: number } | undefined>>,
+  dates: Readonly<Record<string, SealCountRecord | undefined>>,
   date: string,
 ): number | null {
-  const count = dates[date]?.itemCount;
+  const record = dates[date];
+  if (!record) return null;
+  if (record.items && record.items.length > 0) {
+    const distinct = distinctActivityIds(record.items).length;
+    if (distinct > 0) return distinct;
+  }
+  const count = record.itemCount;
   return typeof count === 'number' ? count : null;
+}
+
+/** Distinct activities on the live day. The sealed line's fallback, not the row count. */
+export function liveSealItemCount(
+  items: readonly { activityId?: string; activity?: { id?: string } }[],
+): number {
+  return distinctActivityIds(items).length;
 }
 
 /**
  * Count shown on the sealed line. An unsealed day is 0.
- * A stored seal count wins; a missing count falls back to the live list.
+ * A stored distinct count wins; a missing count falls back to the live distinct count.
  */
 export function sealedCardCount(
   sealed: boolean,

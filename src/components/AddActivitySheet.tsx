@@ -25,6 +25,8 @@ type Props = {
   nowMin?: number;
   /** Edit the time of one already placed item. Hides activity picking and repeat. */
   timeOnly?: boolean;
+  /** Current start and duration. Used only for the time-only sheet. */
+  timeSeed?: { startMin: number; durationMin: number } | null;
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
@@ -32,7 +34,7 @@ type Props = {
 
 const STEP_HOUR = 60;
 
-export default function AddActivitySheet({ visible, activities, items, nowMin, timeOnly, onClose, onSave, onManageActivities }: Props) {
+export default function AddActivitySheet({ visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities }: Props) {
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -47,13 +49,18 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
   useEffect(() => {
     if (!visible) return;
     const first = activities[0] ?? null;
-    const d = clampDuration(first?.durationMinutes ?? 30);
     setActivity(first);
-    setDuration(d);
-    setStart(defaultStart(items, d, nowMin));
     setWeekdays(false);
     setQuery('');
-  }, [visible]);
+    if (timeOnly && timeSeed) {
+      setDuration(timeSeed.durationMin);
+      setStart(timeSeed.startMin);
+      return;
+    }
+    const d = clampDuration(first?.durationMinutes ?? 30);
+    setDuration(d);
+    setStart(defaultStart(items, d, nowMin));
+  }, [visible, timeOnly, timeSeed?.startMin, timeSeed?.durationMin]);
 
   const result = useMemo(() => validateSlot(items, start, duration), [items, start, duration]);
 
