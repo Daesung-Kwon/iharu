@@ -6,13 +6,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import {
+  decidePlanAheadPermission,
+  OsNotificationPermission,
   parsePlanAheadNotificationEnabled,
   planAheadIdsToCancel,
   planPlanAheadNotification,
   ScheduledPlanAheadNotification,
 } from '../utils/planAheadNotification';
 import { loadPlanSealed } from '../utils/planAhead';
-import { getNotificationPermissionStatus, requestNotificationPermissions } from './notificationService';
+import { requestNotificationPermissions } from './notificationService';
 import { KEYS } from './storageKeys';
 
 const ANDROID_CHANNEL_ID = 'plan_ahead';
@@ -56,7 +58,7 @@ async function runSync(now: Date): Promise<void> {
     await cancelPlanAhead();
     return;
   }
-  if (!await ensurePermission()) {
+  if (!await ensurePermission('sync')) {
     await cancelPlanAhead();
     return;
   }
@@ -105,16 +107,52 @@ async function scheduleOne(item: ScheduledPlanAheadNotification): Promise<void> 
   });
 }
 
-async function ensurePermission(): Promise<boolean> {
+async function readOsPermission(): Promise<OsNotificationPermission> {
   try {
-    const status = await getNotificationPermissionStatus();
-    if (status === 'granted') return true;
-    if (status === 'denied') return false;
-    return requestNotificationPermissions();
+    const current = await Notifications.getPermissionsAsync();
+    const status = current.status === 'granted' || current.status === 'denied'
+      ? current.status
+      : 'undetermined';
+    return { status, canAskAgain: current.canAskAgain === true };
   } catch (error) {
     console.error('내일 준비 알림 권한 확인 실패:', error);
+    return { status: 'denied', canAskAgain: false };
+  }
+}
+
+async function loadPromptedFromSync(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(KEYS.PLAN_AHEAD_PERMISSION_ASKED)) === 'true';
+  } catch {
     return false;
   }
+}
+
+async function markPromptedFromSync(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(KEYS.PLAN_AHEAD_PERMISSION_ASKED, 'true');
+  } catch (error) {
+    console.error('내일 준비 권한 요청 기록 실패:', error);
+  }
+}
+
+/**
+ * Schedule passes ask at most once (default-on first run). Turning the
+ * switch on asks again while Android/iOS still allows it. A permanent
+ * denial does not prompt.
+ */
+export async function requestPlanAheadPermission(): Promise<boolean> {
+  return ensurePermission('enable');
+}
+
+async function ensurePermission(intent: 'sync' | 'enable'): Promise<boolean> {
+  const permission = await readOsPermission();
+  const prompted = intent === 'sync' ? await loadPromptedFromSync() : false;
+  const decision = decidePlanAheadPermission(permission, intent, prompted);
+  if (decision.markPrompted) await markPromptedFromSync();
+  if (decision.action === 'schedule') return true;
+  if (decision.action === 'skip') return false;
+  return requestNotificationPermissions();
 }
 
 async function ensureAndroidChannel(): Promise<void> {

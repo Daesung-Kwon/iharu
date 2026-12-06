@@ -9,6 +9,7 @@ import {
   planAheadFireAt,
   planAheadIdsToCancel,
   planAheadNotificationId,
+  decidePlanAheadPermission,
   planPlanAheadNotification,
   parsePlanAheadNotificationEnabled,
 } from './planAheadNotification';
@@ -32,6 +33,41 @@ test('내일 준비하기 defaults to on and is not part of the backup', () => {
   assert.equal(parsePlanAheadNotificationEnabled('false'), false);
   assert.ok(RESET_KEYS.includes(KEYS.PLAN_AHEAD_NOTIFICATION));
   assert.ok(!BACKUP_READ_KEYS.includes(KEYS.PLAN_AHEAD_NOTIFICATION));
+  assert.ok(RESET_KEYS.includes(KEYS.PLAN_AHEAD_PERMISSION_ASKED));
+  assert.ok(!BACKUP_READ_KEYS.includes(KEYS.PLAN_AHEAD_PERMISSION_ASKED));
+});
+
+test('permission: granted schedules, a hard denial never asks', () => {
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'granted', canAskAgain: false }, 'sync', false),
+    { action: 'schedule', markPrompted: false },
+  );
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'granted', canAskAgain: true }, 'enable', true),
+    { action: 'schedule', markPrompted: false },
+  );
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'denied', canAskAgain: false }, 'sync', false),
+    { action: 'skip', markPrompted: false },
+  );
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'denied', canAskAgain: false }, 'enable', false),
+    { action: 'skip', markPrompted: false },
+  );
+});
+
+test('permission: Android denied-but-askable asks once from sync, and again when the switch is turned on', () => {
+  const askable = { status: 'denied' as const, canAskAgain: true };
+  assert.deepEqual(decidePlanAheadPermission(askable, 'sync', false), { action: 'request', markPrompted: true });
+  assert.deepEqual(decidePlanAheadPermission(askable, 'sync', true), { action: 'skip', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(askable, 'enable', true), { action: 'request', markPrompted: false });
+});
+
+test('permission: iOS undetermined asks on the first schedule pass and when the switch is turned on', () => {
+  const fresh = { status: 'undetermined' as const, canAskAgain: true };
+  assert.deepEqual(decidePlanAheadPermission(fresh, 'sync', false), { action: 'request', markPrompted: true });
+  assert.deepEqual(decidePlanAheadPermission(fresh, 'sync', true), { action: 'skip', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(fresh, 'enable', true), { action: 'request', markPrompted: false });
 });
 
 test('schedules 20:30 local for the next evenings, asking to plan the next day', () => {
