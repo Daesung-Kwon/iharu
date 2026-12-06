@@ -2,7 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALLOWANCE_TITLE, formatAllowanceWon } from './allowancePoints';
+import {
+  ALLOWANCE_TITLE,
+  DEFAULT_ALLOWANCE_RATE,
+  MAX_COUNTING_CARDS,
+  PLAN_CARD_UNITS,
+  formatAllowanceWon,
+} from './allowancePoints';
+import { SoftPopColors } from '../constants/theme';
 import {
   REWARD_COPY,
   allTodayItemsDone,
@@ -121,7 +128,23 @@ describe('won copy', () => {
     assert.equal(REWARD_COPY.createActivity, '활동 만들기');
     assert.equal(REWARD_COPY.payout, '지급했어요');
     assert.equal(REWARD_COPY.noMoneyMoves, '앱에서 돈이 오가지 않아요');
-    assert.equal(Object.values(REWARD_COPY).some(line => line.includes('반만 해도 인정')), false);
+    assert.equal(
+      Object.values(REWARD_COPY).some(line => typeof line === 'string' && line.includes('반만 해도 인정')),
+      false,
+    );
+  });
+
+  it('states the plan-card reward: at most 3 cards, one rate each', () => {
+    for (const rate of [50, 100, 200] as const) {
+      assert.equal(
+        REWARD_COPY.tomorrowReward(rate),
+        `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+      );
+      assert.equal(REWARD_COPY.tomorrowReward(rate).includes('₩'), false);
+    }
+    assert.equal(REWARD_COPY.tomorrowReward(DEFAULT_ALLOWANCE_RATE), '최대 3장, 장당 100원');
+    assert.equal(REWARD_COPY.tomorrowReward(50), '최대 3장, 장당 50원');
+    assert.equal(REWARD_COPY.tomorrowReward(200), '최대 3장, 장당 200원');
   });
 
   it('reads a payout amount as a multiple of 50 won', () => {
@@ -156,6 +179,13 @@ describe('phase-1 label contrast', () => {
     // Selected 용돈 chip: ink on the coral fill. White on that fill is 2.78:1.
     assert.ok(contrastRatio('#2D3436', '#FF6B6B') >= 4.5);
     assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
+  });
+
+  it('keeps tomorrow-card ink on the coral fill, and rejects white or gray there', () => {
+    // Title, hint, and star use SoftPopColors.text. Gray is 1.89:1 on this fill.
+    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.primary) >= 4.5);
+    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) < 4.5);
+    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.primary) < 4.5);
   });
 });
 
@@ -199,5 +229,30 @@ describe('phase-1 UI wiring', () => {
     assert.equal(sheet.includes('₩'), false);
     assert.equal(profile.includes('반만 해도 인정'), false);
     assert.equal(today.includes('RemainingTimeRing'), false);
+  });
+
+  it('fills the tomorrow card and shows the real reward line', () => {
+    const today = read('src/screens/TodayScreen.tsx');
+    const cardStart = today.indexOf('tomorrowCard: {');
+    const cardEnd = today.indexOf('tomorrowCardPressed:', cardStart);
+    const card = today.slice(cardStart, cardEnd);
+    assert.ok(card.includes('backgroundColor: SoftPopColors.primary'), card);
+    assert.equal(card.includes('SoftPopColors.white'), false);
+    assert.ok(card.includes('minHeight: 64'));
+    assert.ok(today.includes('name="nightlight"'));
+    assert.equal(today.includes('chevron-right'), false);
+    assert.ok(today.includes('REWARD_COPY.tomorrowReward(allowanceRate)'));
+    assert.ok(today.includes('useReducedMotion()'));
+    assert.ok(today.includes('useReduceMotion()'));
+    assert.ok(today.includes('ReduceMotion.System'));
+    assert.equal(today.includes('withRepeat'), false);
+    const hintStart = today.indexOf('tomorrowCardHint: {');
+    const hintEnd = today.indexOf('balanceLine:', hintStart);
+    const hint = today.slice(hintStart, hintEnd);
+    assert.ok(hint.includes('color: SoftPopColors.text'), hint);
+    assert.equal(hint.includes('textSecondary'), false);
+    const titleStart = today.indexOf('tomorrowCardText: {');
+    const title = today.slice(titleStart, hintStart);
+    assert.ok(title.includes('color: SoftPopColors.text'), title);
   });
 });

@@ -5,7 +5,13 @@
 
 import { findNextFreeStart, sortByStart, type SpanItem } from './planList';
 import { toMinutes } from './timelineLayout';
-import { ALLOWANCE_TITLE, formatAllowanceWon, PAYOUT_STEP } from './allowancePoints';
+import {
+  ALLOWANCE_TITLE,
+  MAX_COUNTING_CARDS,
+  PLAN_CARD_UNITS,
+  formatAllowanceWon,
+  PAYOUT_STEP,
+} from './allowancePoints';
 
 /** Local hour at which the tomorrow card appears even if today is unfinished. */
 export const TOMORROW_CARD_HOUR = 18;
@@ -33,6 +39,12 @@ export const REWARD_COPY = {
   payoutMemoHint: '메모를 적어 주세요',
   payoutFailed: '지금은 지급할 수 없어요',
   close: '닫기',
+  /**
+   * Today card subtitle. Sealing pays PLAN_CARD_UNITS × rate for each
+   * counting card, and at most MAX_COUNTING_CARDS cards count.
+   */
+  tomorrowReward: (rate: number) =>
+    `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
 } as const;
 
 /** Small label on a tomorrow card, e.g. "+100원". */
