@@ -7,7 +7,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { MainTabParamList } from '../types';
+import { Activity, MainTabParamList } from '../types';
 import ScreenContainer from '../components/ScreenContainer';
 import { confirmCopyToToday } from '../utils/planActions';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -17,9 +17,13 @@ import CelebrationModal from '../components/CelebrationModal';
 import HorizontalDatePicker from '../components/HorizontalDatePicker';
 import WeekStrip from '../components/WeekStrip';
 import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
+import TomorrowSheet from '../components/TomorrowSheet';
+import AddActivitySheet from '../components/AddActivitySheet';
+import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
+import { useActivity } from '../contexts/ActivityContext';
 import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTime } from '../utils/timeUtils';
 import { calculateDayStats, isToday, isPast, isFuture } from '../utils/statsUtils';
-import { toLocalDateString } from '../utils/dateUtils';
+import { parseLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import { playCompleteFeedback } from '../utils/feedback';
 import { DAY_DONE_QUIET_MESSAGE, dayDoneMoment, feedbackForToggle } from '../utils/instantReward';
 import ProgressFill from '../components/ProgressFill';
@@ -35,6 +39,8 @@ import { getClayShadow, useLayout } from '../hooks/useLayout';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
 import {
+  BALANCE_LINE_HEIGHT,
+  BALANCE_LINE_MARGIN,
   TODAY_ACCESSORY_FADE_AT,
   TODAY_DATE_PICKER_MARGIN_TOP,
   todayCollapseDistance,
@@ -58,6 +64,17 @@ import {
   cancelActivityNotification,
   loadNotificationLeadMinutes,
 } from '../services/notificationService';
+import { orderByUsage } from '../utils/activityPicker';
+import { fromMinutes } from '../utils/planList';
+import { isSealed, seal, topActivities } from '../utils/planAhead';
+import { getBalance, getRate } from '../services/allowanceStore';
+import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
+import {
+  REWARD_COPY,
+  balanceLine,
+  nextAppendStart,
+  shouldShowTomorrowCard,
+} from '../utils/tomorrowPlan';
 
 export default function TodayScreen() {
   const {
@@ -84,8 +101,10 @@ export default function TodayScreen() {
     updateScheduleItem,
     schedules,
     copyScheduleToDate,
+    addScheduleItem,
     todayKey,
   } = useSchedule();
+  const { activities } = useActivity();
   // Day the all-done celebration last showed; the modal shows once per day.
   const lastCelebratedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -103,6 +122,20 @@ export default function TodayScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastActionLabel, setToastActionLabel] = useState<string | undefined>();
   const toastActionRef = useRef<(() => void) | undefined>(undefined);
+  const [tomorrowSealed, setTomorrowSealed] = useState<boolean | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [tomorrowOpen, setTomorrowOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState<AllowanceEntry[]>([]);
+  const [tomorrowCards, setTomorrowCards] = useState<Activity[]>([]);
+  const [cardsReady, setCardsReady] = useState(false);
+  const [allowanceRate, setAllowanceRate] = useState(100);
+  const tomorrowDate = parseLocalDateString(todayKey);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrowKey = toLocalDateString(tomorrowDate);
+  useAppUpdateBlocker('tomorrow-plan', tomorrowOpen || timeOpen);
+  useAppUpdateBlocker('allowance-history', historyOpen);
 
   const selectedDateString = toLocalDateString(selectedDate);
   const isViewingToday = isToday(selectedDateString);
@@ -132,7 +165,16 @@ export default function TodayScreen() {
   useFocusEffect(
     useCallback(() => {
       rescheduleNotifications();
-    }, [rescheduleNotifications])
+      setCurrentTime(new Date());
+      let alive = true;
+      isSealed(tomorrowKey)
+        .then(value => { if (alive) setTomorrowSealed(value); })
+        .catch(() => { if (alive) setTomorrowSealed(false); });
+      getBalance()
+        .then(value => { if (alive) setBalance(value); })
+        .catch(() => { if (alive) setBalance(0); });
+      return () => { alive = false; };
+    }, [rescheduleNotifications, tomorrowKey])
   );
 
   useEffect(() => {
@@ -345,6 +387,52 @@ export default function TodayScreen() {
 
   // Weekly promise is off. The card is hidden; stored promises stay in backup.
   const showPromise = false;
+  const showBalance = isViewingToday;
+  const todayItems = getScheduleForDate(parseLocalDateString(todayKey))?.items ?? [];
+  const tomorrowItems = getScheduleForDate(tomorrowDate)?.items ?? [];
+  const showTomorrowCard = isViewingToday && shouldShowTomorrowCard({
+    now: currentTime,
+    todayItems,
+    tomorrowSealed: tomorrowSealed !== false,
+  });
+  const pickerActivities = orderByUsage(activities, schedules);
+  const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
+  const openTomorrow = () => {
+    setCardsReady(false);
+    setTomorrowOpen(true);
+    Promise.all([topActivities(3), getRate()])
+      .then(([list, rate]) => {
+        setTomorrowCards(list);
+        setAllowanceRate(rate);
+      })
+      .catch(() => {})
+      .finally(() => setCardsReady(true));
+  };
+  const placeTomorrow = (activity: Activity) => {
+    const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
+    const start = nextAppendStart(
+      tomorrowItems.map(item => ({ startTime: item.startTime, endTime: item.endTime })),
+      duration,
+    );
+    if (start == null) return false;
+    return addScheduleItem(tomorrowDate, activity, fromMinutes(start));
+  };
+  const sealTomorrow = async () => {
+    const ok = await seal(tomorrowKey);
+    if (ok) {
+      setTomorrowSealed(true);
+      setTomorrowOpen(false);
+      setTimeOpen(false);
+      getBalance().then(setBalance).catch(() => {});
+    }
+    return ok;
+  };
+  const openHistory = () => {
+    setHistoryOpen(true);
+    AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
+      .then(raw => setHistory(parseAllowanceLedger(raw).slice(-5).reverse()))
+      .catch(() => setHistory([]));
+  };
   const showPastBadge = !isPhone && isViewingPast;
   const showTodayButton = !isViewingToday;
   const headerMetrics = todayCollapsingMetrics({
@@ -356,11 +444,12 @@ export default function TodayScreen() {
     cardRadius,
     titleSize,
     showPromise,
+    showBalance,
     showDatePicker,
     showPastBadge,
     showTodayButton,
   });
-  const accessoryKey = `${showPromise}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}`;
+  const accessoryKey = `${showPromise}:${showBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}`;
   const [measuredAccessory, setMeasuredAccessory] = useState<{ key: string; height: number } | null>(null);
   const measuredMatch = measuredAccessory?.key === accessoryKey ? measuredAccessory.height : null;
   // Prefer the laid-out stack when it differs from the style minimums, so the
@@ -433,6 +522,23 @@ export default function TodayScreen() {
         scrollEventThrottle={collapse.scrollEventThrottle}
         showsVerticalScrollIndicator={false}
       >
+
+        {showTomorrowCard && (
+          <Pressable
+            testID="today-tomorrow-card"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={REWARD_COPY.tomorrowCard}
+            style={({ pressed }) => [
+              styles.tomorrowCard,
+              isPhone && { marginBottom: space },
+              pressed && styles.tomorrowCardPressed,
+            ]}
+          >
+            <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
+            <MaterialIcons name="chevron-right" size={28} color={SoftPopColors.textSecondary} />
+          </Pressable>
+        )}
 
         {scheduleItems.length > 0 && isViewingToday && (currentActivity || nextActivity) && (
           <View style={[
@@ -811,6 +917,17 @@ export default function TodayScreen() {
               variant={showDatePicker ? 'summary' : 'full'}
               dense={isSmallPhone}
             />
+            {showBalance ? (
+              <Pressable
+                testID="today-balance-line"
+                onPress={openHistory}
+                accessibilityRole="button"
+                accessibilityLabel={balanceLabel}
+                style={styles.balanceLine}
+              >
+                <Text style={styles.balanceText}>{balanceLabel}</Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       />
@@ -828,6 +945,45 @@ export default function TodayScreen() {
           }}
         />
       )}
+
+      <TomorrowSheet
+        visible={tomorrowOpen && !timeOpen}
+        activities={tomorrowCards}
+        rate={allowanceRate}
+        items={tomorrowItems}
+        onClose={() => setTomorrowOpen(false)}
+        onPlace={placeTomorrow}
+        onSeal={sealTomorrow}
+        onChangeTime={() => setTimeOpen(true)}
+        catalogReady={cardsReady}
+        onCreateActivity={() => {
+          setTomorrowOpen(false);
+          setTimeOpen(false);
+          navigation.navigate('Activities');
+        }}
+      />
+      <AddActivitySheet
+        visible={timeOpen}
+        activities={pickerActivities}
+        items={tomorrowItems.map(item => ({
+          id: item.id,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          name: item.activity?.name,
+        }))}
+        onClose={() => setTimeOpen(false)}
+        onSave={(activity, time, weekdays) => addScheduleItem(tomorrowDate, activity, time, { weekdays })}
+        onManageActivities={() => {
+          setTimeOpen(false);
+          setTomorrowOpen(false);
+          navigation.navigate('Activities');
+        }}
+      />
+      <AllowanceHistorySheet
+        visible={historyOpen}
+        entries={history}
+        onClose={() => setHistoryOpen(false)}
+      />
 
       <Toast
         message={toastMessage}
@@ -1292,6 +1448,39 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
     fontFamily: 'BMJUA',
+  },
+  tomorrowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: SoftPopColors.white,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: SoftPopColors.white,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    minHeight: 64,
+    marginBottom: 16,
+  },
+  tomorrowCardPressed: {
+    opacity: 0.9,
+  },
+  tomorrowCardText: {
+    fontFamily: 'BMJUA',
+    fontSize: 20,
+    lineHeight: 28,
+    color: SoftPopColors.text,
+  },
+  balanceLine: {
+    marginTop: BALANCE_LINE_MARGIN,
+    minHeight: BALANCE_LINE_HEIGHT,
+    justifyContent: 'center',
+  },
+  balanceText: {
+    fontFamily: 'BMJUA',
+    fontSize: 16,
+    lineHeight: 22,
+    color: SoftPopColors.text,
   },
 });
 
