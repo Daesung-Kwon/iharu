@@ -17,6 +17,7 @@ import {
   TODAY_SCROLLS_AWAY,
   TODAY_STICKY,
   horizontalDatePickerHeight,
+  balanceLineBlock,
   promiseBlock,
   todayAccessoryFaded,
   todayAccessoryOpacity,
@@ -114,6 +115,10 @@ describe('today header stack stays the height it is now', () => {
     const withPromise = todayCollapsingMetrics(inputFor(375, 667, { showPromise: true }));
     const without = todayCollapsingMetrics(inputFor(375, 667, { showPromise: false }));
     assert.equal(withPromise.expandedHeight - without.expandedHeight, promiseBlock(true));
+    const withBalance = todayCollapsingMetrics(inputFor(375, 667, { showPromise: false, showBalance: true }));
+    const noBalance = todayCollapsingMetrics(inputFor(375, 667, { showPromise: false, showBalance: false }));
+    assert.equal(withBalance.expandedHeight - noBalance.expandedHeight, balanceLineBlock());
+    assert.equal(balanceLineBlock(), 10 + 44);
   });
 
   it('keeps the 오늘 button inside the old row instead of adding one', () => {

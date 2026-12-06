@@ -27,7 +27,7 @@ import {
   cancelAllNotifications,
   rescheduleUpcomingNotifications,
 } from '../services/notificationService';
-import { setAllowanceParentGate } from '../services/allowanceStore';
+import { getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
 import {
   loadPlanAheadNotificationEnabled,
   savePlanAheadNotificationEnabled,
@@ -45,6 +45,9 @@ import RewardExpansionSheet from '../components/RewardExpansionSheet';
 import { useRewardExpansion } from '../contexts/RewardExpansionContext';
 import { EXPANSION_COPY } from '../utils/rewardExpansion';
 import WeeklyPromiseSheet from '../components/WeeklyPromiseSheet';
+import PayoutSheet from '../components/PayoutSheet';
+import { ALLOWANCE_RATES, ALLOWANCE_TITLE, formatAllowanceWon, type AllowanceRate } from '../utils/allowancePoints';
+import { REWARD_COPY } from '../utils/tomorrowPlan';
 import { toLocalDateString } from '../utils/dateUtils';
 import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
@@ -83,6 +86,8 @@ export default function ProfileScreen() {
   const { resetSchedules, schedules, reloadFromStorage: reloadSchedules, todayKey } = useSchedule();
   const weekly = useWeeklyPromise();
   const [showPromiseSheet, setShowPromiseSheet] = useState(false);
+  const [allowanceRate, setAllowanceRate] = useState<AllowanceRate>(100);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const rewardExpansion = useRewardExpansion();
   const [showExpansionSheet, setShowExpansionSheet] = useState(false);
   const [rewardHandoff, setRewardHandoff] = useState(false);
@@ -128,7 +133,7 @@ export default function ProfileScreen() {
   useAppUpdateBlocker('pin', pinModal !== null);
   useAppUpdateBlocker(
     'reward',
-    showPromiseSheet || showExpansionSheet || rewardHandoff,
+    showPromiseSheet || showExpansionSheet || rewardHandoff || payoutOpen,
   );
   const [recovery, setRecovery] = useState<RecoveryState>(initialRecovery);
   const [pendingPin, setPendingPin] = useState('');
@@ -155,6 +160,11 @@ export default function ProfileScreen() {
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
       setPlanAheadOn(await loadPlanAheadNotificationEnabled());
+      try {
+        setAllowanceRate(await getRate());
+      } catch {
+        // Default 100 won stays until the ledger can be read.
+      }
       setLeadMinutes(await loadNotificationLeadMinutes());
       setLastBackupAt(await AsyncStorage.getItem(LAST_BACKUP_KEY));
     };
@@ -179,6 +189,7 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     setAllowanceParentGate(view === 'settings');
+    if (view !== 'settings') setPayoutOpen(false);
     return () => setAllowanceParentGate(false);
   }, [view]);
 
@@ -689,6 +700,43 @@ export default function ProfileScreen() {
           }}
         >
           <Text style={styles.sectionTitle}>보상 약속</Text>
+          <View testID="settings-rate" accessibilityLabel={ALLOWANCE_TITLE}>
+            <Text style={styles.leadLabel}>{ALLOWANCE_TITLE}</Text>
+            <View style={styles.rateChips}>
+              {ALLOWANCE_RATES.map((rate) => {
+                const selected = allowanceRate === rate;
+                return (
+                  <Pressable
+                    key={rate}
+                    onPress={() => {
+                      setAllowanceRate(rate);
+                      setRate(rate).then(ok => {
+                        if (!ok) getRate().then(setAllowanceRate).catch(() => {});
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={formatAllowanceWon(rate)}
+                    accessibilityState={{ selected }}
+                    style={[styles.rateChip, selected && styles.rateChipOn]}
+                  >
+                    <Text style={[styles.rateChipText, selected && styles.rateChipTextOn]}>{formatAllowanceWon(rate)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          <Pressable
+            testID="settings-payout"
+            style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
+            onPress={() => setPayoutOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={REWARD_COPY.payout}
+          >
+            <SettingsIcon name="ih-gift" />
+            <Text style={styles.settingText}>{REWARD_COPY.payout}</Text>
+            <SettingsIcon name="ih-chevron" size={24} />
+          </Pressable>
+          <Text style={styles.moneyNote}>{REWARD_COPY.noMoneyMoves}</Text>
           <Pressable
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
             onPress={() => setShowExpansionSheet(true)}
@@ -808,6 +856,12 @@ export default function ProfileScreen() {
         onStop={weekly.stop}
         onOpenExpansion={openExpansionFromPromise}
         onClose={() => setShowPromiseSheet(false)}
+      />
+
+      <PayoutSheet
+        visible={payoutOpen}
+        onClose={() => setPayoutOpen(false)}
+        onSave={(amount, memo) => recordPayout(amount, memo)}
       />
 
       <RewardExpansionSheet
@@ -1007,6 +1061,39 @@ const styles = StyleSheet.create({
   },
   leadChipTextActive: {
     color: SoftPopColors.white,
+  },
+  rateChips: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  rateChip: {
+    minHeight: 44,
+    minWidth: 72,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rateChipOn: {
+    backgroundColor: SoftPopColors.primary,
+  },
+  rateChipText: {
+    fontFamily: 'BMJUA',
+    fontSize: 16,
+    color: SoftPopColors.text,
+  },
+  rateChipTextOn: {
+    color: SoftPopColors.white,
+  },
+  moneyNote: {
+    fontFamily: 'BMJUA',
+    fontSize: 13,
+    lineHeight: 18,
+    color: SoftPopColors.textSecondary,
+    paddingHorizontal: 4,
+    paddingBottom: 12,
   },
   appInfoCard: {
     backgroundColor: SoftPopColors.white,

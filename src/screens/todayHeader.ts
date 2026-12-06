@@ -91,6 +91,8 @@ export type TodayHeaderInput = {
   cardRadius: number;
   titleSize: number;
   showPromise: boolean;
+  /** One-line balance in the accessory. Omitted means hidden. */
+  showBalance?: boolean;
   showDatePicker: boolean;
   showPastBadge: boolean;
   showTodayButton: boolean;
@@ -216,12 +218,21 @@ export function todayTitleBlockHeight(input: TodayHeaderInput): number {
   return input.showTodayButton ? Math.max(text, TABLET_BUTTON_MIN) : text;
 }
 
+/** One tappable balance line in the promise slot. Margin plus a 44pt target. */
+export const BALANCE_LINE_MARGIN = 10;
+export const BALANCE_LINE_HEIGHT = 44;
+
+export function balanceLineBlock(): number {
+  return BALANCE_LINE_MARGIN + BALANCE_LINE_HEIGHT;
+}
+
 export function todayAccessoryHeight(input: TodayHeaderInput): number {
   let height = 0;
   if (input.showPastBadge) height += PAST_BADGE_BLOCK;
   if (input.showDatePicker) height += TODAY_DATE_PICKER_MARGIN_TOP + horizontalDatePickerHeight();
   height += weekStripBlock(input.isPhone, input.isSmallPhone);
   if (input.showPromise) height += promiseBlock(input.isSmallPhone);
+  if (input.showBalance) height += balanceLineBlock();
   return height;
 }
 
