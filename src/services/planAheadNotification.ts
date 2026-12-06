@@ -153,10 +153,19 @@ async function ensurePermission(intent: 'sync' | 'plan' | 'enable'): Promise<boo
   const permission = await readOsPermission();
   const alreadyAsked = intent === 'plan' ? await loadPromptedFromSync() : false;
   const decision = decidePlanAheadPermission(permission, intent, alreadyAsked);
-  if (decision.markPrompted) await markPromptedFromSync();
   if (decision.action === 'schedule') return true;
   if (decision.action === 'skip') return false;
-  return requestNotificationPermissions();
+  // Record the ask only after the dialog returns. A kill while it is
+  // showing leaves the flag unset, so the next seal can ask again.
+  // A grant or a denial both count as answered.
+  try {
+    const granted = await requestNotificationPermissions();
+    if (decision.markPrompted) await markPromptedFromSync();
+    return granted;
+  } catch (error) {
+    console.error('내일 준비 알림 권한 요청 실패:', error);
+    return false;
+  }
 }
 
 async function ensureAndroidChannel(): Promise<void> {

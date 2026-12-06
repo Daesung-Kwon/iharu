@@ -5,7 +5,7 @@ import type { Activity } from '../types';
 import {
   emptyPlanSealed, isDateSealed, isLocalDateKey, isPlanSealedFile, isSealed, mergePlanSealed,
   MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION, scheduleItemCount, seal, sealDate,
-  topActivities, visibleActivities, PlanAheadStore,
+  setPlanAheadAfterSealForTests, topActivities, visibleActivities, PlanAheadStore,
 } from './planAhead';
 
 const ISO = '2026-12-05T11:30:00.000Z';
@@ -185,6 +185,50 @@ test('sealing a future day pays 1R per unique activity and does not pay again', 
     { itemId: 'i2', activityId: 'play' },
     { itemId: 'i3', activityId: 'read' },
   ]);
+});
+
+function futureSchedules() {
+  return JSON.stringify([{
+    date: '2026-12-06',
+    items: [
+      { id: 'i1', activityId: 'play', orderIndex: 0 },
+      { id: 'i2', activityId: 'read', orderIndex: 1 },
+    ],
+  }]);
+}
+
+test('seal returns before a permission request that never resolves', async () => {
+  const store = memory({ [KEYS.SCHEDULES]: futureSchedules() });
+  let requestStarted = false;
+  setPlanAheadAfterSealForTests(() => {
+    requestStarted = true;
+    return new Promise(() => {});
+  });
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    assert.equal(requestStarted, true);
+    assert.ok(store.data.has(KEYS.PLAN_SEALED));
+    const ledger = JSON.parse(store.data.get(KEYS.ALLOWANCE_LEDGER)!) as { amount: number }[];
+    assert.equal(ledger.reduce((sum, entry) => sum + entry.amount, 0), 200);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('a denied or failed permission follow-up leaves the seal and the ledger', async () => {
+  const store = memory({ [KEYS.SCHEDULES]: futureSchedules() });
+  setPlanAheadAfterSealForTests(async () => {
+    throw new Error('permission denied');
+  });
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(store.data.has(KEYS.PLAN_SEALED));
+    const ledger = JSON.parse(store.data.get(KEYS.ALLOWANCE_LEDGER)!) as { amount: number }[];
+    assert.equal(ledger.reduce((sum, entry) => sum + entry.amount, 0), 200);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
 });
 
 test('visible activities drop deleted defaults and a default that was customized', () => {
