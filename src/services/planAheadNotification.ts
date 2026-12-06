@@ -136,19 +136,23 @@ async function markPromptedFromSync(): Promise<void> {
   }
 }
 
-/**
- * Schedule passes ask at most once (default-on first run). Turning the
- * switch on asks again while Android/iOS still allows it. A permanent
- * denial does not prompt.
- */
+/** Settings switch. Asks again while the OS still allows it. */
 export async function requestPlanAheadPermission(): Promise<boolean> {
   return ensurePermission('enable');
 }
 
-async function ensurePermission(intent: 'sync' | 'enable'): Promise<boolean> {
+/**
+ * First seal of a future day. Asks once, then the caller schedules.
+ * App start and foreground use `sync` and never ask.
+ */
+export async function promptPlanAheadForPlanning(): Promise<boolean> {
+  return ensurePermission('plan');
+}
+
+async function ensurePermission(intent: 'sync' | 'plan' | 'enable'): Promise<boolean> {
   const permission = await readOsPermission();
-  const prompted = intent === 'sync' ? await loadPromptedFromSync() : false;
-  const decision = decidePlanAheadPermission(permission, intent, prompted);
+  const alreadyAsked = intent === 'plan' ? await loadPromptedFromSync() : false;
+  const decision = decidePlanAheadPermission(permission, intent, alreadyAsked);
   if (decision.markPrompted) await markPromptedFromSync();
   if (decision.action === 'schedule') return true;
   if (decision.action === 'skip') return false;

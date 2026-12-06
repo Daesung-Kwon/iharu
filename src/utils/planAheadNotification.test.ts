@@ -56,18 +56,30 @@ test('permission: granted schedules, a hard denial never asks', () => {
   );
 });
 
-test('permission: Android denied-but-askable asks once from sync, and again when the switch is turned on', () => {
-  const askable = { status: 'denied' as const, canAskAgain: true };
-  assert.deepEqual(decidePlanAheadPermission(askable, 'sync', false), { action: 'request', markPrompted: true });
-  assert.deepEqual(decidePlanAheadPermission(askable, 'sync', true), { action: 'skip', markPrompted: false });
-  assert.deepEqual(decidePlanAheadPermission(askable, 'enable', true), { action: 'request', markPrompted: false });
+test('permission: a schedule pass never asks, even when the dialog is still available', () => {
+  const askableDenied = { status: 'denied' as const, canAskAgain: true };
+  const undetermined = { status: 'undetermined' as const, canAskAgain: true };
+  assert.deepEqual(decidePlanAheadPermission(askableDenied, 'sync', false), { action: 'skip', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(askableDenied, 'sync', true), { action: 'skip', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(undetermined, 'sync', false), { action: 'skip', markPrompted: false });
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'granted', canAskAgain: false }, 'sync', false),
+    { action: 'schedule', markPrompted: false },
+  );
 });
 
-test('permission: iOS undetermined asks on the first schedule pass and when the switch is turned on', () => {
-  const fresh = { status: 'undetermined' as const, canAskAgain: true };
-  assert.deepEqual(decidePlanAheadPermission(fresh, 'sync', false), { action: 'request', markPrompted: true });
-  assert.deepEqual(decidePlanAheadPermission(fresh, 'sync', true), { action: 'skip', markPrompted: false });
-  assert.deepEqual(decidePlanAheadPermission(fresh, 'enable', true), { action: 'request', markPrompted: false });
+test('permission: the first future seal asks once; the switch asks again while still allowed', () => {
+  const askable = { status: 'denied' as const, canAskAgain: true };
+  const undetermined = { status: 'undetermined' as const, canAskAgain: true };
+  assert.deepEqual(decidePlanAheadPermission(askable, 'plan', false), { action: 'request', markPrompted: true });
+  assert.deepEqual(decidePlanAheadPermission(undetermined, 'plan', false), { action: 'request', markPrompted: true });
+  assert.deepEqual(decidePlanAheadPermission(askable, 'plan', true), { action: 'skip', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(askable, 'enable', true), { action: 'request', markPrompted: false });
+  assert.deepEqual(decidePlanAheadPermission(undetermined, 'enable', true), { action: 'request', markPrompted: false });
+  assert.deepEqual(
+    decidePlanAheadPermission({ status: 'denied', canAskAgain: false }, 'plan', false),
+    { action: 'skip', markPrompted: false },
+  );
 });
 
 test('schedules 20:30 local for the next evenings, asking to plan the next day', () => {

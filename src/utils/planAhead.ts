@@ -352,9 +352,14 @@ export async function seal(
   const { accruePlanCards } = await import('../services/allowanceStore');
   await accruePlanCards(date, items, { store, today, nowIso });
   if (store === defaultStore) {
-    void import('../services/planAheadNotification')
-      .then(mod => mod.syncPlanAheadNotifications())
-      .catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+    try {
+      const mod = await import('../services/planAheadNotification');
+      // Ask here, not at launch: the child just sealed a future day.
+      await mod.promptPlanAheadForPlanning();
+      await mod.syncPlanAheadNotifications();
+    } catch (error) {
+      console.error('내일 준비 알림 동기화 실패:', error);
+    }
   }
   return true;
 }
