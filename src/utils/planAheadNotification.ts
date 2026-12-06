@@ -50,30 +50,34 @@ export interface OsNotificationPermission {
   canAskAgain: boolean;
 }
 
-/** `sync` is a schedule pass. `enable` is the user turning the switch on. */
-export type PlanAheadPermissionIntent = 'sync' | 'enable';
+/**
+ * `sync` is app start or foreground: never asks.
+ * `plan` is the first seal of a future day: asks once.
+ * `enable` is the user turning the switch on: asks while the OS still allows it.
+ */
+export type PlanAheadPermissionIntent = 'sync' | 'plan' | 'enable';
 
 export type PlanAheadPermissionAction = 'schedule' | 'request' | 'skip';
 
 /**
  * Whether this pass may show the OS permission dialog.
  *
- * Granted always schedules and never asks. A permanent denial
- * (`denied` and `canAskAgain` false) never asks. An askable denial
- * (Android before the first prompt) asks from a schedule pass only once,
- * so a default-on switch does not prompt on every launch. Turning the
- * switch on asks again while the OS still allows it.
+ * Granted always schedules and never asks. A schedule pass never asks,
+ * even when the OS would still show a dialog. The first seal of a future
+ * day asks once. Turning the switch on asks again while `canAskAgain`
+ * is true. A permanent denial never asks.
  */
 export function decidePlanAheadPermission(
   permission: OsNotificationPermission,
   intent: PlanAheadPermissionIntent,
-  promptedFromSync: boolean,
+  alreadyAsked: boolean,
 ): { action: PlanAheadPermissionAction; markPrompted: boolean } {
   if (permission.status === 'granted') return { action: 'schedule', markPrompted: false };
+  if (intent === 'sync') return { action: 'skip', markPrompted: false };
   const askable = permission.status === 'undetermined' || permission.canAskAgain === true;
   if (!askable) return { action: 'skip', markPrompted: false };
   if (intent === 'enable') return { action: 'request', markPrompted: false };
-  if (promptedFromSync) return { action: 'skip', markPrompted: false };
+  if (alreadyAsked) return { action: 'skip', markPrompted: false };
   return { action: 'request', markPrompted: true };
 }
 
