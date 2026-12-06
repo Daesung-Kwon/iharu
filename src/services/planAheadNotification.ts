@@ -192,10 +192,11 @@ async function applySwitchPlan(plan: PlanAheadSwitchPlan): Promise<{ show: boole
 
 /**
  * Settings switch turned on from "not wanted".
- * Asks when the OS can still show a dialog. A denial stores wanted and
- * leaves the switch off; the settings line is the way to phone settings.
- * Already-wanted plus a denial does not come through here: that tap opens
- * settings and does not write the stored value.
+ * Asks when the OS can still show a dialog, including a fresh install that
+ * has never been asked. A grant stores wanted and turns the switch on.
+ * A denial stores wanted and leaves the switch off. The settings line is
+ * only the permanent denial. Already-blocked plus wanted does not come
+ * through here: that tap opens settings and does not write the stored value.
  */
 export async function turnPlanAheadOn(): Promise<{ show: boolean }> {
   const plan = planPlanAheadToggleOn(await readOsPermission());

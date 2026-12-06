@@ -99,9 +99,10 @@ export function isPlanAheadOsGranted(permission: OsNotificationPermission): bool
  * Stored preference (`@settings.planAheadNotification`, missing = on) is
  * intent and stays put when the OS says no, so a later grant can schedule
  * without the parent flipping the switch again.
- * The switch shows the effective state: intent AND an OS grant. `canAskAgain`
- * does not change what the switch shows. Foreground only re-reads; it never
- * requests and never rewrites the stored intent.
+ * The switch shows the effective state: intent AND an OS grant. It is off
+ * until the OS has granted, including on a fresh install whose stored
+ * intent is still the default. Foreground only re-reads; it never requests
+ * and never rewrites the stored intent.
  */
 export function effectivePlanAheadToggle(
   preference: boolean,
@@ -119,15 +120,17 @@ export const PLAN_AHEAD_SETTINGS_COPY = {
 } as const;
 
 /**
- * Wanted, but the OS status is denied. The switch is shown off and the
- * stored wanted value stays. `canAskAgain` does not change this line:
- * the parent opens phone settings from here. Undetermined has no line.
+ * Wanted, and the OS will not show the dialog again. The switch stays off
+ * and the stored wanted value stays. The parent opens phone settings from
+ * this line. Same rule on iOS and Android: `denied` with `canAskAgain`
+ * false (iOS denial, or Android "never ask again"). Undetermined, and a
+ * not-yet-granted status that can still be asked, have no line.
  */
 export function planAheadShowsSettingsLine(
   preference: boolean,
   permission: OsNotificationPermission,
 ): boolean {
-  return preference && permission.status === 'denied';
+  return preference && permission.status === 'denied' && permission.canAskAgain === false;
 }
 
 /** Switch label. The denied state names that phone settings turned notifications off. */
