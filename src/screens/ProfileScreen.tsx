@@ -745,6 +745,22 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
           <Text style={styles.moneyNote}>{REWARD_COPY.noMoneyMoves}</Text>
+          {storedPin ? null : (
+            <Pressable
+              testID="settings-enable-lock"
+              style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
+              onPress={() => {
+                setPinError('');
+                setPinModal('set');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={REWARD_COPY.enableLock}
+            >
+              <SettingsIcon name="ih-lock-open" />
+              <Text style={styles.settingText}>{REWARD_COPY.enableLock}</Text>
+              <SettingsIcon name="ih-chevron" size={24} />
+            </Pressable>
+          )}
           {expansionShown && (
           <Pressable
             style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
