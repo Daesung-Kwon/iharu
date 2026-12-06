@@ -19,6 +19,14 @@ export function normalizePin(raw: string): string {
   return raw.replace(/\D/g, '').slice(0, PIN_LENGTH);
 }
 
+/**
+ * Restore spends the ledger. A settings PIN must be entered before the file
+ * picker. With no PIN, restore starts immediately.
+ */
+export function decideRestoreGate(hasPin: boolean): 'needPin' | 'proceed' {
+  return hasPin ? 'needPin' : 'proceed';
+}
+
 export function decidePinStep({
   mode,
   pin,

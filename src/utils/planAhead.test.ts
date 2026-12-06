@@ -206,6 +206,64 @@ function futureSchedules() {
   }]);
 }
 
+test('seal uses the rows it is given when storage is still one card behind', async () => {
+  const store = memory({
+    [KEYS.SCHEDULES]: JSON.stringify([{
+      date: '2026-12-06',
+      items: [{ id: 'i1', activityId: 'play', orderIndex: 0 }],
+    }]),
+  });
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), false);
+    const ok = await seal('2026-12-06', store, '2026-12-05', [
+      { id: 'i1', activityId: 'play', orderIndex: 0 },
+      { id: 'i2', activityId: 'read', orderIndex: 1 },
+    ]);
+    assert.equal(ok, true);
+    const snap = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'];
+    assert.equal(snap.itemCount, 2);
+    assert.deepEqual(snap.items, [
+      { itemId: 'i1', activityId: 'play' },
+      { itemId: 'i2', activityId: 'read' },
+    ]);
+    assert.equal(balanceOf(ledgerOf(store)), 200);
+    // Sealed read-only, and 다시 고치기 while the date stays sealed: a new
+    // row list must not replace the snapshot or pay again.
+    const locked = store.data.get(KEYS.ALLOWANCE_LEDGER);
+    assert.equal(await seal('2026-12-06', store, '2026-12-05', [
+      { id: 'n1', activityId: 'music', orderIndex: 0 },
+      { id: 'n2', activityId: 'draw', orderIndex: 1 },
+    ]), true);
+    assert.deepEqual(parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'].items, [
+      { itemId: 'i1', activityId: 'play' },
+      { itemId: 'i2', activityId: 'read' },
+    ]);
+    assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), locked);
+    // Re-edit that unseals, then seal again, uses the rows now on screen.
+    const opened = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    opened.dates['2026-12-06'].unsealedAt = '2026-12-05T18:00:00.000Z';
+    await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(opened));
+    assert.equal(await seal('2026-12-06', store, '2026-12-05', [
+      { id: 'n1', activityId: 'music', orderIndex: 0 },
+      { id: 'n2', activityId: 'draw', orderIndex: 1 },
+    ]), true);
+    const resealed = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'];
+    assert.deepEqual(resealed.items, [
+      { itemId: 'n1', activityId: 'music' },
+      { itemId: 'n2', activityId: 'draw' },
+    ]);
+    assert.equal(resealed.itemCount, 2);
+    const src = readFileSync('src/utils/planAhead.ts', 'utf8');
+    assert.match(src, /flushScheduleSaves/);
+    const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
+    assert.match(today, /seal\(sheetKey, undefined, undefined, sheetItems\)/);
+    assert.match(today, /subscribeLedger/);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
 test('seal returns before a permission request that never resolves', async () => {
   const store = memory({ [KEYS.SCHEDULES]: futureSchedules() });
   let requestStarted = false;

@@ -24,6 +24,11 @@ const createScheduleItemId = (): string =>
 let scheduleSaveGeneration = 0;
 let scheduleSaveTail: Promise<void> = Promise.resolve();
 
+/** Resolves when schedule saves already queued have finished. */
+export function flushScheduleSaves(): Promise<void> {
+  return scheduleSaveTail;
+}
+
 function findScheduleItem(schedules: Schedule[], itemId: string): { date: string; item: ScheduleItem; items: ScheduleItem[] } | null {
   for (const schedule of schedules) {
     const item = schedule.items.find(row => row.id === itemId);

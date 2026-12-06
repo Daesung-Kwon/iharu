@@ -1,7 +1,7 @@
 /**
- * 용돈 장부. Pure parse, balance, and restore choice.
- * Restore does not merge lines: the longer list wins, and a tie keeps the
- * device copy. Merging would pay the same payout twice.
+ * 용돈 장부. Pure parse, balance, and restore merge.
+ * Restore unions lines by id. A payout on only one side is kept.
+ * The same id on both sides keeps the device line, so a line is not paid twice.
  */
 import { DEFAULT_ALLOWANCE_RATE, isAllowanceRate, PAYOUT_STEP, ALLOWANCE_NOTE_MAX, AllowanceRate } from './allowancePoints';
 
@@ -65,6 +65,59 @@ export function isAllowanceEntry(value: unknown): value is AllowanceEntry {
   return true;
 }
 
+/**
+ * Id for a line written before ledger ids existed.
+ * Stable for the same type, date, amount, createdAt (`at`), item, activity,
+ * note, and rate. Two copies of that line collapse; a line that exists on
+ * only one side is kept. A line that already has an id does not use this.
+ * Shape: `legacy:` + JSON [kind, date, amount, at, itemId, activityId, note, rateSnapshot].
+ */
+export function legacyLedgerId(row: {
+  kind: string;
+  date: string;
+  amount: number;
+  at: string;
+  itemId?: string;
+  activityId?: string;
+  note?: string;
+  rateSnapshot: number;
+}): string {
+  return `legacy:${JSON.stringify([
+    row.kind,
+    row.date,
+    row.amount,
+    row.at,
+    row.itemId ?? '',
+    row.activityId ?? '',
+    row.note ?? '',
+    row.rateSnapshot,
+  ])}`;
+}
+
+function withLedgerId(row: unknown): unknown {
+  if (typeof row !== 'object' || row === null || Array.isArray(row)) return row;
+  const rec = row as Record<string, unknown>;
+  if (typeof rec.id === 'string' && rec.id.length > 0) return row;
+  if (typeof rec.kind !== 'string' || typeof rec.date !== 'string' || typeof rec.at !== 'string') return row;
+  if (typeof rec.amount !== 'number' || typeof rec.rateSnapshot !== 'number') return row;
+  const itemId = typeof rec.itemId === 'string' ? rec.itemId : undefined;
+  const activityId = typeof rec.activityId === 'string' ? rec.activityId : undefined;
+  const note = typeof rec.note === 'string' ? rec.note : undefined;
+  return {
+    ...rec,
+    id: legacyLedgerId({
+      kind: rec.kind,
+      date: rec.date,
+      amount: rec.amount,
+      at: rec.at,
+      rateSnapshot: rec.rateSnapshot,
+      ...(itemId ? { itemId } : {}),
+      ...(activityId ? { activityId } : {}),
+      ...(note ? { note } : {}),
+    }),
+  };
+}
+
 export function parseAllowanceLedger(raw: unknown): AllowanceEntry[] {
   let value = raw;
   if (typeof raw === 'string') {
@@ -79,18 +132,19 @@ export function parseAllowanceLedger(raw: unknown): AllowanceEntry[] {
   const seen = new Set<string>();
   const entries: AllowanceEntry[] = [];
   for (const row of value) {
-    if (!isAllowanceEntry(row) || seen.has(row.id)) continue;
-    seen.add(row.id);
+    const keyed = withLedgerId(row);
+    if (!isAllowanceEntry(keyed) || seen.has(keyed.id)) continue;
+    seen.add(keyed.id);
     entries.push({
-      id: row.id,
-      at: row.at,
-      kind: row.kind,
-      date: row.date,
-      amount: row.amount,
-      ...(row.itemId ? { itemId: row.itemId } : {}),
-      ...(row.activityId ? { activityId: row.activityId } : {}),
-      ...(row.note ? { note: row.note } : {}),
-      rateSnapshot: row.rateSnapshot,
+      id: keyed.id,
+      at: keyed.at,
+      kind: keyed.kind,
+      date: keyed.date,
+      amount: keyed.amount,
+      ...(keyed.itemId ? { itemId: keyed.itemId } : {}),
+      ...(keyed.activityId ? { activityId: keyed.activityId } : {}),
+      ...(keyed.note ? { note: keyed.note } : {}),
+      rateSnapshot: keyed.rateSnapshot,
     });
   }
   return entries;
@@ -120,12 +174,26 @@ export function isAllowanceConfig(value: unknown): value is AllowanceConfig {
 }
 
 /**
- * Longer list wins. Equal length keeps the device copy (no confirm UI in
- * this slice, and merging would duplicate a payout).
+ * Union by id. Device lines stay in their order; incoming lines whose id is
+ * new are appended. The same id keeps the device copy (first argument), so a
+ * payout is never dropped and is never written twice. Ids missing on old
+ * lines are assigned by `legacyLedgerId` in `parseAllowanceLedger` before this
+ * runs.
  */
+export function mergeLedger(local: readonly AllowanceEntry[], incoming: readonly AllowanceEntry[]): AllowanceEntry[] {
+  const seen = new Set<string>();
+  const merged: AllowanceEntry[] = [];
+  for (const entry of [...local, ...incoming]) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    merged.push({ ...entry });
+  }
+  return merged;
+}
+
+/** @deprecated Use mergeLedger. Kept so older call sites keep the union. */
 export function chooseLedger(local: readonly AllowanceEntry[], incoming: readonly AllowanceEntry[]): AllowanceEntry[] {
-  const pick = incoming.length > local.length ? incoming : local;
-  return pick.map(entry => ({ ...entry }));
+  return mergeLedger(local, incoming);
 }
 
 /** A missing or older config loses to the one with the later updatedAt. */

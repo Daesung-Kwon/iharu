@@ -23,12 +23,16 @@
  *
  * UI/UX calls the storage-backed functions (optional store/today are for tests):
  *   isSealed(date) -> Promise<boolean>
- *   seal(date)     -> Promise<boolean>   true when the date is sealed afterward
+ *   seal(date, store?, today?, items?) -> Promise<boolean>
+ *     Pass the screen's current rows so a tap that has not finished saving
+ *     is still in the snapshot. With no rows, the in-flight schedule save
+ *     is awaited and then storage is read.
  *   topActivities(n) -> Promise<Activity[]>
  * Pure helpers below stay free of AsyncStorage.
  */
 import type { Activity } from '../types';
 import { DEFAULT_ACTIVITIES } from '../constants/defaultActivities';
+import { withLedgerCommit } from '../services/ledgerQueue';
 import { KEYS } from '../services/storageKeys';
 import { orderByUsage } from './activityPicker';
 import { parseLocalDateString, toLocalDateString } from './dateUtils';
@@ -408,6 +412,30 @@ export function mergePlanSealed(local: PlanSealedFile, incoming: PlanSealedFile)
   return { version: PLAN_SEALED_VERSION, dates };
 }
 
+export interface SealInputItem {
+  id?: string;
+  activityId?: string;
+  activity?: { id?: string };
+  orderIndex?: number;
+}
+
+/** Snapshot order for rows the screen already has in memory. */
+export function snapshotFromItems(items: readonly SealInputItem[]): PlanSealItem[] {
+  const rows: { itemId: string; activityId: string; orderIndex: number; pos: number }[] = [];
+  items.forEach((item, index) => {
+    const activityId = item.activityId ?? item.activity?.id;
+    if (!item.id || !activityId) return;
+    rows.push({
+      itemId: item.id,
+      activityId,
+      orderIndex: typeof item.orderIndex === 'number' ? item.orderIndex : index,
+      pos: index,
+    });
+  });
+  rows.sort((a, b) => a.orderIndex - b.orderIndex || a.pos - b.pos);
+  return rows.map(({ itemId, activityId }) => ({ itemId, activityId }));
+}
+
 /** Snapshot order: orderIndex, then the order the rows were stored. */
 export function snapshotScheduleItems(raw: string | null, date: string): PlanSealItem[] {
   if (!raw || !isLocalDateKey(date)) return [];
@@ -510,19 +538,34 @@ export async function isSealed(date: string, store: PlanAheadStore = defaultStor
  * an unseal pays only cards that are not already active, still at most 3.
  * The permission dialog and the 20:30 reminder run after the first seal only,
  * and do not delay this result. `today` is for tests; production uses the
- * local calendar day.
+ * local calendar day. `liveItems`, when passed, is the schedule the screen
+ * is showing. Storage is not read, so a save that is still queued cannot
+ * drop the last card. With no `liveItems`, the queued schedule save is
+ * awaited first (real storage only) and then the saved rows are read.
  */
 export async function seal(
   date: string,
   store: PlanAheadStore = defaultStore,
   today = toLocalDateString(new Date()),
+  liveItems?: readonly SealInputItem[],
 ): Promise<boolean> {
   const current = await loadPlanSealed(store);
   if (isDateSealed(current, date)) return true;
   const reseal = current.dates[date] != null;
-  const raw = await store.getItem(KEYS.SCHEDULES);
-  const itemCount = scheduleItemCount(raw, date);
-  const items = snapshotScheduleItems(raw, date);
+  let itemCount: number;
+  let items: PlanSealItem[];
+  if (liveItems != null) {
+    itemCount = liveItems.length;
+    items = snapshotFromItems(liveItems);
+  } else {
+    if (store === defaultStore) {
+      const { flushScheduleSaves } = await import('../contexts/ScheduleContext');
+      await flushScheduleSaves();
+    }
+    const raw = await store.getItem(KEYS.SCHEDULES);
+    itemCount = scheduleItemCount(raw, date);
+    items = snapshotScheduleItems(raw, date);
+  }
   if (distinctActivityIds(items).length < MIN_ITEMS_TO_SEAL) return false;
   const nowIso = new Date().toISOString();
   const result = sealDate(current, date, itemCount, nowIso, { today, items });
@@ -633,60 +676,68 @@ export async function reconcilePlanSeals(
   nowIso = new Date().toISOString(),
   today = toLocalDateString(new Date()),
 ): Promise<void> {
-  const file = await loadPlanSealed(store);
-  const dates = Object.keys(file.dates);
-  if (dates.length === 0) return;
-  const ledger = parseAllowanceLedger(await store.getItem(KEYS.ALLOWANCE_LEDGER));
-  const rate = parseAllowanceConfig(await store.getItem(KEYS.ALLOWANCE_CONFIG)).rate || DEFAULT_ALLOWANCE_RATE;
-  let next = file;
-  let running = ledger;
-  const added: AllowanceEntry[] = [];
   let unsealed = false;
-  for (const date of dates) {
-    if (!isLocalDateKey(date) || !isLocalDateKey(today) || date < today) continue;
-    const record = next.dates[date];
-    if (!record) continue;
-    const rows = rowsForDate(schedules, date);
-    const items = currentSealItems(rows);
-    if (date === today) {
+  let changed = false;
+  await withLedgerCommit(async () => {
+    const file = await loadPlanSealed(store);
+    const dates = Object.keys(file.dates);
+    if (dates.length === 0) return { result: undefined, wrote: false };
+    const ledger = parseAllowanceLedger(await store.getItem(KEYS.ALLOWANCE_LEDGER));
+    const rate = parseAllowanceConfig(await store.getItem(KEYS.ALLOWANCE_CONFIG)).rate || DEFAULT_ALLOWANCE_RATE;
+    let next = file;
+    let running = ledger;
+    const added: AllowanceEntry[] = [];
+    let didUnseal = false;
+    for (const date of dates) {
+      if (!isLocalDateKey(date) || !isLocalDateKey(today) || date < today) continue;
+      const record = next.dates[date];
+      if (!record) continue;
+      const rows = rowsForDate(schedules, date);
+      const items = currentSealItems(rows);
+      if (date === today) {
+        const scheduled = withCurrentSchedule(next, date, items, rows.length);
+        if (scheduled !== next) next = scheduled;
+        continue;
+      }
+      const distinct = distinctActivityIds(rows);
+      if (isRecordSealed(record) && distinct.length < MIN_ITEMS_TO_SEAL) {
+        const unsealedFile = unsealDate(next, date, nowIso);
+        if (unsealedFile !== next) {
+          next = unsealedFile;
+          didUnseal = true;
+        }
+      }
+      const live = next.dates[date];
+      if (!live) continue;
+      const remaining = new Set(distinct);
+      const gone = openPlanCards(running, date).filter(card => !remaining.has(card.activityId));
+      const corrections = correctionsForRemovedCards(running, date, gone, nowIso);
+      if (corrections.length > 0) {
+        added.push(...corrections);
+        running = [...running, ...corrections];
+      }
+      if (isRecordSealed(live)) {
+        const fresh = entriesForSeal(countingTargets(items), date, today, {
+          entries: running,
+          rate,
+          nowIso,
+        });
+        if (fresh.length > 0) {
+          added.push(...fresh);
+          running = [...running, ...fresh];
+        }
+      }
       const scheduled = withCurrentSchedule(next, date, items, rows.length);
       if (scheduled !== next) next = scheduled;
-      continue;
     }
-    const distinct = distinctActivityIds(rows);
-    if (isRecordSealed(record) && distinct.length < MIN_ITEMS_TO_SEAL) {
-      const unsealedFile = unsealDate(next, date, nowIso);
-      if (unsealedFile !== next) {
-        next = unsealedFile;
-        unsealed = true;
-      }
-    }
-    const live = next.dates[date];
-    if (!live) continue;
-    const remaining = new Set(distinct);
-    const gone = openPlanCards(running, date).filter(card => !remaining.has(card.activityId));
-    const corrections = correctionsForRemovedCards(running, date, gone, nowIso);
-    if (corrections.length > 0) {
-      added.push(...corrections);
-      running = [...running, ...corrections];
-    }
-    if (isRecordSealed(live)) {
-      const fresh = entriesForSeal(countingTargets(items), date, today, {
-        entries: running,
-        rate,
-        nowIso,
-      });
-      if (fresh.length > 0) {
-        added.push(...fresh);
-        running = [...running, ...fresh];
-      }
-    }
-    const scheduled = withCurrentSchedule(next, date, items, rows.length);
-    if (scheduled !== next) next = scheduled;
-  }
-  if (next !== file) await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(next));
-  if (added.length > 0) await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(running));
-  if (next !== file || added.length > 0) notifyPlanSeals();
+    if (next !== file) await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(next));
+    const wrote = added.length > 0;
+    if (wrote) await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(running));
+    changed = next !== file || wrote;
+    unsealed = didUnseal;
+    return { result: undefined, wrote };
+  });
+  if (changed) notifyPlanSeals();
   if (unsealed && store === defaultStore) {
     void import('../services/planAheadNotification')
       .then(mod => mod.syncPlanAheadNotifications())

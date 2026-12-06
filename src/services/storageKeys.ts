@@ -44,7 +44,8 @@ export const KEYS = {
   ALLOWANCE_CONFIG: '@iharu.allowanceConfig',
   /**
    * 용돈 장부. JSON AllowanceEntry[]. Since schema v7.
-   * Restore does not merge: the longer list wins, a tie keeps the device copy.
+   * Restore unions by id (device line wins on a shared id). Old lines with no
+   * id use legacyLedgerId (kind, date, amount, at, item, activity, note, rate).
    */
   ALLOWANCE_LEDGER: '@iharu.allowanceLedger',
   /**
