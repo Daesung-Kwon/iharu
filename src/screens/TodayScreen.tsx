@@ -77,6 +77,7 @@ import {
   balanceLine,
   nextAppendStart,
   sealedCardCount,
+  storedSealItemCount,
   tomorrowPrepSurface,
 } from '../utils/tomorrowPlan';
 
@@ -202,8 +203,7 @@ export default function TodayScreen() {
       loadPlanSealed()
         .then(file => {
           if (!alive) return;
-          const count = file.dates[tomorrowKey]?.itemCount;
-          setSealedItemCount(typeof count === 'number' ? count : null);
+          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey));
         })
         .catch(() => { if (alive) setSealedItemCount(null); });
       getBalance()
@@ -217,13 +217,20 @@ export default function TodayScreen() {
   );
 
   // A delete on the plan tab can unseal tomorrow and correct the ledger
-  // while this screen stays mounted. Styles of the tomorrow card are untouched.
+  // while this screen stays mounted. Re-read the stored item count in the
+  // same refresh so "내일 준비 끝, N개" does not keep the previous N.
   useEffect(() => {
     let alive = true;
     const refresh = () => {
       isSealed(tomorrowKey)
         .then(value => { if (alive) setTomorrowSealed(value); })
         .catch(() => { if (alive) setTomorrowSealed(false); });
+      loadPlanSealed()
+        .then(file => {
+          if (!alive) return;
+          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey));
+        })
+        .catch(() => { if (alive) setSealedItemCount(null); });
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => {});

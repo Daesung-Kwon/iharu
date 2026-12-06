@@ -62,6 +62,18 @@ export const REWARD_COPY = {
 export type TomorrowPrepSurface = 'hidden' | 'card' | 'line';
 
 /**
+ * Item count stored for one sealed date. Missing, or not a number, is null
+ * so a refresh replaces the previous N instead of keeping it.
+ */
+export function storedSealItemCount(
+  dates: Readonly<Record<string, { itemCount?: number } | undefined>>,
+  date: string,
+): number | null {
+  const count = dates[date]?.itemCount;
+  return typeof count === 'number' ? count : null;
+}
+
+/**
  * Count shown on the sealed line. An unsealed day is 0.
  * A stored seal count wins; a missing count falls back to the live list.
  */

@@ -25,6 +25,7 @@ import {
   parsePayoutAmount,
   sealedCardCount,
   shouldShowTomorrowCard,
+  storedSealItemCount,
   tomorrowPrepSurface,
 } from './tomorrowPlan';
 
@@ -189,6 +190,30 @@ describe('won copy', () => {
     assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'hidden');
     assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [done('completed')], sealedCount: 3 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: null }), 'hidden');
+  });
+
+  it('re-reads the stored seal count after unseal or reseal so the line is not stale', () => {
+    const date = '2026-12-07';
+    const before = { [date]: { itemCount: 3 } };
+    assert.equal(storedSealItemCount(before, date), 3);
+    assert.equal(REWARD_COPY.sealedLine(storedSealItemCount(before, date) ?? 0), '내일 준비 끝, 3개');
+
+    const resealed = { [date]: { itemCount: 2 } };
+    assert.equal(storedSealItemCount(resealed, date), 2);
+    assert.equal(REWARD_COPY.sealedLine(storedSealItemCount(resealed, date) ?? 0), '내일 준비 끝, 2개');
+    assert.notEqual(storedSealItemCount(resealed, date), storedSealItemCount(before, date));
+
+    assert.equal(storedSealItemCount({}, date), null);
+    assert.equal(storedSealItemCount({ [date]: {} }, date), null);
+
+    const today = readFileSync(join(__dirname, '..', 'screens', 'TodayScreen.tsx'), 'utf8');
+    const marker = today.indexOf('return subscribePlanSeals(refresh)');
+    assert.ok(marker >= 0);
+    const refreshStart = today.lastIndexOf('const refresh = () => {', marker);
+    const refresh = today.slice(refreshStart, marker);
+    assert.ok(refresh.includes('loadPlanSealed()'), refresh);
+    assert.ok(refresh.includes('setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey))'), refresh);
+    assert.equal(refresh.includes('subscribeLedger'), false);
   });
 
   it('treats an unsealed day and a short seal as not a line', () => {
