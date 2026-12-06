@@ -7,14 +7,21 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import {
   decidePlanAheadPermission,
+  isPlanAheadOsGranted,
+  normalizeOsNotificationPermission,
   OsNotificationPermission,
+  PlanAheadIosAuthorization,
+  PlanAheadSwitchPlan,
   parsePlanAheadNotificationEnabled,
   planAheadIdsToCancel,
+  planPlanAheadForeground,
   planPlanAheadNotification,
+  planPlanAheadToggleOff,
+  planPlanAheadToggleOn,
+  planPlanAheadToggleOnAfterAsk,
   ScheduledPlanAheadNotification,
 } from '../utils/planAheadNotification';
 import { loadPlanSealed, sealedDateKeys } from '../utils/planAhead';
-import { requestNotificationPermissions } from './notificationService';
 import { KEYS } from './storageKeys';
 
 const ANDROID_CHANNEL_ID = 'plan_ahead';
@@ -107,17 +114,104 @@ async function scheduleOne(item: ScheduledPlanAheadNotification): Promise<void> 
   });
 }
 
+function classifyIos(
+  status: Notifications.IosAuthorizationStatus | undefined,
+): PlanAheadIosAuthorization | undefined {
+  switch (status) {
+    case Notifications.IosAuthorizationStatus.PROVISIONAL:
+      return 'provisional';
+    case Notifications.IosAuthorizationStatus.AUTHORIZED:
+      return 'authorized';
+    case Notifications.IosAuthorizationStatus.EPHEMERAL:
+      return 'ephemeral';
+    case Notifications.IosAuthorizationStatus.DENIED:
+      return 'denied';
+    case Notifications.IosAuthorizationStatus.NOT_DETERMINED:
+      return 'undetermined';
+    default:
+      return undefined;
+  }
+}
+
+function fromExpo(current: Notifications.NotificationPermissionsStatus): OsNotificationPermission {
+  return normalizeOsNotificationPermission({
+    status: current.status,
+    granted: current.granted,
+    canAskAgain: current.canAskAgain,
+    ios: classifyIos(current.ios?.status),
+  });
+}
+
+/** Read only. Never shows the system permission dialog. */
 async function readOsPermission(): Promise<OsNotificationPermission> {
   try {
-    const current = await Notifications.getPermissionsAsync();
-    const status = current.status === 'granted' || current.status === 'denied'
-      ? current.status
-      : 'undetermined';
-    return { status, canAskAgain: current.canAskAgain === true };
+    return fromExpo(await Notifications.getPermissionsAsync());
   } catch (error) {
     console.error('내일 준비 알림 권한 확인 실패:', error);
     return { status: 'denied', canAskAgain: false };
   }
+}
+
+/** Shows the system dialog. Provisional counts as granted. */
+async function requestOsPermission(): Promise<OsNotificationPermission> {
+  return fromExpo(await Notifications.requestPermissionsAsync());
+}
+
+export interface PlanAheadToggleState {
+  /** Stored intent. Not the switch position. */
+  preference: boolean;
+  permission: OsNotificationPermission;
+  /** Switch position: preference AND an OS grant (provisional counts). */
+  show: boolean;
+}
+
+/**
+ * Effective switch state. Reads the stored intent and the OS permission.
+ * Does not request permission and does not schedule.
+ */
+export async function loadPlanAheadToggleState(): Promise<PlanAheadToggleState> {
+  const [preference, permission] = await Promise.all([
+    loadPlanAheadNotificationEnabled(),
+    readOsPermission(),
+  ]);
+  return {
+    preference,
+    permission,
+    show: planPlanAheadForeground(preference, permission).show,
+  };
+}
+
+async function applySwitchPlan(plan: PlanAheadSwitchPlan): Promise<{ show: boolean; openSettingsAlert: boolean }> {
+  if (plan.preferenceWrite === 'on') await savePlanAheadNotificationEnabled(true);
+  else if (plan.preferenceWrite === 'off') await savePlanAheadNotificationEnabled(false);
+  // `sync` schedules only when intent is on and the OS has granted.
+  // Otherwise it cancels plan-ahead reminders. It never prompts.
+  if (plan.notifications !== 'unchanged') await syncPlanAheadNotifications();
+  return { show: plan.show, openSettingsAlert: plan.openSettingsAlert };
+}
+
+/**
+ * Settings switch turned on.
+ * Asks when the OS can still show a dialog. A permanent denial returns
+ * `openSettingsAlert` so the screen can offer system settings; the switch
+ * stays off and the stored intent stays on.
+ */
+export async function turnPlanAheadOn(): Promise<{ show: boolean; openSettingsAlert: boolean }> {
+  const plan = planPlanAheadToggleOn(await readOsPermission());
+  if (!plan.request) return applySwitchPlan(plan);
+  let after: OsNotificationPermission;
+  try {
+    after = await requestOsPermission();
+  } catch (error) {
+    console.error('내일 준비 알림 권한 요청 실패:', error);
+    return { show: false, openSettingsAlert: false };
+  }
+  return applySwitchPlan(planPlanAheadToggleOnAfterAsk(after));
+}
+
+/** Settings switch turned off. Stores intent off and cancels the reminder. */
+export async function turnPlanAheadOff(): Promise<void> {
+  await applySwitchPlan(planPlanAheadToggleOff());
 }
 
 async function loadPromptedFromSync(): Promise<boolean> {
@@ -136,11 +230,6 @@ async function markPromptedFromSync(): Promise<void> {
   }
 }
 
-/** Settings switch. Asks again while the OS still allows it. */
-export async function requestPlanAheadPermission(): Promise<boolean> {
-  return ensurePermission('enable');
-}
-
 /**
  * First seal of a future day. Asks once, then the caller schedules.
  * App start and foreground use `sync` and never ask.
@@ -149,7 +238,7 @@ export async function promptPlanAheadForPlanning(): Promise<boolean> {
   return ensurePermission('plan');
 }
 
-async function ensurePermission(intent: 'sync' | 'plan' | 'enable'): Promise<boolean> {
+async function ensurePermission(intent: 'sync' | 'plan'): Promise<boolean> {
   const permission = await readOsPermission();
   const alreadyAsked = intent === 'plan' ? await loadPromptedFromSync() : false;
   const decision = decidePlanAheadPermission(permission, intent, alreadyAsked);
@@ -157,9 +246,9 @@ async function ensurePermission(intent: 'sync' | 'plan' | 'enable'): Promise<boo
   if (decision.action === 'skip') return false;
   // Record the ask only after the dialog returns. A kill while it is
   // showing leaves the flag unset, so the next seal can ask again.
-  // A grant or a denial both count as answered.
+  // A grant or a denial both count as answered. `sync` never reaches here.
   try {
-    const granted = await requestNotificationPermissions();
+    const granted = isPlanAheadOsGranted(await requestOsPermission());
     if (decision.markPrompted) await markPromptedFromSync();
     return granted;
   } catch (error) {

@@ -55,6 +55,9 @@ export const KEYS = {
   WEEKLY_RESULT_NOTIFICATION: '@settings.weeklyResultNotification',
   /**
    * Daily 20:30 "내일 준비하기" reminder. 'true' | 'false'; missing means on.
+   * This is intent, not the settings switch. The switch is on only when this
+   * is on AND the OS notification permission is granted (iOS provisional counts).
+   * A denial does not clear it, so a later grant can schedule again.
    * A settings key only — not part of the backup schema.
    */
   PLAN_AHEAD_NOTIFICATION: '@settings.planAheadNotification',

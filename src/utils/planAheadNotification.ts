@@ -41,13 +41,95 @@ export function parsePlanAheadNotificationEnabled(stored: string | null | undefi
   return stored !== 'false';
 }
 
+/**
+ * `granted` and iOS `provisional` both count as a grant (provisional may
+ * post quietly). `denied` with `canAskAgain` still true is Android 13+
+ * before the first prompt, not a permanent block.
+ */
+export type PlanAheadOsStatus = 'granted' | 'provisional' | 'denied' | 'undetermined';
+
 export interface OsNotificationPermission {
-  status: 'granted' | 'denied' | 'undetermined';
+  status: PlanAheadOsStatus;
   /**
    * Android 13+ reports `denied` before the first prompt while this is still
    * true. A real block is `denied` with this false.
    */
   canAskAgain: boolean;
+}
+
+/** iOS authorization, already classified. Absent on Android. */
+export type PlanAheadIosAuthorization = 'authorized' | 'provisional' | 'ephemeral' | 'denied' | 'undetermined';
+
+export interface RawOsNotificationPermission {
+  status?: string | null;
+  granted?: boolean | null;
+  canAskAgain?: boolean | null;
+  ios?: PlanAheadIosAuthorization | null;
+}
+
+/**
+ * Collapse the expo-notifications payload.
+ * On iOS the `ios` status wins over the coarse `status` string: provisional
+ * is its own value so callers can treat it as a grant without guessing.
+ * Ephemeral (App Clip) is a real authorization, so it is `granted`.
+ */
+export function normalizeOsNotificationPermission(raw: RawOsNotificationPermission): OsNotificationPermission {
+  const canAskAgain = raw.canAskAgain === true;
+  if (raw.ios === 'provisional' || (raw.ios == null && raw.status === 'provisional')) {
+    return { status: 'provisional', canAskAgain };
+  }
+  if (raw.ios === 'authorized' || raw.ios === 'ephemeral') {
+    return { status: 'granted', canAskAgain };
+  }
+  if (raw.ios === 'denied') return { status: 'denied', canAskAgain };
+  if (raw.ios === 'undetermined') return { status: 'undetermined', canAskAgain };
+  if (raw.granted === true || raw.status === 'granted') return { status: 'granted', canAskAgain };
+  if (raw.status === 'denied') return { status: 'denied', canAskAgain };
+  return { status: 'undetermined', canAskAgain };
+}
+
+/** Full grant or iOS provisional. Both may schedule; neither should prompt. */
+export function isPlanAheadOsGranted(permission: OsNotificationPermission): boolean {
+  return permission.status === 'granted' || permission.status === 'provisional';
+}
+
+/**
+ * Settings switch model.
+ *
+ * Stored preference (`@settings.planAheadNotification`, missing = on) is
+ * intent and stays put when the OS says no, so a later grant can schedule
+ * without the parent flipping the switch again.
+ * The switch shows the effective state: intent AND an OS grant. `canAskAgain`
+ * does not change what the switch shows. Foreground only re-reads; it never
+ * requests and never rewrites the stored intent.
+ */
+export function effectivePlanAheadToggle(
+  preference: boolean,
+  permission: OsNotificationPermission,
+): boolean {
+  return preference && isPlanAheadOsGranted(permission);
+}
+
+/** Hint under the switch: intent is on, but a denial is why nothing will send. */
+export function planAheadPermissionHint(
+  preference: boolean,
+  permission: OsNotificationPermission,
+): boolean {
+  return preference && permission.status === 'denied';
+}
+
+export type PlanAheadPreferenceWrite = 'on' | 'off' | 'keep';
+
+export interface PlanAheadSwitchPlan {
+  /** Show the OS dialog. Never set on a foreground recheck. */
+  request: boolean;
+  /** In-app "알림 권한 필요" alert. Its button opens system settings. */
+  openSettingsAlert: boolean;
+  /** Effective switch position. */
+  show: boolean;
+  /** `keep` leaves the stored intent untouched. */
+  preferenceWrite: PlanAheadPreferenceWrite;
+  notifications: 'schedule' | 'cancel' | 'unchanged';
 }
 
 /**
@@ -62,23 +144,114 @@ export type PlanAheadPermissionAction = 'schedule' | 'request' | 'skip';
 /**
  * Whether this pass may show the OS permission dialog.
  *
- * Granted always schedules and never asks. A schedule pass never asks,
- * even when the OS would still show a dialog. The first seal of a future
- * day asks once. Turning the switch on asks again while `canAskAgain`
- * is true. A permanent denial never asks.
+ * A grant (including iOS provisional) always schedules and never asks.
+ * A schedule pass never asks, even when the OS would still show a dialog.
+ * The first seal of a future day asks once. Turning the switch on asks
+ * again while the status is undetermined or `canAskAgain` is true.
+ * A permanent denial never asks.
  */
 export function decidePlanAheadPermission(
   permission: OsNotificationPermission,
   intent: PlanAheadPermissionIntent,
   alreadyAsked: boolean,
 ): { action: PlanAheadPermissionAction; markPrompted: boolean } {
-  if (permission.status === 'granted') return { action: 'schedule', markPrompted: false };
+  if (isPlanAheadOsGranted(permission)) return { action: 'schedule', markPrompted: false };
   if (intent === 'sync') return { action: 'skip', markPrompted: false };
   const askable = permission.status === 'undetermined' || permission.canAskAgain === true;
   if (!askable) return { action: 'skip', markPrompted: false };
   if (intent === 'enable') return { action: 'request', markPrompted: false };
   if (alreadyAsked) return { action: 'skip', markPrompted: false };
   return { action: 'request', markPrompted: true };
+}
+
+/**
+ * Parent turns the switch on.
+ * Granted (or provisional): store intent and schedule.
+ * Undetermined, or denied while `canAskAgain`: ask. Intent is stored only
+ * after the dialog returns (`planPlanAheadToggleOnAfterAsk`).
+ * Permanently denied: keep the switch off, store intent, and tell the
+ * caller to open system settings. Do not ask.
+ */
+export function planPlanAheadToggleOn(permission: OsNotificationPermission): PlanAheadSwitchPlan {
+  if (isPlanAheadOsGranted(permission)) {
+    return {
+      request: false,
+      openSettingsAlert: false,
+      show: true,
+      preferenceWrite: 'on',
+      notifications: 'schedule',
+    };
+  }
+  if (permission.status === 'undetermined' || permission.canAskAgain === true) {
+    return {
+      request: true,
+      openSettingsAlert: false,
+      show: false,
+      preferenceWrite: 'keep',
+      notifications: 'unchanged',
+    };
+  }
+  return {
+    request: false,
+    openSettingsAlert: true,
+    show: false,
+    preferenceWrite: 'on',
+    notifications: 'cancel',
+  };
+}
+
+/**
+ * After the OS dialog from a switch-on. A grant schedules. A denial shows
+ * off and cancels, but still stores intent so a later Settings grant can
+ * turn the reminder on. No second alert: the dialog already answered.
+ */
+export function planPlanAheadToggleOnAfterAsk(permission: OsNotificationPermission): PlanAheadSwitchPlan {
+  if (isPlanAheadOsGranted(permission)) {
+    return {
+      request: false,
+      openSettingsAlert: false,
+      show: true,
+      preferenceWrite: 'on',
+      notifications: 'schedule',
+    };
+  }
+  return {
+    request: false,
+    openSettingsAlert: false,
+    show: false,
+    preferenceWrite: 'on',
+    notifications: 'cancel',
+  };
+}
+
+/** Parent turns the switch off. Drops intent and cancels the 20:30 reminder. */
+export function planPlanAheadToggleOff(): PlanAheadSwitchPlan {
+  return {
+    request: false,
+    openSettingsAlert: false,
+    show: false,
+    preferenceWrite: 'off',
+    notifications: 'cancel',
+  };
+}
+
+/**
+ * App became active. Re-read only: never requests, never rewrites intent.
+ * Grant (or provisional) plus stored intent schedules. Anything else —
+ * a revoke, or intent already off — cancels plan-ahead reminders.
+ */
+export function planPlanAheadForeground(
+  preference: boolean,
+  permission: OsNotificationPermission,
+): PlanAheadSwitchPlan {
+  const show = effectivePlanAheadToggle(preference, permission);
+  return {
+    request: false,
+    openSettingsAlert: false,
+    show,
+    preferenceWrite: 'keep',
+    notifications: show ? 'schedule' : 'cancel',
+  };
 }
 
 export function planAheadNotificationId(eveningDate: string): string {

@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useCallback, useRef, useReducer, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState, Linking } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { IhIcon } from '../components/icons/IhIcon';
 import type { IhIconName } from '../components/icons/ihIconPaths';
@@ -18,7 +18,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { exportAllData, importAllData, clearAllData, parseBackupData } from '../services/storage';
 import {
   requestNotificationPermissions,
-  getNotificationPermissionStatus,
   loadNotificationsMasterEnabled,
   saveNotificationsMasterEnabled,
   loadNotificationSettings,
@@ -29,11 +28,11 @@ import {
 } from '../services/notificationService';
 import { allowanceParentGateOpen, getRate, recordPayout, setAllowanceParentGate, setRate } from '../services/allowanceStore';
 import {
-  loadPlanAheadNotificationEnabled,
-  savePlanAheadNotificationEnabled,
-  requestPlanAheadPermission,
-  syncPlanAheadNotifications,
+  loadPlanAheadToggleState,
+  turnPlanAheadOff,
+  turnPlanAheadOn,
 } from '../services/planAheadNotification';
+import { planAheadPermissionHint } from '../utils/planAheadNotification';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -127,8 +126,11 @@ export default function ProfileScreen() {
     }, 450);
   };
   const [notificationEnabled, setNotificationEnabled] = useState(false);
-  const [planAheadOn, setPlanAheadOn] = useState(true);
+  // Effective switch: stored intent AND an OS grant. Starts off so a denial
+  // never flashes on before the permission read returns.
+  const [planAheadOn, setPlanAheadOn] = useState(false);
   const [planAheadHint, setPlanAheadHint] = useState(false);
+  const planAheadGen = useRef(0);
   const [showTerms, setShowTerms] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showLicense, setShowLicense] = useState(false);
@@ -169,7 +171,6 @@ export default function ProfileScreen() {
       dispatchLock({ type: 'LOADED', hasPin: Boolean(pin) });
       const enabled = await loadNotificationsMasterEnabled();
       setNotificationEnabled(enabled);
-      setPlanAheadOn(await loadPlanAheadNotificationEnabled());
       try {
         setAllowanceRate(await getRate());
       } catch {
@@ -191,12 +192,36 @@ export default function ProfileScreen() {
     setPinError('');
   }, []);
   useFocusEffect(useCallback(() => leave, [leave]));
+  const applyPlanAhead = useCallback((snap: Awaited<ReturnType<typeof loadPlanAheadToggleState>>) => {
+    setPlanAheadOn(snap.show);
+    setPlanAheadHint(planAheadPermissionHint(snap.preference, snap.permission));
+  }, []);
+
+  // Read only. Scheduling on foreground lives in ScheduleContext (`sync`),
+  // which never calls requestPermissions.
+  const refreshPlanAhead = useCallback(async () => {
+    const seen = planAheadGen.current;
+    try {
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
+    } catch {
+      // Keep the switch. The next foreground reads again.
+    }
+  }, [applyPlanAhead]);
+
+  useEffect(() => {
+    void refreshPlanAhead();
+  }, [refreshPlanAhead]);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next === 'background') leave();
+      // Live update while Settings is open. Does not prompt.
+      if (next === 'active') void refreshPlanAhead();
     });
     return () => sub.remove();
-  }, [leave]);
+  }, [leave, refreshPlanAhead]);
 
   useEffect(() => {
     setAllowanceParentGate(view === 'settings');
@@ -206,14 +231,8 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     if (view !== 'settings') return;
-    let cancelled = false;
-    getNotificationPermissionStatus()
-      .then(status => {
-        if (!cancelled) setPlanAheadHint(planAheadOn && status === 'denied');
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [view, planAheadOn]);
+    void refreshPlanAhead();
+  }, [view, refreshPlanAhead]);
 
   const openUnlock = () => {
     setPinError('');
@@ -274,34 +293,40 @@ export default function ProfileScreen() {
   };
 
   const handlePlanAheadToggle = async (value: boolean) => {
+    planAheadGen.current += 1;
     if (!value) {
       setPlanAheadOn(false);
+      setPlanAheadHint(false);
       try {
-        await savePlanAheadNotificationEnabled(false);
-        await syncPlanAheadNotifications();
+        await turnPlanAheadOff();
       } catch {
         showToast('내일 준비 알림을 끄지 못했어요');
       }
-      return;
-    }
-    const ok = await requestPlanAheadPermission();
-    if (!ok) {
-      setPlanAheadOn(false);
+    } else {
       try {
-        await savePlanAheadNotificationEnabled(false);
-        await syncPlanAheadNotifications();
+        const result = await turnPlanAheadOn();
+        if (result.openSettingsAlert) {
+          Alert.alert(
+            '알림 권한 필요',
+            '내일 준비를 알리려면 알림을 허용해 주세요.',
+            [
+              { text: '취소', style: 'cancel' },
+              { text: '설정 열기', onPress: () => Linking.openSettings() },
+            ],
+          );
+        }
       } catch {
-        // The switch already shows off.
+        showToast('내일 준비 알림을 켜지 못했어요');
       }
-      Alert.alert('알림 권한 필요', '내일 준비를 알리려면 알림을 허용해 주세요.');
-      return;
     }
-    setPlanAheadOn(true);
+    planAheadGen.current += 1;
+    const seen = planAheadGen.current;
     try {
-      await savePlanAheadNotificationEnabled(true);
-      await syncPlanAheadNotifications();
+      const snap = await loadPlanAheadToggleState();
+      if (seen !== planAheadGen.current) return;
+      applyPlanAhead(snap);
     } catch {
-      showToast('내일 준비 알림을 켜지 못했어요');
+      // The next foreground read corrects the switch.
     }
   };
 
@@ -665,10 +690,11 @@ export default function ProfileScreen() {
               <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
               <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
               {planAheadHint ? (
-                <Text style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
+                <Text testID="settings-plan-ahead-hint" style={styles.settingSubText}>알림 권한이 없어 보내지 못해요</Text>
               ) : null}
             </View>
             <Switch
+              testID="settings-plan-ahead"
               value={planAheadOn}
               onValueChange={handlePlanAheadToggle}
               trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}

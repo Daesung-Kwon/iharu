@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { BACKUP_READ_KEYS, KEYS, RESET_KEYS } from '../services/storageKeys';
 import {
   PLAN_AHEAD_COPY,
@@ -10,8 +11,18 @@ import {
   planAheadIdsToCancel,
   planAheadNotificationId,
   decidePlanAheadPermission,
+  effectivePlanAheadToggle,
+  normalizeOsNotificationPermission,
+  planAheadPermissionHint,
+  planPlanAheadForeground,
   planPlanAheadNotification,
+  planPlanAheadToggleOff,
+  planPlanAheadToggleOn,
+  planPlanAheadToggleOnAfterAsk,
   parsePlanAheadNotificationEnabled,
+  type OsNotificationPermission,
+  type PlanAheadOsStatus,
+  type PlanAheadSwitchPlan,
 } from './planAheadNotification';
 
 const afternoon = new Date(2026, 11, 5, 15, 0, 0, 0);
@@ -77,9 +88,281 @@ test('permission: the first future seal asks once; the switch asks again while s
   assert.deepEqual(decidePlanAheadPermission(askable, 'enable', true), { action: 'request', markPrompted: false });
   assert.deepEqual(decidePlanAheadPermission(undetermined, 'enable', true), { action: 'request', markPrompted: false });
   assert.deepEqual(
+    decidePlanAheadPermission({ status: 'undetermined', canAskAgain: false }, 'enable', false),
+    { action: 'request', markPrompted: false },
+  );
+  assert.deepEqual(
     decidePlanAheadPermission({ status: 'denied', canAskAgain: false }, 'plan', false),
     { action: 'skip', markPrompted: false },
   );
+});
+
+const OS_STATUSES: PlanAheadOsStatus[] = ['granted', 'provisional', 'denied', 'undetermined'];
+
+function permission(status: PlanAheadOsStatus, canAskAgain: boolean): OsNotificationPermission {
+  return { status, canAskAgain };
+}
+
+test('iOS provisional and ephemeral normalize to a grant; a coarse denial does not hide provisional', () => {
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ status: 'denied', granted: false, canAskAgain: true, ios: 'provisional' }),
+    { status: 'provisional', canAskAgain: true },
+  );
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ status: 'provisional', canAskAgain: false }),
+    { status: 'provisional', canAskAgain: false },
+  );
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ status: 'granted', granted: true, ios: 'authorized', canAskAgain: false }),
+    { status: 'granted', canAskAgain: false },
+  );
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ ios: 'ephemeral', canAskAgain: false }),
+    { status: 'granted', canAskAgain: false },
+  );
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ status: 'denied', granted: false, canAskAgain: true }),
+    { status: 'denied', canAskAgain: true },
+  );
+  assert.deepEqual(
+    normalizeOsNotificationPermission({ status: 'undetermined', ios: 'undetermined', canAskAgain: true }),
+    { status: 'undetermined', canAskAgain: true },
+  );
+  assert.equal(normalizeOsNotificationPermission({}).canAskAgain, false);
+});
+
+test('effective switch is stored intent AND an OS grant; canAskAgain does not change it', () => {
+  for (const preference of [true, false]) {
+    for (const status of OS_STATUSES) {
+      for (const canAskAgain of [true, false]) {
+        const perm = permission(status, canAskAgain);
+        const granted = status === 'granted' || status === 'provisional';
+        assert.equal(
+          effectivePlanAheadToggle(preference, perm),
+          preference && granted,
+          `${preference} ${status} canAskAgain=${canAskAgain}`,
+        );
+        assert.equal(planAheadPermissionHint(preference, perm), preference && status === 'denied');
+      }
+    }
+  }
+});
+
+interface SwitchWorld {
+  preference: boolean;
+  permission: OsNotificationPermission;
+  scheduled: boolean;
+  requests: number;
+  settingsAlerts: number;
+}
+
+/** Applies a switch plan the way the service does, including one OS dialog. */
+function applyPlan(world: SwitchWorld, plan: PlanAheadSwitchPlan, asked?: OsNotificationPermission): PlanAheadSwitchPlan {
+  if (plan.request) {
+    world.requests += 1;
+    if (!asked) throw new Error('expected a permission result after the dialog');
+    world.permission = asked;
+    return applyPlan(world, planPlanAheadToggleOnAfterAsk(asked));
+  }
+  if (plan.openSettingsAlert) world.settingsAlerts += 1;
+  if (plan.preferenceWrite === 'on') world.preference = true;
+  else if (plan.preferenceWrite === 'off') world.preference = false;
+  if (plan.notifications === 'schedule') world.scheduled = true;
+  else if (plan.notifications === 'cancel') world.scheduled = false;
+  assert.equal(effectivePlanAheadToggle(world.preference, world.permission), plan.show);
+  return plan;
+}
+
+test('turning the reminder on requests, schedules, or opens settings for each permission', () => {
+  for (const status of OS_STATUSES) {
+    for (const canAskAgain of [true, false]) {
+      const before = permission(status, canAskAgain);
+      const enable = decidePlanAheadPermission(before, 'enable', true);
+      const plan = planPlanAheadToggleOn(before);
+      assert.equal(plan.request, enable.action === 'request', `${status} ${canAskAgain}`);
+      assert.equal(plan.openSettingsAlert, enable.action === 'skip');
+
+      const world: SwitchWorld = { preference: false, permission: before, scheduled: true, requests: 0, settingsAlerts: 0 };
+      if (status === 'granted' || status === 'provisional') {
+        const done = applyPlan(world, plan);
+        assert.equal(world.requests, 0);
+        assert.equal(world.settingsAlerts, 0);
+        assert.equal(world.preference, true);
+        assert.equal(done.show, true);
+        assert.equal(world.scheduled, true);
+        continue;
+      }
+      if (plan.request) {
+        const denied = applyPlan(world, plan, permission('denied', false));
+        assert.equal(world.requests, 1);
+        assert.equal(world.settingsAlerts, 0);
+        assert.equal(world.preference, true);
+        assert.equal(denied.show, false);
+        assert.equal(world.scheduled, false);
+        assert.equal(denied.openSettingsAlert, false);
+
+        const grantedWorld: SwitchWorld = {
+          preference: false,
+          permission: before,
+          scheduled: false,
+          requests: 0,
+          settingsAlerts: 0,
+        };
+        const granted = applyPlan(grantedWorld, planPlanAheadToggleOn(before), permission('granted', false));
+        assert.equal(grantedWorld.requests, 1);
+        assert.equal(granted.show, true);
+        assert.equal(grantedWorld.preference, true);
+        assert.equal(grantedWorld.scheduled, true);
+
+        const provisionalWorld: SwitchWorld = {
+          preference: false,
+          permission: before,
+          scheduled: false,
+          requests: 0,
+          settingsAlerts: 0,
+        };
+        const provisional = applyPlan(
+          provisionalWorld,
+          planPlanAheadToggleOn(before),
+          permission('provisional', true),
+        );
+        assert.equal(provisionalWorld.requests, 1);
+        assert.equal(provisional.show, true);
+        assert.equal(provisionalWorld.scheduled, true);
+        continue;
+      }
+      const blocked = applyPlan(world, plan);
+      assert.equal(world.requests, 0);
+      assert.equal(world.settingsAlerts, 1);
+      assert.equal(world.preference, true);
+      assert.equal(blocked.show, false);
+      assert.equal(world.scheduled, false);
+      assert.equal(blocked.preferenceWrite, 'on');
+    }
+  }
+});
+
+test('turning the reminder off cancels it and stores intent off without asking', () => {
+  const world: SwitchWorld = {
+    preference: true,
+    permission: permission('granted', false),
+    scheduled: true,
+    requests: 0,
+    settingsAlerts: 0,
+  };
+  const plan = applyPlan(world, planPlanAheadToggleOff());
+  assert.equal(world.requests, 0);
+  assert.equal(world.settingsAlerts, 0);
+  assert.equal(world.preference, false);
+  assert.equal(world.scheduled, false);
+  assert.equal(plan.show, false);
+  assert.deepEqual(planPlanAheadToggleOff(), {
+    request: false,
+    openSettingsAlert: false,
+    show: false,
+    preferenceWrite: 'off',
+    notifications: 'cancel',
+  });
+});
+
+test('foreground recheck schedules a grant, cancels a revoke, and never requests', () => {
+  for (const preference of [true, false]) {
+    for (const status of OS_STATUSES) {
+      for (const canAskAgain of [true, false]) {
+        for (const alreadyAsked of [true, false]) {
+          const perm = permission(status, canAskAgain);
+          const sync = decidePlanAheadPermission(perm, 'sync', alreadyAsked);
+          assert.notEqual(sync.action, 'request');
+          assert.equal(sync.markPrompted, false);
+          const plan = planPlanAheadForeground(preference, perm);
+          assert.equal(plan.request, false);
+          assert.equal(plan.openSettingsAlert, false);
+          assert.equal(plan.preferenceWrite, 'keep');
+          const world: SwitchWorld = {
+            preference,
+            permission: perm,
+            scheduled: true,
+            requests: 0,
+            settingsAlerts: 0,
+          };
+          applyPlan(world, plan);
+          assert.equal(world.requests, 0);
+          assert.equal(world.preference, preference);
+          const granted = status === 'granted' || status === 'provisional';
+          assert.equal(plan.show, preference && granted);
+          assert.equal(world.scheduled, preference && granted);
+        }
+      }
+    }
+  }
+
+  const granted = planPlanAheadForeground(true, permission('granted', false));
+  assert.equal(granted.show, true);
+  assert.equal(granted.notifications, 'schedule');
+  const provisional = planPlanAheadForeground(true, permission('provisional', true));
+  assert.equal(provisional.show, true);
+  assert.equal(provisional.notifications, 'schedule');
+  const revoked = planPlanAheadForeground(true, permission('denied', false));
+  assert.equal(revoked.show, false);
+  assert.equal(revoked.notifications, 'cancel');
+  assert.equal(revoked.preferenceWrite, 'keep');
+  assert.equal(
+    decidePlanAheadPermission(permission('provisional', false), 'plan', false).action,
+    'schedule',
+  );
+});
+
+test('settings foreground recheck reads permission and does not request it', () => {
+  const screen = readFileSync('src/screens/ProfileScreen.tsx', 'utf8');
+  const service = readFileSync('src/services/planAheadNotification.ts', 'utf8');
+  const context = readFileSync('src/contexts/ScheduleContext.tsx', 'utf8');
+
+  assert.ok(screen.includes('testID="settings-plan-ahead"'));
+  assert.ok(screen.includes('testID="settings-plan-ahead-hint"'));
+  assert.ok(screen.includes("Alert.alert(\n            '알림 권한 필요'"));
+  assert.ok(screen.includes('Linking.openSettings()'));
+  assert.ok(screen.includes('turnPlanAheadOn'));
+  assert.ok(screen.includes('turnPlanAheadOff'));
+  assert.ok(screen.includes('loadPlanAheadToggleState'));
+
+  const listenerAt = screen.indexOf("AppState.addEventListener('change'");
+  const listener = screen.slice(listenerAt, screen.indexOf('sub.remove()', listenerAt));
+  assert.match(listener, /next === 'active'/);
+  assert.ok(listener.includes('refreshPlanAhead()'));
+  assert.equal(listener.includes('requestPermissions'), false);
+  assert.equal(listener.includes('turnPlanAheadOn'), false);
+  assert.equal(listener.includes('requestOsPermission'), false);
+
+  const refreshAt = screen.indexOf('const refreshPlanAhead');
+  const refresh = screen.slice(refreshAt, screen.indexOf('useEffect', refreshAt));
+  assert.ok(refresh.includes('loadPlanAheadToggleState'));
+  assert.equal(refresh.includes('requestPermissions'), false);
+
+  const loadAt = service.indexOf('export async function loadPlanAheadToggleState');
+  const load = service.slice(loadAt, service.indexOf('async function applySwitchPlan'));
+  assert.ok(load.includes('readOsPermission'));
+  assert.equal(load.includes('requestPermissions'), false);
+  assert.equal(load.includes('requestOsPermission'), false);
+
+  const turnAt = service.indexOf('export async function turnPlanAheadOn');
+  const turn = service.slice(turnAt, service.indexOf('export async function turnPlanAheadOff'));
+  assert.ok(turn.indexOf('if (!plan.request)') < turn.indexOf('requestOsPermission()'));
+
+  const ensureAt = service.indexOf('async function ensurePermission');
+  const ensure = service.slice(ensureAt, service.indexOf('async function ensureAndroidChannel'));
+  const scheduleAt = ensure.indexOf("decision.action === 'schedule'");
+  const skipAt = ensure.indexOf("decision.action === 'skip'");
+  const requestAt = ensure.indexOf('requestOsPermission()');
+  assert.ok(scheduleAt >= 0 && skipAt > scheduleAt && requestAt > skipAt);
+  assert.ok(service.includes("ensurePermission('sync')"));
+  assert.ok(service.includes("ensurePermission('plan')"));
+  assert.equal(service.includes('requestNotificationPermissions'), false);
+
+  const activeAt = context.indexOf("if (state !== 'active') return;");
+  const active = context.slice(activeAt, activeAt + 240);
+  assert.ok(active.includes('syncPlanAheadNotifications()'));
+  assert.equal(context.includes('requestPermissions'), false);
+  assert.equal(context.includes('requestOsPermission'), false);
 });
 
 test('schedules 20:30 local for the next evenings, asking to plan the next day', () => {
