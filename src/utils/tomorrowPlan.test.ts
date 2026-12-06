@@ -133,6 +133,32 @@ describe('won copy', () => {
   });
 });
 
+function contrastRatio(foreground: string, background: string): number {
+  const channel = (hex: string, shift: number) => {
+    const value = parseInt(hex.slice(1), 16) >> shift & 255;
+    const unit = value / 255;
+    return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex: string) => (
+    0.2126 * channel(hex, 16) + 0.7152 * channel(hex, 8) + 0.0722 * channel(hex, 0)
+  );
+  const lighter = Math.max(luminance(foreground), luminance(background));
+  const darker = Math.min(luminance(foreground), luminance(background));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+describe('phase-1 label contrast', () => {
+  it('keeps the new labels at WCAG AA for normal text', () => {
+    // +100원 and N개 넣음: textSecondary on the cream card.
+    assert.ok(contrastRatio('#636E72', '#FFF9F0') >= 4.5);
+    // 시간 바꾸기 / 활동 만들기: local link ink on the white sheet.
+    assert.ok(contrastRatio('#1565C0', '#FFFFFF') >= 4.5);
+    // Selected 용돈 chip: ink on the coral fill. White on that fill is 2.78:1.
+    assert.ok(contrastRatio('#2D3436', '#FF6B6B') >= 4.5);
+    assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
+  });
+});
+
 describe('phase-1 UI wiring', () => {
   const read = (path: string) => readFileSync(join(__dirname, '..', '..', path), 'utf8');
 
@@ -150,6 +176,14 @@ describe('phase-1 UI wiring', () => {
     assert.ok(sheet.includes('REWARD_COPY.needTwo'));
     assert.ok(sheet.includes('sealingRef'));
     assert.ok(sheet.includes('onSeal()'));
+    assert.match(sheet, /cardCount:[\s\S]*?fontSize:\s*14/);
+    assert.match(sheet, /rate:[\s\S]*?fontSize:\s*14/);
+    assert.match(sheet, /fontWeight: Platform\.OS === 'android' \? 'normal' : '600'/);
+    assert.ok(sheet.includes("const SHEET_LINK = '#1565C0'"));
+    assert.equal(sheet.includes('fontSize: 11'), false);
+    assert.equal(sheet.includes('fontSize: 12'), false);
+    const profileRate = profile.slice(profile.indexOf('rateChipTextOn'));
+    assert.match(profileRate, /color: SoftPopColors\.text/);
     for (const id of ['settings-rate', 'settings-payout']) {
       assert.ok(profile.includes(`testID="${id}"`), id);
     }

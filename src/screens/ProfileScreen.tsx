@@ -1095,7 +1095,8 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
   },
   rateChipTextOn: {
-    color: SoftPopColors.white,
+    // White on primary (#FF6B6B) is 2.78:1. Ink on that fill is 4.57:1.
+    color: SoftPopColors.text,
   },
   moneyNote: {
     fontFamily: 'BMJUA',

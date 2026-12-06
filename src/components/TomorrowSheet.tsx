@@ -21,6 +21,12 @@ import {
   formatRateBadge,
 } from '../utils/tomorrowPlan';
 
+/**
+ * Link blue for this sheet only. SoftPopColors.link (#2196F3) is 3.12:1 on
+ * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on #FFF9F0.
+ */
+const SHEET_LINK = '#1565C0';
+
 type PlacedItem = { activityId?: string; activity?: { id: string } };
 
 type Props = {
@@ -225,15 +231,16 @@ const styles = StyleSheet.create({
   },
   cardCount: {
     fontFamily: Fonts.jua,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: SoftPopColors.textSecondary,
   },
   rate: {
     fontFamily: Fonts.jua,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: SoftPopColors.textSecondary,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
   },
   hint: {
     fontFamily: Fonts.jua,
@@ -276,6 +283,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.jua,
     fontSize: 15,
     lineHeight: 20,
-    color: SoftPopColors.link,
+    color: SHEET_LINK,
   },
 });
