@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import { KEYS } from '../services/storageKeys';
 import type { Activity } from '../types';
 import { balanceOf, type AllowanceEntry } from './allowanceLedger';
+import { accrueCompletion } from '../services/allowanceStore';
 import { netPlanCardAmount } from './allowancePoints';
 import {
   emptyPlanSealed, isDateSealed, isLocalDateKey, isPlanSealedFile, isSealed, mergePlanSealed,
-  MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION, reconcilePlanSeals, scheduleItemCount,
-  seal, sealDate, setPlanAheadAfterSealForTests, SHEET_CAP_HINT, SHEET_ITEM_CAP, sheetPlaceAction,
-  topActivities, visibleActivities, PlanAheadStore,
+  distinctActivityIds, isPlanTargetStale, MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION,
+  reconcilePlanSeals, scheduleItemCount, seal, sealDate, setPlanAheadAfterSealForTests,
+  SHEET_CAP_HINT, SHEET_ITEM_CAP, sheetPlaceAction, tomorrowKeyFrom, topActivities,
+  visibleActivities, PlanAheadStore,
 } from './planAhead';
 
 const ISO = '2026-12-05T11:30:00.000Z';
@@ -148,10 +150,13 @@ test('seal refuses fewer than 2 items and is idempotent once stored', async () =
   assert.equal(thin.data.has(KEYS.PLAN_SEALED), false);
 
   const ready = memory({
-    [KEYS.SCHEDULES]: schedules([
-      { date: '2026-12-06', activityIds: [], items: 1 },
-      { date: '2026-12-06', activityIds: [], items: 1 },
-    ]),
+    [KEYS.SCHEDULES]: JSON.stringify([{
+      date: '2026-12-06',
+      items: [
+        { id: 'a', activityId: 'play' },
+        { id: 'b', activityId: 'read' },
+      ],
+    }]),
   });
   assert.equal(await seal('2026-12-06', ready, '2026-12-05'), true);
   assert.equal(await isSealed('2026-12-06', ready), true);
@@ -305,28 +310,33 @@ test('dropping below 2 unseals, a partial delete tracks the cards that remain, a
       [{ date: '2026-12-06', items: [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')] }],
       store,
       '2026-12-05T12:00:00.000Z',
+      '2026-12-05',
     );
     assert.equal(await isSealed('2026-12-06', store), true);
     assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+    assert.equal(parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'].itemCount, 3);
 
-    // Still 2 items: stay sealed, reverse only the deleted counting card.
+    // Still 2 distinct activities: stay sealed, reverse only the activity that left.
     await reconcilePlanSeals(
       [{ date: '2026-12-06', items: [row('i1', 'play'), row('i2', 'read')] }],
       store,
       '2026-12-05T12:10:00.000Z',
+      '2026-12-05',
     );
     assert.equal(await isSealed('2026-12-06', store), true);
     assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 200);
     const still = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
     assert.equal(still.dates['2026-12-06'].unsealedAt, undefined);
     assert.equal(still.dates['2026-12-06'].sealedAt.length > 0, true);
-    assert.deepEqual(still.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i2', 'i3', 'i3b']);
+    assert.equal(still.dates['2026-12-06'].itemCount, 2);
+    assert.deepEqual(still.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i2']);
 
-    // Below 2: unseal, reverse the deleted card, keep the one that remains.
+    // Below 2 distinct activities: unseal, reverse the deleted card, keep the one that remains.
     await reconcilePlanSeals(
       [{ date: '2026-12-06', items: [row('i1', 'play')] }],
       store,
       '2026-12-05T12:20:00.000Z',
+      '2026-12-05',
     );
     assert.equal(await isSealed('2026-12-06', store), false);
     assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 100);
@@ -368,6 +378,7 @@ test('a payout clamps the correction at 0 and a reseal does not pass 3 active ca
       [{ date: '2026-12-06', items: [] }],
       store,
       '2026-12-05T12:00:00.000Z',
+      '2026-12-05',
     );
     const after = ledgerOf(store);
     assert.equal(await isSealed('2026-12-06', store), false);
@@ -477,4 +488,147 @@ test('topActivities returns the most-used activities, including defaults', async
   assert.equal((await topActivities(1, custom))[0].id, 'piano');
   assert.deepEqual(await topActivities(0, custom), []);
   assert.deepEqual(await topActivities(Number.NaN, custom), []);
+});
+
+const TODAY = '2026-12-05';
+const reconcileOn = (
+  store: PlanAheadStore,
+  items: { id: string; activityId: string }[],
+  nowIso: string,
+) => reconcilePlanSeals([{ date: '2026-12-06', items }], store, nowIso, TODAY);
+
+test('deleting the counting item keeps its points when a duplicate activity remains', async () => {
+  const store = memory();
+  writeSchedules(store, [
+    row('ex', 'exercise'),
+    row('hw1', 'homework'),
+    row('book', 'reading'),
+    row('hw2', 'homework'),
+  ]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+    await reconcileOn(store, [row('hw1', 'homework'), row('book', 'reading'), row('hw2', 'homework')], '2026-12-05T12:00:00.000Z');
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 200);
+    await reconcileOn(store, [row('book', 'reading'), row('hw2', 'homework')], '2026-12-05T12:10:00.000Z');
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 200);
+    const file = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.equal(file.dates['2026-12-06'].itemCount, 2);
+    assert.deepEqual(file.dates['2026-12-06'].items, [
+      { itemId: 'book', activityId: 'reading' },
+      { itemId: 'hw2', activityId: 'homework' },
+    ]);
+    assert.equal(ledgerOf(store).some(entry => entry.itemId === 'hw1' && entry.amount < 0), false);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('activities added after the seal earn up to 3 and a copy reconciles to that formula', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 200);
+    await reconcileOn(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')], '2026-12-05T12:00:00.000Z');
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+    await reconcileOn(
+      store,
+      [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw'), row('i4', 'music')],
+      '2026-12-05T12:05:00.000Z',
+    );
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+
+    await reconcileOn(store, [row('n1', 'play'), row('n2', 'read'), row('n3', 'draw')], '2026-12-05T12:10:00.000Z');
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+    assert.equal(ledgerOf(store).some(entry => entry.amount < 0), false);
+    assert.deepEqual(
+      parsePlanSealed(store.data.get(KEYS.PLAN_SEALED)).dates['2026-12-06'].items?.map(item => item.itemId),
+      ['n1', 'n2', 'n3'],
+    );
+
+    await reconcileOn(store, [row('m1', 'music'), row('m2', 'run'), row('m3', 'cook')], '2026-12-05T12:20:00.000Z');
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('the day bonus uses the current items after a partial delete', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    await reconcileOn(store, [row('i1', 'play'), row('i2', 'read')], '2026-12-05T12:00:00.000Z');
+    assert.equal(await accrueCompletion('2026-12-06', ['i1', 'i2'], {
+      store,
+      nowIso: '2026-12-06T10:00:00.000Z',
+    }), 600);
+    assert.equal(ledgerOf(store).some(entry => entry.kind === 'day_bonus'), true);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('a sealed date that has become today is not unsealed', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    const beforeSeal = store.data.get(KEYS.PLAN_SEALED);
+    const beforeLedger = store.data.get(KEYS.ALLOWANCE_LEDGER);
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [] }],
+      store,
+      '2026-12-06T01:00:00.000Z',
+      '2026-12-06',
+    );
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(store.data.get(KEYS.PLAN_SEALED), beforeSeal);
+    assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), beforeLedger);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('two copies of one activity cannot seal', async () => {
+  const store = memory();
+  writeSchedules(store, [row('a', 'play'), row('b', 'play')]);
+  assert.equal(await seal('2026-12-06', store, TODAY), false);
+  assert.equal(await isSealed('2026-12-06', store), false);
+  assert.deepEqual(distinctActivityIds([{ activityId: 'play' }, { activityId: 'play' }, { activityId: 'read' }]), ['play', 'read']);
+});
+
+test('the sheet target expires when the calendar day changes', () => {
+  assert.equal(tomorrowKeyFrom('2026-12-05'), '2026-12-06');
+  assert.equal(tomorrowKeyFrom('2026-02-31'), null);
+  assert.equal(isPlanTargetStale('2026-12-06', '2026-12-05'), false);
+  assert.equal(isPlanTargetStale('2026-12-06', '2026-12-06'), true);
+});
+
+test('off-card picks are chips and a removed activity can be placed again', () => {
+  const picked = [
+    { activityId: 'exercise' },
+    { activityId: 'homework' },
+    { activityId: 'reading' },
+  ];
+  assert.deepEqual(distinctActivityIds(picked), ['exercise', 'homework', 'reading']);
+  assert.equal(sheetPlaceAction(picked, 'exercise'), 'remove');
+  assert.equal(sheetPlaceAction(picked.slice(1), 'exercise'), 'place');
+  const sheet = readFileSync('src/components/TomorrowSheet.tsx', 'utf8');
+  const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
+  assert.ok(sheet.includes('onLongPress'));
+  assert.ok(sheet.includes('numberOfLines={1}'));
+  assert.equal(sheet.includes('allActivities.length < 3'), false);
+  assert.ok(today.includes('isPlanTargetStale'));
+  assert.ok(today.includes('saveTimeEdit'));
+  assert.ok(today.includes('timeOnly'));
+  assert.equal(today.includes('onChangeTime'), false);
 });

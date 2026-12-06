@@ -111,12 +111,27 @@ export function planCardItemNet(entries: readonly AllowanceEntry[], date: string
   return net;
 }
 
-/** Plan cards on `date` whose corrections have not zeroed them. */
+/** Won still attached to one activity (every plan_card line for that activityId). */
+export function planCardActivityNet(entries: readonly AllowanceEntry[], date: string, activityId: string): number {
+  let net = 0;
+  for (const entry of entries) {
+    if (entry.kind !== 'plan_card' || entry.date !== date || entry.activityId !== activityId) continue;
+    net += entry.amount;
+  }
+  return net;
+}
+
+/**
+ * Activities on `date` whose plan_card net is still positive.
+ * A repeated activity counts once. Lines with no activityId count by itemId.
+ */
 export function activePlanCardCount(entries: readonly AllowanceEntry[], date: string): number {
   const net = new Map<string, number>();
   for (const entry of entries) {
-    if (entry.kind !== 'plan_card' || entry.date !== date || !entry.itemId) continue;
-    net.set(entry.itemId, (net.get(entry.itemId) ?? 0) + entry.amount);
+    if (entry.kind !== 'plan_card' || entry.date !== date) continue;
+    const key = entry.activityId || entry.itemId;
+    if (!key) continue;
+    net.set(key, (net.get(key) ?? 0) + entry.amount);
   }
   let count = 0;
   for (const amount of net.values()) if (amount > 0) count += 1;
@@ -201,9 +216,10 @@ export interface AccrualInput {
 
 /**
  * Plan-card lines for sealing `date`. Empty when `date` is today or earlier.
- * A card that still has a positive net is not paid again. After a full
- * reversal the same item can earn once more, and a date never holds more
- * than 3 active plan cards. Does not mutate `entries`.
+ * An activity that still has a positive net is not paid again, even when the
+ * schedule item id changed. After a full reversal that activity can earn once
+ * more. A date never holds more than 3 active plan cards. Does not mutate
+ * `entries`.
  */
 export function entriesForSeal(
   items: readonly SealSnapshotItem[],
@@ -215,6 +231,7 @@ export function entriesForSeal(
   const added: AllowanceEntry[] = [];
   const seen = [...input.entries];
   for (const card of countingCards(items)) {
+    if (card.activityId && planCardActivityNet(seen, date, card.activityId) > 0) continue;
     if (planCardItemNet(seen, date, card.itemId) > 0) continue;
     if (activePlanCardCount(seen, date) >= MAX_COUNTING_CARDS) continue;
     if (!roomFor(seen, date, PLAN_CARD_UNITS)) continue;
@@ -265,10 +282,9 @@ export function correctionsForRemovedCards(
 
 /**
  * First completion of each counting card (+2R) and, once, the day bonus (+2R)
- * when every counting card is completed. Re-checking or items added after the
- * snapshot pay nothing. Missing (deleted) cards are not completed, so they
- * block the bonus and earn no completion points. Plan points already stored
- * are left alone.
+ * when every counting card is completed. Re-checking pays nothing. The
+ * snapshot passed in is the current sealed items, so a card that was deleted
+ * is not required for the day bonus. Plan points already stored are left alone.
  */
 export function entriesForCompletion(
   snapshot: readonly SealSnapshotItem[],

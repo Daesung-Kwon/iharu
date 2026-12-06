@@ -23,6 +23,8 @@ type Props = {
   activities: Activity[];
   items: SpanItem[];
   nowMin?: number;
+  /** Edit the time of one already placed item. Hides activity picking and repeat. */
+  timeOnly?: boolean;
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
@@ -30,7 +32,7 @@ type Props = {
 
 const STEP_HOUR = 60;
 
-export default function AddActivitySheet({ visible, activities, items, nowMin, onClose, onSave, onManageActivities }: Props) {
+export default function AddActivitySheet({ visible, activities, items, nowMin, timeOnly, onClose, onSave, onManageActivities }: Props) {
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -63,7 +65,7 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, o
     setStart(s => Math.max(0, Math.min(DAY_END_MIN - TIME_STEP_MIN, s + delta)));
   const save = () => {
     if (!activity || !result.ok) return;
-    if (onSave({ ...activity, durationMinutes: duration }, fromMinutes(start), weekdays)) onClose();
+    if (onSave({ ...activity, durationMinutes: duration }, fromMinutes(start), timeOnly ? false : weekdays)) onClose();
   };
 
   const Step = ({ icon, label, onPress, disabled }: { icon: 'remove' | 'add'; label: string; onPress: () => void; disabled?: boolean }) => (
@@ -83,7 +85,7 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, o
       <ModalBackdrop onPress={onClose} />
       <View style={[sheetFrameStyle(insets.bottom), styles.sheet]}>
         <View style={styles.headerRow}>
-          <Text style={modalStyles.title}>활동 추가</Text>
+          <Text style={modalStyles.title}>{timeOnly ? '시간 바꾸기' : '활동 추가'}</Text>
           <Pressable
             onPress={onClose}
             style={({ pressed }) => [modalStyles.closeButton, pressed && modalStyles.closeButtonPressed]}
@@ -93,6 +95,10 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, o
           </Pressable>
         </View>
 
+        {timeOnly ? (
+          <Text style={styles.label}>{activity?.name ?? '활동'}</Text>
+        ) : (
+        <>
         <Text style={styles.label}>활동</Text>
         {activities.length === 0 ? (
           <Pressable style={styles.secondaryBtn} onPress={onManageActivities}>
@@ -141,6 +147,8 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, o
             </ScrollView>
           </>
         )}
+        </>
+        )}
 
         <View style={styles.row}>
           <View style={styles.col}>
@@ -165,19 +173,23 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, o
           </View>
         </View>
 
-        <Text style={styles.label}>반복</Text>
-        <View style={styles.segment}>
-          {[{ k: false, t: '이날만' }, { k: true, t: '이번 주 월~금' }].map(o => (
-            <Pressable
-              key={o.t}
-              onPress={() => setWeekdays(o.k)}
-              accessibilityState={{ selected: weekdays === o.k }}
-              style={[styles.segBtn, weekdays === o.k && styles.segOn]}
-            >
-              <Text style={[styles.segText, weekdays === o.k && styles.chipTextOn]}>{o.t}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {timeOnly ? null : (
+          <>
+            <Text style={styles.label}>반복</Text>
+            <View style={styles.segment}>
+              {[{ k: false, t: '이날만' }, { k: true, t: '이번 주 월~금' }].map(o => (
+                <Pressable
+                  key={o.t}
+                  onPress={() => setWeekdays(o.k)}
+                  accessibilityState={{ selected: weekdays === o.k }}
+                  style={[styles.segBtn, weekdays === o.k && styles.segOn]}
+                >
+                  <Text style={[styles.segText, weekdays === o.k && styles.chipTextOn]}>{o.t}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
 
         {result.ok ? (
           <Text style={styles.okText}>{formatRange(fromMinutes(start), result.endTime)}에 넣어요</Text>

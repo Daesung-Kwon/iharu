@@ -3,23 +3,23 @@
  *
  * Storage `@iharu.planSealed` (schema v6), always written as:
  *   { version: 1, dates: { "YYYY-MM-DD": { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }
- * `sealedAt` is an ISO timestamp and does not move. `itemCount` is how many
- * schedule items the date had when it was sealed. `items` is the snapshot in
- * schedule order ({ itemId, activityId }). Cards added after the seal are not
- * in the snapshot, so they earn no 용돈.
+ * `sealedAt` is an ISO timestamp and does not move. `itemCount` and `items`
+ * are the current schedule for that date (updated on reconcile), not a frozen
+ * history. Optional `unsealedAt` is set when a future date drops below 2
+ * distinct activities. Optional `resealedAt` is set when that date is sealed
+ * again. Old files omit both and stay sealed.
  *
- * Optional `unsealedAt` is set when a sealed date drops below 2 schedule items.
- * Optional `resealedAt` is set when that date is sealed again; `sealedAt` stays
- * the first seal. Old files omit both and stay sealed. A date with fewer than
- * 2 schedule items cannot be sealed. Only a future date can be sealed.
- * Restore merges by date; the earlier `sealedAt` wins, and the later unseal
- * or re-seal timestamp wins so an undo is not resurrected by an older copy.
+ * A date needs at least 2 distinct activities to seal. Only a future date can
+ * be sealed. Today and the past are never auto-unsealed and their plan_card
+ * lines are left alone. Restore merges by date; the earlier `sealedAt` wins,
+ * and the later unseal or re-seal timestamp wins.
  *
- * While a date is sealed, net plan_card won tracks the snapshot counting cards
- * that are still on the schedule (at most 3). Deleting one writes a silent
- * negative plan_card line. Dropping below 2 unseals the date and corrects the
- * cards that left. The notification permission dialog runs only on the first
- * seal, after the seal is saved.
+ * While a future date is sealed, net plan_card won is
+ * min(distinct activities on the current schedule, 3) × R. A duplicate keeps
+ * the points when the original item is deleted. Activities added after the
+ * seal earn, up to 3. Activities that leave are reversed with a silent
+ * negative plan_card line, clamped to the unpaid balance. The notification
+ * permission dialog runs only on the first seal, after the seal is saved.
  *
  * UI/UX calls the storage-backed functions (optional store/today are for tests):
  *   isSealed(date) -> Promise<boolean>
@@ -31,18 +31,19 @@ import type { Activity } from '../types';
 import { DEFAULT_ACTIVITIES } from '../constants/defaultActivities';
 import { KEYS } from '../services/storageKeys';
 import { orderByUsage } from './activityPicker';
-import { toLocalDateString } from './dateUtils';
+import { parseLocalDateString, toLocalDateString } from './dateUtils';
 import type { AllowanceEntry } from './allowanceLedger';
-import { parseAllowanceLedger } from './allowanceLedger';
+import { parseAllowanceConfig, parseAllowanceLedger } from './allowanceLedger';
 import {
   correctionsForRemovedCards,
-  countingCards,
+  DEFAULT_ALLOWANCE_RATE,
+  entriesForSeal,
   openPlanCards,
   type SealSnapshotItem,
 } from './allowancePoints';
 
 export const PLAN_SEALED_VERSION = 1;
-/** A date needs at least this many schedule items before it can be sealed. */
+/** A date needs at least this many distinct activities before it can be sealed. */
 export const MIN_ITEMS_TO_SEAL = 2;
 /** The tomorrow sheet can place at most this many items. The plan tab is not capped. */
 export const SHEET_ITEM_CAP = 3;
@@ -119,6 +120,35 @@ export function sheetPlaceAction(
   if (items.some(item => placedActivityId(item) === activityId)) return 'remove';
   if (items.length >= SHEET_ITEM_CAP) return 'blocked';
   return 'place';
+}
+
+/** First-seen activity ids, in schedule order. */
+export function distinctActivityIds(
+  items: readonly { activityId?: string; activity?: { id?: string } }[],
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const id = placedActivityId(item);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** Local calendar day after `todayKey`, or null when the key is not a date. */
+export function tomorrowKeyFrom(todayKey: string): string | null {
+  if (!isLocalDateKey(todayKey)) return null;
+  const date = parseLocalDateString(todayKey);
+  date.setDate(date.getDate() + 1);
+  return toLocalDateString(date);
+}
+
+/** True when the day the sheet was opened for is no longer tomorrow. */
+export function isPlanTargetStale(targetKey: string, todayKey: string): boolean {
+  const live = tomorrowKeyFrom(todayKey);
+  return live == null || targetKey !== live;
 }
 
 export function emptyPlanSealed(): PlanSealedFile {
@@ -491,6 +521,7 @@ export async function seal(
   const raw = await store.getItem(KEYS.SCHEDULES);
   const itemCount = scheduleItemCount(raw, date);
   const items = snapshotScheduleItems(raw, date);
+  if (distinctActivityIds(items).length < MIN_ITEMS_TO_SEAL) return false;
   const nowIso = new Date().toISOString();
   const result = sealDate(current, date, itemCount, nowIso, { today, items });
   if (!result.ok) return false;
@@ -524,76 +555,129 @@ export interface PlanSealSchedule {
   items: readonly { id?: string; activityId?: string; activity?: { id?: string } }[];
 }
 
-function rowsForDate(schedules: readonly PlanSealSchedule[], date: string): { count: number; ids: Set<string> } {
-  const ids = new Set<string>();
-  let count = 0;
+function rowsForDate(
+  schedules: readonly PlanSealSchedule[],
+  date: string,
+): { id?: string; activityId?: string; activity?: { id?: string } }[] {
+  const rows: { id?: string; activityId?: string; activity?: { id?: string } }[] = [];
   for (const schedule of schedules) {
     if (schedule.date !== date) continue;
-    for (const item of schedule.items) {
-      count += 1;
-      if (typeof item.id === 'string' && item.id) ids.add(item.id);
-    }
+    for (const item of schedule.items) rows.push(item);
   }
-  return { count, ids };
+  return rows;
 }
 
-function removedCountingCards(
-  record: PlanSealRecord,
-  ids: Set<string>,
-  entries: readonly AllowanceEntry[],
+function currentSealItems(
+  rows: readonly { id?: string; activityId?: string; activity?: { id?: string } }[],
+): PlanSealItem[] {
+  const items: PlanSealItem[] = [];
+  for (const item of rows) {
+    const activityId = placedActivityId(item);
+    if (typeof item.id !== 'string' || !item.id || !activityId) continue;
+    items.push({ itemId: item.id, activityId });
+  }
+  return items;
+}
+
+function sameSnapshot(stored: PlanSealItem[] | undefined, next: PlanSealItem[]): boolean {
+  if (!stored || stored.length !== next.length) return false;
+  return stored.every((item, index) => item.itemId === next[index].itemId && item.activityId === next[index].activityId);
+}
+
+function withCurrentSchedule(
+  file: PlanSealedFile,
   date: string,
-): SealSnapshotItem[] {
-  const source = record.items && record.items.length > 0
-    ? countingCards(record.items)
-    : openPlanCards(entries, date);
-  return source.filter(card => !ids.has(card.itemId));
+  items: PlanSealItem[],
+  count: number,
+): PlanSealedFile {
+  const record = file.dates[date];
+  if (!record) return file;
+  if (record.itemCount === count && sameSnapshot(record.items, items)) return file;
+  return {
+    version: PLAN_SEALED_VERSION,
+    dates: {
+      ...file.dates,
+      [date]: { ...record, itemCount: count, items },
+    },
+  };
+}
+
+function countingTargets(items: readonly PlanSealItem[]): SealSnapshotItem[] {
+  const targets: SealSnapshotItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item.activityId || seen.has(item.activityId)) continue;
+    seen.add(item.activityId);
+    targets.push({ itemId: item.itemId, activityId: item.activityId });
+    if (targets.length === 3) break;
+  }
+  return targets;
 }
 
 /**
- * After the schedule is saved: while a date is sealed, net plan_card won
- * follows the snapshot counting cards that are still on that date (at most 3).
- * A deleted counting card gets a silent negative plan_card line when the
- * unpaid balance can cover it. Non-counting rows (a duplicate activity, or a
- * card past the reward cap) change nothing. Dropping below MIN_ITEMS_TO_SEAL
- * unseals the date and corrects the cards that left. A card that is still
- * there keeps its points, so a later seal does not pay it again. New items
- * added while the date stays sealed are not paid until the next seal.
- * Does not toast and does not ask for notification permission.
+ * After every schedule save. Only future dates move.
+ * While sealed, net plan_card won becomes min(distinct current activities, 3) × R
+ * (a paid line is kept when any item of that activity remains, including a
+ * duplicate that takes over). New activities earn up to that cap. Gone
+ * activities are reversed from the unpaid balance only. Today and the past
+ * are left untouched, so a sealed day that arrives does not lose its seal or
+ * its completion points. Does not toast and does not ask for notification permission.
  */
 export async function reconcilePlanSeals(
   schedules: readonly PlanSealSchedule[],
   store: PlanAheadStore = defaultStore,
   nowIso = new Date().toISOString(),
+  today = toLocalDateString(new Date()),
 ): Promise<void> {
   const file = await loadPlanSealed(store);
   const dates = Object.keys(file.dates);
   if (dates.length === 0) return;
   const ledger = parseAllowanceLedger(await store.getItem(KEYS.ALLOWANCE_LEDGER));
+  const rate = parseAllowanceConfig(await store.getItem(KEYS.ALLOWANCE_CONFIG)).rate || DEFAULT_ALLOWANCE_RATE;
   let next = file;
   let running = ledger;
-  const corrections: AllowanceEntry[] = [];
+  const added: AllowanceEntry[] = [];
   let unsealed = false;
   for (const date of dates) {
+    if (!isLocalDateKey(date) || !isLocalDateKey(today) || date <= today) continue;
     const record = next.dates[date];
     if (!record) continue;
     const rows = rowsForDate(schedules, date);
-    if (isRecordSealed(record) && rows.count < MIN_ITEMS_TO_SEAL) {
+    const items = currentSealItems(rows);
+    const distinct = distinctActivityIds(rows);
+    if (isRecordSealed(record) && distinct.length < MIN_ITEMS_TO_SEAL) {
       const unsealedFile = unsealDate(next, date, nowIso);
       if (unsealedFile !== next) {
         next = unsealedFile;
         unsealed = true;
       }
     }
-    const removed = removedCountingCards(record, rows.ids, running, date);
-    const fresh = correctionsForRemovedCards(running, date, removed, nowIso);
-    if (fresh.length > 0) {
-      corrections.push(...fresh);
-      running = [...running, ...fresh];
+    const live = next.dates[date];
+    if (!live) continue;
+    const remaining = new Set(distinct);
+    const gone = openPlanCards(running, date).filter(card => !remaining.has(card.activityId));
+    const corrections = correctionsForRemovedCards(running, date, gone, nowIso);
+    if (corrections.length > 0) {
+      added.push(...corrections);
+      running = [...running, ...corrections];
     }
+    if (isRecordSealed(live)) {
+      const fresh = entriesForSeal(countingTargets(items), date, today, {
+        entries: running,
+        rate,
+        nowIso,
+      });
+      if (fresh.length > 0) {
+        added.push(...fresh);
+        running = [...running, ...fresh];
+      }
+    }
+    const scheduled = withCurrentSchedule(next, date, items, rows.length);
+    if (scheduled !== next) next = scheduled;
   }
   if (next !== file) await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(next));
-  if (corrections.length > 0) await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(running));
-  if (next !== file || corrections.length > 0) notifyPlanSeals();
+  if (added.length > 0) await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(running));
+  if (next !== file || added.length > 0) notifyPlanSeals();
   if (unsealed && store === defaultStore) {
     void import('../services/planAheadNotification')
       .then(mod => mod.syncPlanAheadNotifications())

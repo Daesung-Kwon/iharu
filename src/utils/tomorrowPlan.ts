@@ -22,6 +22,10 @@ export const REWARD_COPY = {
   noMoneyMoves: '앱에서 돈이 오가지 않아요',
   balancePrefix: `모은 ${ALLOWANCE_TITLE}`,
   needTwo: '2개 이상 고르면 끝낼 수 있어요',
+  pickZero: '2개 이상 골라요',
+  pickOne: '1개 더 골라요',
+  pickTwo: '좋아요, 1개 더 넣을 수 있어요',
+  pickThree: '다 골랐어요',
   sealFailed: '지금은 끝낼 수 없어요',
   dayFull: '내일은 더 못 넣어요',
   historyTitle: '최근 기록',
@@ -71,9 +75,22 @@ export function shouldShowTomorrowCard(input: {
   return isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
 }
 
-/** Seal control is enabled only at 2 or more items already on tomorrow. */
+/** Seal control is enabled only at 2 or more distinct activities. */
 export function canFinishTomorrow(placedCount: number): boolean {
   return Number.isInteger(placedCount) && placedCount >= MIN_PLACED_TO_SEAL;
+}
+
+/** One line under the cards. `count` is distinct activities already placed. */
+export function placedProgressCopy(count: number): string {
+  if (count <= 0) return REWARD_COPY.pickZero;
+  if (count === 1) return REWARD_COPY.pickOne;
+  if (count === 2) return REWARD_COPY.pickTwo;
+  return REWARD_COPY.pickThree;
+}
+
+/** Chip accessibility label. The full name is kept so a long name is still announced. */
+export function placedChipLabel(name: string): string {
+  return `${name}, 누르면 빼기`;
 }
 
 /** Whole won, a multiple of 50. Null when empty, zero, or off-step. */
