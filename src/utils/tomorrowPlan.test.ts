@@ -19,7 +19,9 @@ import {
   isEveningOrLater,
   nextAppendStart,
   parsePayoutAmount,
+  sealedCardCount,
   shouldShowTomorrowCard,
+  tomorrowPrepSurface,
 } from './tomorrowPlan';
 
 const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 5, hour, minute, second);
@@ -147,6 +149,45 @@ describe('won copy', () => {
     assert.equal(REWARD_COPY.tomorrowReward(200), '최대 3장, 장당 200원');
   });
 
+  it('names the sealed line and the lock-on row', () => {
+    assert.equal(REWARD_COPY.sealedLine(2), '내일 준비 끝, 2개');
+    assert.equal(REWARD_COPY.sealedLine(3), `${REWARD_COPY.seal}, 3개`);
+    assert.equal(REWARD_COPY.enableLock, '설정 잠금 켜기');
+    assert.equal(REWARD_COPY.sealedLine(4).includes('₩'), false);
+  });
+
+  it('shows the quiet line only for a valid seal inside the card gate', () => {
+    const open = { now: at(18, 0), todayItems: [done('planned')] };
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 2 }), 'line');
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 5 }), 'line');
+    assert.equal(tomorrowPrepSurface({ now: at(10, 0), todayItems: [done('completed'), done('completed')], sealedCount: 2 }), 'line');
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1 }), 'card');
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 0 }), 'card');
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1.5 }), 'card');
+    assert.equal(tomorrowPrepSurface({ now: at(17, 59), todayItems: [done('planned')], sealedCount: 3 }), 'hidden');
+    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'hidden');
+    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [done('completed')], sealedCount: 3 }), 'line');
+    assert.equal(tomorrowPrepSurface({ ...open, sealedCount: null }), 'hidden');
+  });
+
+  it('treats an unsealed day and a short seal as not a line', () => {
+    assert.equal(sealedCardCount(false, 3, 3), 0);
+    assert.equal(sealedCardCount(true, 3, 1), 3);
+    assert.equal(sealedCardCount(true, 1, 4), 1);
+    assert.equal(sealedCardCount(true, null, 4), 4);
+    assert.equal(sealedCardCount(true, undefined, 0), 0);
+    assert.equal(tomorrowPrepSurface({
+      now: at(20, 0),
+      todayItems: [],
+      sealedCount: sealedCardCount(false, 3, 3),
+    }), 'card');
+    assert.equal(tomorrowPrepSurface({
+      now: at(20, 0),
+      todayItems: [],
+      sealedCount: sealedCardCount(true, 1, 4),
+    }), 'card');
+  });
+
   it('reads a payout amount as a multiple of 50 won', () => {
     assert.equal(parsePayoutAmount('100'), 100);
     assert.equal(parsePayoutAmount('4,200원'), 4200);
@@ -186,6 +227,10 @@ describe('phase-1 label contrast', () => {
     assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.primary) >= 4.5);
     assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) < 4.5);
     assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.primary) < 4.5);
+    // Quiet sealed line: muted ink on the cream screen.
+    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
+    // Settings lock row: ink on the white section.
+    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.white) >= 4.5);
   });
 });
 
@@ -254,5 +299,24 @@ describe('phase-1 UI wiring', () => {
     const titleStart = today.indexOf('tomorrowCardText: {');
     const title = today.slice(titleStart, hintStart);
     assert.ok(title.includes('color: SoftPopColors.text'), title);
+  });
+
+  it('keeps a quiet sealed line and a lock-off settings row', () => {
+    const today = read('src/screens/TodayScreen.tsx');
+    const profile = read('src/screens/ProfileScreen.tsx');
+    assert.ok(today.includes('testID="today-tomorrow-sealed-line"'));
+    assert.ok(today.includes('tomorrowPrepSurface'));
+    assert.ok(today.includes('REWARD_COPY.sealedLine(sealedCount)'));
+    assert.equal(today.includes('tomorrowSealedLine'), true);
+    const lineStart = today.indexOf('tomorrowSealedLineText: {');
+    const lineEnd = today.indexOf('\n});', lineStart);
+    const line = today.slice(lineStart, lineEnd);
+    assert.ok(line.includes('color: SoftPopColors.textSecondary'), line);
+    assert.equal(line.includes('SoftPopColors.primary'), false);
+    assert.ok(today.includes('minHeight: MIN_TOUCH_TARGET'));
+    assert.ok(profile.includes('testID="settings-enable-lock"'));
+    assert.ok(profile.includes('REWARD_COPY.enableLock'));
+    assert.ok(profile.includes("setPinModal('set')"));
+    assert.ok(profile.includes('storedPin ? null : ('));
   });
 });
