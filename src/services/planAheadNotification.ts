@@ -13,7 +13,7 @@ import {
   planPlanAheadNotification,
   ScheduledPlanAheadNotification,
 } from '../utils/planAheadNotification';
-import { loadPlanSealed } from '../utils/planAhead';
+import { loadPlanSealed, sealedDateKeys } from '../utils/planAhead';
 import { requestNotificationPermissions } from './notificationService';
 import { KEYS } from './storageKeys';
 
@@ -51,7 +51,7 @@ async function runSync(now: Date): Promise<void> {
   ]);
   const plan = planPlanAheadNotification({
     enabled,
-    sealedDates: Object.keys(sealed.dates),
+    sealedDates: sealedDateKeys(sealed),
     now,
   });
   if (!enabled || plan.schedule.length === 0) {

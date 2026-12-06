@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { KEYS } from '../services/storageKeys';
 import type { Activity } from '../types';
+import { balanceOf, type AllowanceEntry } from './allowanceLedger';
+import { netPlanCardAmount } from './allowancePoints';
 import {
   emptyPlanSealed, isDateSealed, isLocalDateKey, isPlanSealedFile, isSealed, mergePlanSealed,
-  MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION, scheduleItemCount, seal, sealDate,
-  setPlanAheadAfterSealForTests, topActivities, visibleActivities, PlanAheadStore,
+  MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION, reconcilePlanSeals, scheduleItemCount,
+  seal, sealDate, setPlanAheadAfterSealForTests, SHEET_CAP_HINT, SHEET_ITEM_CAP, sheetPlaceAction,
+  topActivities, visibleActivities, PlanAheadStore,
 } from './planAhead';
 
 const ISO = '2026-12-05T11:30:00.000Z';
@@ -236,6 +240,207 @@ test('visible activities drop deleted defaults and a default that was customized
   const custom = [activity('custom-1', '내 숙제', 'default-0')];
   assert.deepEqual(visibleActivities(defaults, custom, []).map(item => item.id), ['default-1', 'custom-1']);
   assert.deepEqual(visibleActivities(defaults, [], ['default-1']).map(item => item.id), ['default-0']);
+});
+
+const row = (id: string, activityId: string) => ({ id, activityId, orderIndex: 0 });
+
+function writeSchedules(
+  store: PlanAheadStore & { data: Map<string, string> },
+  items: { id: string; activityId: string }[],
+  date = '2026-12-06',
+) {
+  store.data.set(KEYS.SCHEDULES, JSON.stringify([{
+    date,
+    items: items.map((item, index) => ({ ...item, orderIndex: index })),
+  }]));
+}
+
+function ledgerOf(store: { data: Map<string, string> }): AllowanceEntry[] {
+  const raw = store.data.get(KEYS.ALLOWANCE_LEDGER);
+  return raw ? JSON.parse(raw) as AllowanceEntry[] : [];
+}
+
+test('the sheet places at most 3 items and a second tap undoes the same activity', () => {
+  assert.equal(SHEET_ITEM_CAP, 3);
+  assert.equal(SHEET_CAP_HINT, '더 넣고 싶으면 계획 탭에서');
+  const items: { activityId: string }[] = [];
+  assert.equal(sheetPlaceAction(items, 'play'), 'place');
+  items.push({ activityId: 'play' });
+  assert.equal(sheetPlaceAction(items, 'play'), 'remove');
+  assert.equal(sheetPlaceAction(items, 'read'), 'place');
+  items.push({ activityId: 'read' }, { activityId: 'draw' });
+  assert.equal(items.length, 3);
+  assert.equal(sheetPlaceAction(items, 'music'), 'blocked');
+  assert.equal(sheetPlaceAction(items, 'play'), 'remove');
+  assert.equal(sheetPlaceAction([{ activity: { id: 'play' } }], 'play'), 'remove');
+});
+
+test('tomorrow sheet opens a tap-only list and keeps the create link at its end', () => {
+  const sheet = readFileSync('src/components/TomorrowSheet.tsx', 'utf8');
+  assert.ok(sheet.includes('testID="tomorrow-other-activity"'));
+  assert.ok(sheet.includes('testID="tomorrow-activity-list"'));
+  assert.ok(sheet.includes('testID="tomorrow-cap-hint"'));
+  assert.ok(sheet.includes('testID={`tomorrow-activity-${activity.id}`}'));
+  assert.equal(sheet.includes('TextInput'), false);
+  assert.ok(sheet.includes('SHEET_CAP_HINT'));
+  assert.ok(sheet.includes('SHEET_OTHER_ACTIVITY'));
+  const listAt = sheet.indexOf('tomorrow-activity-list');
+  const createAt = sheet.indexOf('tomorrow-create-activity');
+  assert.ok(listAt > 0 && createAt > listAt);
+  assert.equal(sheet.includes('onSeal()'), true);
+});
+
+test('dropping below 2 unseals, a partial delete tracks the cards that remain, and reseal earns within 3', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw'), row('i3b', 'draw')]);
+  let prompts = 0;
+  setPlanAheadAfterSealForTests(async () => { prompts += 1; });
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    assert.equal(prompts, 1);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+
+    // The extra "draw" was never a counting card. Removing it changes nothing.
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')] }],
+      store,
+      '2026-12-05T12:00:00.000Z',
+    );
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+
+    // Still 2 items: stay sealed, reverse only the deleted counting card.
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [row('i1', 'play'), row('i2', 'read')] }],
+      store,
+      '2026-12-05T12:10:00.000Z',
+    );
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 200);
+    const still = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.equal(still.dates['2026-12-06'].unsealedAt, undefined);
+    assert.equal(still.dates['2026-12-06'].sealedAt.length > 0, true);
+    assert.deepEqual(still.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i2', 'i3', 'i3b']);
+
+    // Below 2: unseal, reverse the deleted card, keep the one that remains.
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [row('i1', 'play')] }],
+      store,
+      '2026-12-05T12:20:00.000Z',
+    );
+    assert.equal(await isSealed('2026-12-06', store), false);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 100);
+    assert.equal(balanceOf(ledgerOf(store)), 100);
+    const opened = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.ok(opened.dates['2026-12-06'].unsealedAt);
+    assert.equal(opened.dates['2026-12-06'].sealedAt, still.dates['2026-12-06'].sealedAt);
+
+    prompts = 0;
+    writeSchedules(store, [row('i1', 'play'), row('i4', 'music'), row('i5', 'run'), row('i6', 'cook')]);
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    assert.equal(prompts, 0);
+    assert.equal(await isSealed('2026-12-06', store), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), '2026-12-06'), 300);
+    const resealed = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.equal(resealed.dates['2026-12-06'].sealedAt, opened.dates['2026-12-06'].sealedAt);
+    assert.ok(resealed.dates['2026-12-06'].resealedAt);
+    assert.deepEqual(resealed.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i4', 'i5', 'i6']);
+    const before = store.data.get(KEYS.ALLOWANCE_LEDGER);
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    assert.equal(store.data.get(KEYS.ALLOWANCE_LEDGER), before);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('a payout clamps the correction at 0 and a reseal does not pass 3 active cards', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    const paid = ledgerOf(store);
+    const payout: AllowanceEntry = {
+      id: 'payout-1', at: ISO, kind: 'payout', date: '2026-12-05', amount: -300, note: '현금', rateSnapshot: 100,
+    };
+    store.data.set(KEYS.ALLOWANCE_LEDGER, JSON.stringify([...paid, payout]));
+    await reconcilePlanSeals(
+      [{ date: '2026-12-06', items: [] }],
+      store,
+      '2026-12-05T12:00:00.000Z',
+    );
+    const after = ledgerOf(store);
+    assert.equal(await isSealed('2026-12-06', store), false);
+    assert.equal(netPlanCardAmount(after, '2026-12-06'), 300);
+    assert.equal(balanceOf(after), 0);
+    assert.equal(after.find(entry => entry.id === 'payout-1')?.amount, -300);
+    assert.equal(after.some(entry => entry.id.includes(':undo')), false);
+
+    writeSchedules(store, [row('n1', 'play'), row('n2', 'read'), row('n3', 'draw')]);
+    assert.equal(await seal('2026-12-06', store, '2026-12-05'), true);
+    const resealed = ledgerOf(store);
+    assert.equal(netPlanCardAmount(resealed, '2026-12-06'), 300);
+    assert.equal(balanceOf(resealed), 0);
+    assert.equal(resealed.filter(entry => entry.amount > 0 && entry.kind === 'plan_card').length, 3);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('merge keeps an unseal and a later reseal, and old records still load', () => {
+  const items = [{ itemId: 'i1', activityId: 'play' }, { itemId: 'i2', activityId: 'read' }];
+  const local = parsePlanSealed({
+    version: 1,
+    dates: {
+      '2026-12-06': { sealedAt: ISO, itemCount: 3, items, unsealedAt: LATER },
+      '2026-12-08': { sealedAt: ISO, itemCount: 2 },
+    },
+  });
+  const incoming = parsePlanSealed({
+    version: 1,
+    dates: {
+      '2026-12-06': { sealedAt: ISO, itemCount: 3 },
+    },
+  });
+  const merged = mergePlanSealed(local, incoming);
+  assert.equal(isDateSealed(merged, '2026-12-06'), false);
+  assert.equal(merged.dates['2026-12-06'].sealedAt, ISO);
+  assert.equal(merged.dates['2026-12-06'].unsealedAt, LATER);
+  assert.equal(merged.dates['2026-12-06'].itemCount, 3);
+  assert.equal(isDateSealed(merged, '2026-12-08'), true);
+  assert.equal(JSON.stringify(local), JSON.stringify(parsePlanSealed(JSON.stringify(local))));
+
+  const resealed = parsePlanSealed({
+    version: 1,
+    dates: {
+      '2026-12-06': {
+        sealedAt: ISO,
+        unsealedAt: LATER,
+        resealedAt: '2026-12-05T20:00:00.000Z',
+        itemCount: 2,
+        items,
+      },
+    },
+  });
+  const olderUnseal = parsePlanSealed({
+    version: 1,
+    dates: { '2026-12-06': { sealedAt: ISO, unsealedAt: LATER, itemCount: 4 } },
+  });
+  const broughtBack = mergePlanSealed(olderUnseal, resealed);
+  assert.equal(isDateSealed(broughtBack, '2026-12-06'), true);
+  assert.equal(broughtBack.dates['2026-12-06'].sealedAt, ISO);
+  assert.equal(broughtBack.dates['2026-12-06'].itemCount, 2);
+  assert.deepEqual(broughtBack.dates['2026-12-06'].items, items);
+
+  const flat = parsePlanSealed({ '2026-12-06': ISO });
+  assert.equal(isDateSealed(flat, '2026-12-06'), true);
+  assert.equal(flat.dates['2026-12-06'].unsealedAt, undefined);
+  const round = parsePlanSealed(JSON.stringify(resealed));
+  assert.equal(isPlanSealedFile(round), true);
+  assert.equal(isPlanSealedFile({
+    version: 1,
+    dates: { '2026-12-06': { sealedAt: ISO, unsealedAt: 1 } },
+  }), false);
 });
 
 test('topActivities returns the most-used activities, including defaults', async () => {

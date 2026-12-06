@@ -2,14 +2,24 @@
  * "내일 준비 끝" — a date is sealed once it was planned ahead.
  *
  * Storage `@iharu.planSealed` (schema v6), always written as:
- *   { version: 1, dates: { "YYYY-MM-DD": { sealedAt, itemCount?, items? } } }
- * `sealedAt` is an ISO timestamp. `itemCount` is how many schedule items the
- * date had. `items` is the snapshot in schedule order ({ itemId, activityId }).
- * Cards added after the seal are not in the snapshot, so they earn no 용돈.
+ *   { version: 1, dates: { "YYYY-MM-DD": { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }
+ * `sealedAt` is an ISO timestamp and does not move. `itemCount` is how many
+ * schedule items the date had when it was sealed. `items` is the snapshot in
+ * schedule order ({ itemId, activityId }). Cards added after the seal are not
+ * in the snapshot, so they earn no 용돈.
  *
- * A date with fewer than 2 schedule items cannot be sealed. Only a future
- * date can be sealed. Sealing again does not move `sealedAt` or the snapshot.
- * Restore merges by date; the earlier seal wins.
+ * Optional `unsealedAt` is set when a sealed date drops below 2 schedule items.
+ * Optional `resealedAt` is set when that date is sealed again; `sealedAt` stays
+ * the first seal. Old files omit both and stay sealed. A date with fewer than
+ * 2 schedule items cannot be sealed. Only a future date can be sealed.
+ * Restore merges by date; the earlier `sealedAt` wins, and the later unseal
+ * or re-seal timestamp wins so an undo is not resurrected by an older copy.
+ *
+ * While a date is sealed, net plan_card won tracks the snapshot counting cards
+ * that are still on the schedule (at most 3). Deleting one writes a silent
+ * negative plan_card line. Dropping below 2 unseals the date and corrects the
+ * cards that left. The notification permission dialog runs only on the first
+ * seal, after the seal is saved.
  *
  * UI/UX calls the storage-backed functions (optional store/today are for tests):
  *   isSealed(date) -> Promise<boolean>
@@ -22,10 +32,22 @@ import { DEFAULT_ACTIVITIES } from '../constants/defaultActivities';
 import { KEYS } from '../services/storageKeys';
 import { orderByUsage } from './activityPicker';
 import { toLocalDateString } from './dateUtils';
+import type { AllowanceEntry } from './allowanceLedger';
+import { parseAllowanceLedger } from './allowanceLedger';
+import {
+  correctionsForRemovedCards,
+  countingCards,
+  openPlanCards,
+  type SealSnapshotItem,
+} from './allowancePoints';
 
 export const PLAN_SEALED_VERSION = 1;
 /** A date needs at least this many schedule items before it can be sealed. */
 export const MIN_ITEMS_TO_SEAL = 2;
+/** The tomorrow sheet can place at most this many items. The plan tab is not capped. */
+export const SHEET_ITEM_CAP = 3;
+export const SHEET_OTHER_ACTIVITY = '다른 활동';
+export const SHEET_CAP_HINT = '더 넣고 싶으면 계획 탭에서';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Stable stamp for catalog defaults. Ids match ActivityContext (`default-0`…). */
@@ -37,12 +59,16 @@ export interface PlanSealItem {
 }
 
 export interface PlanSealRecord {
-  /** ISO timestamp when the date was sealed. */
+  /** ISO timestamp of the first seal. Re-sealing does not move it. */
   sealedAt: string;
   /** Schedule items on that date at seal time. Omitted only if unknown. */
   itemCount?: number;
   /** Snapshot order. Items added after the seal are absent. */
   items?: PlanSealItem[];
+  /** Set when the item count drops below 2. Optional; old records omit it. */
+  unsealedAt?: string;
+  /** Set when an unsealed date is sealed again. Optional. */
+  resealedAt?: string;
 }
 
 export interface PlanSealedFile {
@@ -59,10 +85,40 @@ export interface PlanAheadStore {
 export type PlanAheadAfterSeal = () => Promise<void>;
 
 let afterSealForTests: PlanAheadAfterSeal | null = null;
+const sealListeners = new Set<() => void>();
 
 /** Test hook. Pass null to restore the real notification follow-up. */
 export function setPlanAheadAfterSealForTests(next: PlanAheadAfterSeal | null): void {
   afterSealForTests = next;
+}
+
+/** Fires after a seal, unseal, or silent plan-card correction is stored. */
+export function subscribePlanSeals(listener: () => void): () => void {
+  sealListeners.add(listener);
+  return () => { sealListeners.delete(listener); };
+}
+
+function notifyPlanSeals(): void {
+  for (const listener of sealListeners) listener();
+}
+
+export type SheetPlaceAction = 'place' | 'remove' | 'blocked';
+
+function placedActivityId(item: { activityId?: string; activity?: { id?: string } }): string | undefined {
+  return item.activityId ?? item.activity?.id;
+}
+
+/**
+ * Sheet tap. A placed activity is removed (undo). A new one is placed until
+ * the day holds SHEET_ITEM_CAP items. The same activity is not placed twice.
+ */
+export function sheetPlaceAction(
+  items: readonly { activityId?: string; activity?: { id?: string } }[],
+  activityId: string,
+): SheetPlaceAction {
+  if (items.some(item => placedActivityId(item) === activityId)) return 'remove';
+  if (items.length >= SHEET_ITEM_CAP) return 'blocked';
+  return 'place';
 }
 
 export function emptyPlanSealed(): PlanSealedFile {
@@ -106,6 +162,8 @@ function readRecord(value: unknown): PlanSealRecord | null {
     const items = readItems(row.items);
     if (items) record.items = items;
   }
+  if (isIsoTimestamp(row.unsealedAt)) record.unsealedAt = row.unsealedAt;
+  if (isIsoTimestamp(row.resealedAt)) record.resealedAt = row.resealedAt;
   return record;
 }
 
@@ -122,8 +180,8 @@ function readDates(value: unknown): Record<string, PlanSealRecord> {
 
 /**
  * Missing, unreadable, or a flat map (date → ISO string, or date → record)
- * becomes a version-1 file. Bad dates are dropped. Unknown future fields
- * other than sealedAt / itemCount are ignored.
+ * becomes a version-1 file. Bad dates are dropped. Unknown fields are ignored.
+ * Optional unsealedAt / resealedAt are kept when they are ISO timestamps.
  */
 export function parsePlanSealed(raw: unknown): PlanSealedFile {
   let value = raw;
@@ -150,6 +208,8 @@ function isStoredRecord(value: unknown): boolean {
   const allowed = new Set<string>(['sealedAt']);
   if (record.itemCount != null) allowed.add('itemCount');
   if (record.items) allowed.add('items');
+  if (record.unsealedAt) allowed.add('unsealedAt');
+  if (record.resealedAt) allowed.add('resealedAt');
   if (keys.length !== allowed.size || keys.some(key => !allowed.has(key))) return false;
   if (!record.items) return true;
   const rawItems = (value as { items?: unknown }).items;
@@ -176,8 +236,21 @@ export function isPlanSealedFile(value: unknown): value is PlanSealedFile {
   ));
 }
 
+/** A record with no unsealedAt is sealed. A later resealedAt seals it again. */
+export function isRecordSealed(record: PlanSealRecord | undefined): boolean {
+  if (!record) return false;
+  if (!record.unsealedAt) return true;
+  if (!record.resealedAt) return false;
+  return Date.parse(record.resealedAt) >= Date.parse(record.unsealedAt);
+}
+
 export function isDateSealed(file: PlanSealedFile, date: string): boolean {
-  return isLocalDateKey(date) && file.dates[date] != null;
+  return isLocalDateKey(date) && isRecordSealed(file.dates[date]);
+}
+
+/** Dates that currently count as sealed. Unsealed tombstones are left out. */
+export function sealedDateKeys(file: PlanSealedFile): string[] {
+  return Object.keys(file.dates).filter(date => isDateSealed(file, date));
 }
 
 export type SealResult =
@@ -185,8 +258,10 @@ export type SealResult =
   | { ok: false; reason: 'bad_date' | 'too_few_items' | 'not_future' };
 
 /**
- * Pure seal. Already-sealed dates stay as they are, even if items later drop below 2.
- * When `today` is set, today and earlier dates are refused (`not_future`).
+ * Pure seal. An already-sealed date stays as it is, even if items later drop below 2.
+ * An unsealed date can be sealed again: `sealedAt` stays, `resealedAt` is now,
+ * and the snapshot is replaced. When `today` is set, today and earlier dates
+ * are refused (`not_future`).
  */
 export function sealDate(
   file: PlanSealedFile,
@@ -199,11 +274,19 @@ export function sealDate(
   if (opts?.today && isLocalDateKey(opts.today) && date <= opts.today) {
     return { ok: false, reason: 'not_future' };
   }
-  if (file.dates[date]) return { ok: true, sealed: file, already: true };
+  const existing = file.dates[date];
+  if (existing && isRecordSealed(existing)) return { ok: true, sealed: file, already: true };
   if (!Number.isInteger(itemCount) || itemCount < MIN_ITEMS_TO_SEAL) {
     return { ok: false, reason: 'too_few_items' };
   }
-  const record: PlanSealRecord = { sealedAt: nowIso, itemCount };
+  const record: PlanSealRecord = existing
+    ? {
+      sealedAt: existing.sealedAt,
+      itemCount,
+      ...(existing.unsealedAt ? { unsealedAt: existing.unsealedAt } : {}),
+      resealedAt: nowIso,
+    }
+    : { sealedAt: nowIso, itemCount };
   if (opts?.items && opts.items.length > 0) record.items = opts.items.map(item => ({ ...item }));
   return {
     ok: true,
@@ -211,6 +294,19 @@ export function sealDate(
     sealed: {
       version: PLAN_SEALED_VERSION,
       dates: { ...file.dates, [date]: record },
+    },
+  };
+}
+
+/** Mark a sealed date unsealed. `sealedAt` and the snapshot stay. */
+export function unsealDate(file: PlanSealedFile, date: string, nowIso: string): PlanSealedFile {
+  const record = file.dates[date];
+  if (!record || !isRecordSealed(record)) return file;
+  return {
+    version: PLAN_SEALED_VERSION,
+    dates: {
+      ...file.dates,
+      [date]: { ...record, unsealedAt: nowIso },
     },
   };
 }
@@ -223,18 +319,54 @@ function earlierRecord(a: PlanSealRecord, b: PlanSealRecord): PlanSealRecord {
   return ta <= tb ? a : b;
 }
 
-/** Union by date. The earlier seal wins; itemCount is filled from the other side when missing. */
+function laterIso(a?: string, b?: string): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (!Number.isFinite(tb)) return a;
+  if (!Number.isFinite(ta)) return b;
+  return ta >= tb ? a : b;
+}
+
+function mergePair(a: PlanSealRecord, b: PlanSealRecord): PlanSealRecord {
+  const winner = earlierRecord(a, b);
+  const other = winner === a ? b : a;
+  // Records written before unseal stay on the old path, byte for byte.
+  if (!a.unsealedAt && !b.unsealedAt && !a.resealedAt && !b.resealedAt) {
+    return winner.itemCount == null && other.itemCount != null
+      ? { sealedAt: winner.sealedAt, itemCount: other.itemCount }
+      : { ...winner };
+  }
+  const next: PlanSealRecord = { ...winner };
+  if (next.itemCount == null && other.itemCount != null) next.itemCount = other.itemCount;
+  if (!next.items && other.items) next.items = other.items.map(item => ({ ...item }));
+  const unsealedAt = laterIso(a.unsealedAt, b.unsealedAt);
+  const resealedAt = laterIso(a.resealedAt, b.resealedAt);
+  if (unsealedAt) next.unsealedAt = unsealedAt;
+  else delete next.unsealedAt;
+  if (resealedAt) next.resealedAt = resealedAt;
+  else delete next.resealedAt;
+  if (!isRecordSealed(next)) return next;
+  const source = [a, b].find(record => record.resealedAt && record.resealedAt === resealedAt);
+  if (!source) return next;
+  if (source.itemCount != null) next.itemCount = source.itemCount;
+  if (source.items) next.items = source.items.map(item => ({ ...item }));
+  return next;
+}
+
+/**
+ * Union by date. The earlier seal wins; itemCount is filled from the other
+ * side when missing. When either side was unsealed or re-sealed, the later
+ * of those timestamps wins and a re-seal keeps that side's snapshot.
+ */
 export function mergePlanSealed(local: PlanSealedFile, incoming: PlanSealedFile): PlanSealedFile {
   const dates: Record<string, PlanSealRecord> = {};
   for (const date of new Set([...Object.keys(local.dates), ...Object.keys(incoming.dates)])) {
     const a = local.dates[date];
     const b = incoming.dates[date];
     if (a && b) {
-      const winner = earlierRecord(a, b);
-      const other = winner === a ? b : a;
-      dates[date] = winner.itemCount == null && other.itemCount != null
-        ? { sealedAt: winner.sealedAt, itemCount: other.itemCount }
-        : { ...winner };
+      dates[date] = mergePair(a, b);
     } else if (a) {
       dates[date] = { ...a };
     } else if (b) {
@@ -342,9 +474,11 @@ export async function isSealed(date: string, store: PlanAheadStore = defaultStor
 /**
  * Seal a future `date` when it has at least 2 schedule items.
  * Returns true if the date is sealed afterward (including when it already was).
- * A new seal pays plan cards from the snapshot, then returns. The permission
- * dialog and the 20:30 reminder run afterwards and do not delay this result.
- * `today` is for tests; production uses the local calendar day.
+ * A new seal pays plan cards from the snapshot, then returns. Re-sealing after
+ * an unseal pays only cards that are not already active, still at most 3.
+ * The permission dialog and the 20:30 reminder run after the first seal only,
+ * and do not delay this result. `today` is for tests; production uses the
+ * local calendar day.
  */
 export async function seal(
   date: string,
@@ -353,6 +487,7 @@ export async function seal(
 ): Promise<boolean> {
   const current = await loadPlanSealed(store);
   if (isDateSealed(current, date)) return true;
+  const reseal = current.dates[date] != null;
   const raw = await store.getItem(KEYS.SCHEDULES);
   const itemCount = scheduleItemCount(raw, date);
   const items = snapshotScheduleItems(raw, date);
@@ -363,13 +498,17 @@ export async function seal(
   const { accruePlanCards } = await import('../services/allowanceStore');
   await accruePlanCards(date, items, { store, today, nowIso });
   // The seal and the +원 lines are already stored. The system dialog must
-  // not keep the child waiting, and a denial must not undo them.
-  const followUp = afterSealForTests ?? (store === defaultStore ? followUpPlanAhead : null);
-  if (followUp) {
-    void Promise.resolve()
-      .then(followUp)
-      .catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+  // not keep the child waiting, and a denial must not undo them. A re-seal
+  // does not ask again.
+  if (!reseal) {
+    const followUp = afterSealForTests ?? (store === defaultStore ? followUpPlanAhead : null);
+    if (followUp) {
+      void Promise.resolve()
+        .then(followUp)
+        .catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+    }
   }
+  notifyPlanSeals();
   return true;
 }
 
@@ -378,6 +517,88 @@ function followUpPlanAhead(): Promise<void> {
     await mod.promptPlanAheadForPlanning();
     await mod.syncPlanAheadNotifications();
   });
+}
+
+export interface PlanSealSchedule {
+  date: string;
+  items: readonly { id?: string; activityId?: string; activity?: { id?: string } }[];
+}
+
+function rowsForDate(schedules: readonly PlanSealSchedule[], date: string): { count: number; ids: Set<string> } {
+  const ids = new Set<string>();
+  let count = 0;
+  for (const schedule of schedules) {
+    if (schedule.date !== date) continue;
+    for (const item of schedule.items) {
+      count += 1;
+      if (typeof item.id === 'string' && item.id) ids.add(item.id);
+    }
+  }
+  return { count, ids };
+}
+
+function removedCountingCards(
+  record: PlanSealRecord,
+  ids: Set<string>,
+  entries: readonly AllowanceEntry[],
+  date: string,
+): SealSnapshotItem[] {
+  const source = record.items && record.items.length > 0
+    ? countingCards(record.items)
+    : openPlanCards(entries, date);
+  return source.filter(card => !ids.has(card.itemId));
+}
+
+/**
+ * After the schedule is saved: while a date is sealed, net plan_card won
+ * follows the snapshot counting cards that are still on that date (at most 3).
+ * A deleted counting card gets a silent negative plan_card line when the
+ * unpaid balance can cover it. Non-counting rows (a duplicate activity, or a
+ * card past the reward cap) change nothing. Dropping below MIN_ITEMS_TO_SEAL
+ * unseals the date and corrects the cards that left. A card that is still
+ * there keeps its points, so a later seal does not pay it again. New items
+ * added while the date stays sealed are not paid until the next seal.
+ * Does not toast and does not ask for notification permission.
+ */
+export async function reconcilePlanSeals(
+  schedules: readonly PlanSealSchedule[],
+  store: PlanAheadStore = defaultStore,
+  nowIso = new Date().toISOString(),
+): Promise<void> {
+  const file = await loadPlanSealed(store);
+  const dates = Object.keys(file.dates);
+  if (dates.length === 0) return;
+  const ledger = parseAllowanceLedger(await store.getItem(KEYS.ALLOWANCE_LEDGER));
+  let next = file;
+  let running = ledger;
+  const corrections: AllowanceEntry[] = [];
+  let unsealed = false;
+  for (const date of dates) {
+    const record = next.dates[date];
+    if (!record) continue;
+    const rows = rowsForDate(schedules, date);
+    if (isRecordSealed(record) && rows.count < MIN_ITEMS_TO_SEAL) {
+      const unsealedFile = unsealDate(next, date, nowIso);
+      if (unsealedFile !== next) {
+        next = unsealedFile;
+        unsealed = true;
+      }
+    }
+    const removed = removedCountingCards(record, rows.ids, running, date);
+    const fresh = correctionsForRemovedCards(running, date, removed, nowIso);
+    if (fresh.length > 0) {
+      corrections.push(...fresh);
+      running = [...running, ...fresh];
+    }
+  }
+  if (next !== file) await store.setItem(KEYS.PLAN_SEALED, JSON.stringify(next));
+  if (corrections.length > 0) await store.setItem(KEYS.ALLOWANCE_LEDGER, JSON.stringify(running));
+  if (next !== file || corrections.length > 0) notifyPlanSeals();
+  if (unsealed && store === defaultStore) {
+    void import('../services/planAheadNotification')
+      .then(mod => mod.syncPlanAheadNotifications())
+      .catch(error => console.error('내일 준비 알림 동기화 실패:', error));
+  }
 }
 
 type UsageSchedule = { date: string; items: { activityId?: string; activity?: { id: string } }[] };

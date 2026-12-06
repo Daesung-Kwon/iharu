@@ -66,7 +66,7 @@ import {
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes } from '../utils/planList';
-import { isSealed, seal, topActivities } from '../utils/planAhead';
+import { isSealed, seal, subscribePlanSeals, topActivities } from '../utils/planAhead';
 import { getBalance, getRate } from '../services/allowanceStore';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
 import {
@@ -102,6 +102,7 @@ export default function TodayScreen() {
     schedules,
     copyScheduleToDate,
     addScheduleItem,
+    removeScheduleItem,
     todayKey,
   } = useSchedule();
   const { activities } = useActivity();
@@ -176,6 +177,21 @@ export default function TodayScreen() {
       return () => { alive = false; };
     }, [rescheduleNotifications, tomorrowKey])
   );
+
+  // A delete on the plan tab can unseal tomorrow and correct the ledger
+  // while this screen stays mounted. Styles of the tomorrow card are untouched.
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => {
+      isSealed(tomorrowKey)
+        .then(value => { if (alive) setTomorrowSealed(value); })
+        .catch(() => { if (alive) setTomorrowSealed(false); });
+      getBalance()
+        .then(value => { if (alive) setBalance(value); })
+        .catch(() => {});
+    };
+    return subscribePlanSeals(refresh);
+  }, [tomorrowKey]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -416,6 +432,11 @@ export default function TodayScreen() {
     );
     if (start == null) return false;
     return addScheduleItem(tomorrowDate, activity, fromMinutes(start));
+  };
+  const unplaceTomorrow = (activity: Activity) => {
+    const matches = tomorrowItems.filter(item => (item.activityId ?? item.activity?.id) === activity.id);
+    const last = matches[matches.length - 1];
+    if (last) removeScheduleItem(last.id);
   };
   const sealTomorrow = async () => {
     const ok = await seal(tomorrowKey);
@@ -949,10 +970,12 @@ export default function TodayScreen() {
       <TomorrowSheet
         visible={tomorrowOpen && !timeOpen}
         activities={tomorrowCards}
+        allActivities={pickerActivities}
         rate={allowanceRate}
         items={tomorrowItems}
         onClose={() => setTomorrowOpen(false)}
         onPlace={placeTomorrow}
+        onRemove={unplaceTomorrow}
         onSeal={sealTomorrow}
         onChangeTime={() => setTimeOpen(true)}
         catalogReady={cardsReady}

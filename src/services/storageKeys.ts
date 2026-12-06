@@ -36,7 +36,7 @@ export const KEYS = {
   REWARD_EXPANSION: '@iharu.rewardExpansion',
   /**
    * Per-date "내일 준비 끝" seals.
-   * JSON { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount? } } }.
+   * JSON { version: 1, dates: { 'YYYY-MM-DD': { sealedAt, itemCount?, items?, unsealedAt?, resealedAt? } } }.
    * Since schema v6. Backed up; restore merges by date (earlier sealedAt wins).
    */
   PLAN_SEALED: '@iharu.planSealed',

@@ -57,3 +57,24 @@ test('parent gate, rate snapshot, payout, and adjust', async () => {
   assert.equal(await recordAdjust(50, '   ', store), false);
   setAllowanceParentGate(false);
 });
+
+test('an unsealed date does not pay completion', async () => {
+  const store = memory();
+  const items = [
+    { itemId: 'i1', activityId: 'play' },
+    { itemId: 'i2', activityId: 'read' },
+  ];
+  await store.setItem(KEYS.PLAN_SEALED, JSON.stringify({
+    version: 1,
+    dates: {
+      '2026-12-06': {
+        sealedAt: '2026-12-05T11:00:00.000Z',
+        unsealedAt: '2026-12-05T18:00:00.000Z',
+        itemCount: 1,
+        items,
+      },
+    },
+  }));
+  assert.equal(await accrueCompletion('2026-12-06', ['i1', 'i2'], { store, nowIso: '2026-12-06T10:00:00.000Z' }), 0);
+  assert.equal(store.data.has(KEYS.ALLOWANCE_LEDGER), false);
+});

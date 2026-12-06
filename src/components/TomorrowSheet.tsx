@@ -1,10 +1,12 @@
 /**
  * Three big cards for tomorrow. Tap one to place it after the previous item.
- * "내일 준비 끝" seals the day. No typing on this sheet.
- * Sized to sit on one iPhone SE screen (375 x 667) without a scroll.
+ * Tap it again to take it back. "다른 활동" opens the full list in this same
+ * sheet (tap only, no typing). "내일 준비 끝" seals the day.
+ * The suggestion view sits on one iPhone SE screen (375 x 667) without a scroll.
+ * On the list, only the activity list scrolls.
  */
-import React, { useRef, useState } from 'react';
-import { Modal, View, Text, Pressable, StyleSheet, useWindowDimensions, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Modal, View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import type { Activity } from '../types';
@@ -20,6 +22,12 @@ import {
   canFinishTomorrow,
   formatRateBadge,
 } from '../utils/tomorrowPlan';
+import {
+  SHEET_CAP_HINT,
+  SHEET_ITEM_CAP,
+  SHEET_OTHER_ACTIVITY,
+  sheetPlaceAction,
+} from '../utils/planAhead';
 
 /**
  * Link blue for this sheet only. SoftPopColors.link (#2196F3) is 3.12:1 on
@@ -31,11 +39,15 @@ type PlacedItem = { activityId?: string; activity?: { id: string } };
 
 type Props = {
   visible: boolean;
+  /** Up to three suggestion cards, most-used first. */
   activities: Activity[];
+  /** Full visible set, already in orderByUsage order. */
+  allActivities: Activity[];
   rate: number;
   items: PlacedItem[];
   onClose: () => void;
   onPlace: (activity: Activity) => boolean;
+  onRemove: (activity: Activity) => void;
   onSeal: () => Promise<boolean>;
   onChangeTime: () => void;
   onCreateActivity: () => void;
@@ -44,13 +56,19 @@ type Props = {
 
 const SHORT_SCREEN = 700;
 
+function isPlaced(items: PlacedItem[], activityId: string): boolean {
+  return items.some(item => (item.activityId ?? item.activity?.id) === activityId);
+}
+
 export default function TomorrowSheet({
   visible,
   activities,
+  allActivities,
   rate,
   items,
   onClose,
   onPlace,
+  onRemove,
   onSeal,
   onChangeTime,
   onCreateActivity,
@@ -61,16 +79,36 @@ export default function TomorrowSheet({
   const reduceMotion = useReduceMotion();
   const [note, setNote] = useState('');
   const [sealing, setSealing] = useState(false);
+  const [listMode, setListMode] = useState(false);
   // seal() may show the OS notification dialog and only resolves after it.
   // A ref blocks a second tap before React re-renders the disabled button.
   const sealingRef = useRef(false);
   const compact = height <= SHORT_SCREEN;
   const canSeal = canFinishTomorrow(items.length) && !sealing;
-  const showCreate = catalogReady && activities.length < 3;
+  const showCreate = catalogReady && allActivities.length < 3;
+  const atCap = items.length >= SHEET_ITEM_CAP;
+  const sheetMax = Math.max(320, height - insets.top - 8);
+  const outsideList = (compact ? 120 : 136) + (atCap ? 28 : 0);
+  const listMaxHeight = Math.max(96, sheetMax - outsideList);
+
+  useEffect(() => {
+    if (!visible) {
+      setListMode(false);
+      setNote('');
+    }
+  }, [visible]);
 
   const place = (activity: Activity) => {
+    const action = sheetPlaceAction(items, activity.id);
+    if (action === 'blocked') return;
+    if (action === 'remove') {
+      setNote('');
+      onRemove(activity);
+      return;
+    }
     const ok = onPlace(activity);
     setNote(ok ? '' : REWARD_COPY.dayFull);
+    if (ok) setListMode(false);
   };
 
   const finish = () => {
@@ -90,22 +128,49 @@ export default function TomorrowSheet({
     if (sealingRef.current) return;
     onClose();
   };
+  const onModalClose = () => {
+    if (sealingRef.current) return;
+    if (listMode) {
+      setListMode(false);
+      setNote('');
+      return;
+    }
+    onClose();
+  };
+
+  const capLine = atCap ? (
+    <Text testID="tomorrow-cap-hint" style={styles.hint}>{SHEET_CAP_HINT}</Text>
+  ) : null;
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
-      onRequestClose={requestClose}
+      onRequestClose={onModalClose}
     >
       <View style={modalStyles.sheetOverlay}>
         <ModalBackdrop onPress={requestClose} />
         <View
           testID="tomorrow-sheet"
-          style={[sheetFrameStyle(insets.bottom), styles.sheet, { maxHeight: height - insets.top - 8 }]}
+          style={[sheetFrameStyle(insets.bottom), styles.sheet, { maxHeight: sheetMax }]}
         >
           <View style={styles.headerRow}>
-            <Text style={modalStyles.title}>{REWARD_COPY.tomorrowCard}</Text>
+            {listMode ? (
+              <Pressable
+                testID="tomorrow-activity-back"
+                onPress={() => { setListMode(false); setNote(''); }}
+                disabled={sealing}
+                accessibilityRole="button"
+                accessibilityLabel="뒤로"
+                style={({ pressed }) => [styles.back, pressed && !reduceMotion && styles.cardPressed]}
+              >
+                <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
+              </Pressable>
+            ) : null}
+            <Text style={[modalStyles.title, styles.title]} numberOfLines={1}>
+              {listMode ? SHEET_OTHER_ACTIVITY : REWARD_COPY.tomorrowCard}
+            </Text>
             <Pressable
               onPress={requestClose}
               disabled={sealing}
@@ -117,75 +182,135 @@ export default function TomorrowSheet({
             </Pressable>
           </View>
 
-          <View style={styles.cards}>
-            {activities.slice(0, 3).map((activity, index) => {
-              const count = items.filter(item => (item.activityId ?? item.activity?.id) === activity.id).length;
-              return (
-                <Pressable
-                  key={activity.id}
-                  testID={`tomorrow-card-${index}`}
-                  onPress={() => place(activity)}
-                  accessibilityRole="button"
-                  accessibilityLabel={count > 0
-                    ? `${activity.name}, ${formatRateBadge(rate)}, ${count}개 넣음`
-                    : `${activity.name}, ${formatRateBadge(rate)}`}
-                  style={({ pressed }) => [
-                    styles.card,
-                    { minHeight: compact ? 72 : 96 },
-                    pressed && !reduceMotion && styles.cardPressed,
-                  ]}
-                >
-                  <ActivityIcon activity={activity} size={compact ? 40 : 48} />
-                  <View style={styles.cardText}>
-                    <Text style={styles.cardName} numberOfLines={1}>{activity.name}</Text>
-                    {count > 0 ? <Text style={styles.cardCount}>{count}개 넣음</Text> : null}
-                  </View>
-                  <Text style={styles.rate}>{formatRateBadge(rate)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {listMode ? (
+            <>
+              {capLine}
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+              <ScrollView
+                testID="tomorrow-activity-list"
+                style={[styles.list, { maxHeight: listMaxHeight }]}
+                contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
+                bounces={false}
+              >
+                {allActivities.map(activity => {
+                  const placed = isPlaced(items, activity.id);
+                  const blocked = sheetPlaceAction(items, activity.id) === 'blocked';
+                  return (
+                    <Pressable
+                      key={activity.id}
+                      testID={`tomorrow-activity-${activity.id}`}
+                      onPress={() => place(activity)}
+                      disabled={blocked}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: blocked, selected: placed }}
+                      accessibilityLabel={placed ? `${activity.name}, 넣음` : activity.name}
+                      style={({ pressed }) => [
+                        styles.listCard,
+                        blocked && styles.sealOff,
+                        pressed && !blocked && !reduceMotion && styles.cardPressed,
+                      ]}
+                    >
+                      <ActivityIcon activity={activity} size={32} />
+                      <Text style={styles.listName} numberOfLines={1}>{activity.name}</Text>
+                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
+                    </Pressable>
+                  );
+                })}
+                {showCreate ? (
+                  <Pressable
+                    testID="tomorrow-create-activity"
+                    onPress={onCreateActivity}
+                    style={styles.link}
+                    accessibilityRole="button"
+                    accessibilityLabel={REWARD_COPY.createActivity}
+                  >
+                    <Text style={styles.linkText}>{REWARD_COPY.createActivity}</Text>
+                  </Pressable>
+                ) : null}
+              </ScrollView>
+            </>
+          ) : (
+            <>
+              <View style={styles.cards}>
+                {activities.slice(0, 3).map((activity, index) => {
+                  const placed = isPlaced(items, activity.id);
+                  const blocked = sheetPlaceAction(items, activity.id) === 'blocked';
+                  return (
+                    <Pressable
+                      key={activity.id}
+                      testID={`tomorrow-card-${index}`}
+                      onPress={() => place(activity)}
+                      disabled={blocked}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: blocked, selected: placed }}
+                      accessibilityLabel={placed
+                        ? `${activity.name}, 넣음, ${formatRateBadge(rate)}`
+                        : `${activity.name}, ${formatRateBadge(rate)}`}
+                      style={({ pressed }) => [
+                        styles.card,
+                        { minHeight: compact ? 72 : 96 },
+                        blocked && styles.sealOff,
+                        pressed && !blocked && !reduceMotion && styles.cardPressed,
+                      ]}
+                    >
+                      <ActivityIcon activity={activity} size={compact ? 40 : 48} />
+                      <View style={styles.cardText}>
+                        <Text style={styles.cardName} numberOfLines={1}>{activity.name}</Text>
+                      </View>
+                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
+                      <Text style={styles.rate}>{formatRateBadge(rate)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-          {showCreate ? (
-            <Pressable
-              onPress={onCreateActivity}
-              style={styles.link}
-              accessibilityRole="button"
-              accessibilityLabel={REWARD_COPY.createActivity}
-            >
-              <Text style={styles.linkText}>{REWARD_COPY.createActivity}</Text>
-            </Pressable>
-          ) : null}
+              <Pressable
+                testID="tomorrow-other-activity"
+                onPress={() => { setNote(''); setListMode(true); }}
+                accessibilityRole="button"
+                accessibilityLabel={SHEET_OTHER_ACTIVITY}
+                style={({ pressed }) => [
+                  styles.other,
+                  pressed && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.otherText}>{SHEET_OTHER_ACTIVITY}</Text>
+              </Pressable>
 
-          {note ? <Text style={styles.note}>{note}</Text> : null}
-          {!canFinishTomorrow(items.length) ? (
-            <Text style={styles.hint}>{REWARD_COPY.needTwo}</Text>
-          ) : null}
+              {capLine}
+              {note ? <Text style={styles.note}>{note}</Text> : null}
+              {!canFinishTomorrow(items.length) ? (
+                <Text style={styles.hint}>{REWARD_COPY.needTwo}</Text>
+              ) : null}
 
-          <Pressable
-            testID="tomorrow-seal"
-            onPress={finish}
-            disabled={!canSeal}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.seal}
-            accessibilityState={{ disabled: !canSeal }}
-            style={({ pressed }) => [
-              styles.seal,
-              !canSeal && styles.sealOff,
-              pressed && canSeal && !reduceMotion && styles.cardPressed,
-            ]}
-          >
-            <Text style={styles.sealText}>{REWARD_COPY.seal}</Text>
-          </Pressable>
+              <Pressable
+                testID="tomorrow-seal"
+                onPress={finish}
+                disabled={!canSeal}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.seal}
+                accessibilityState={{ disabled: !canSeal }}
+                style={({ pressed }) => [
+                  styles.seal,
+                  !canSeal && styles.sealOff,
+                  pressed && canSeal && !reduceMotion && styles.cardPressed,
+                ]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.seal}</Text>
+              </Pressable>
 
-          <Pressable
-            onPress={onChangeTime}
-            style={styles.link}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.changeTime}
-          >
-            <Text style={styles.linkText}>{REWARD_COPY.changeTime}</Text>
-          </Pressable>
+              <Pressable
+                onPress={onChangeTime}
+                style={styles.link}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.changeTime}
+              >
+                <Text style={styles.linkText}>{REWARD_COPY.changeTime}</Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
     </Modal>
@@ -201,6 +326,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: MIN_TOUCH_TARGET,
+    gap: 8,
+  },
+  title: {
+    flex: 1,
+  },
+  back: {
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cards: {
     gap: 8,
@@ -241,6 +376,45 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: SoftPopColors.textSecondary,
     fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+  },
+  other: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: SoftPopColors.background,
+    paddingHorizontal: 16,
+  },
+  otherText: {
+    fontFamily: Fonts.jua,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SHEET_LINK,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  list: {
+    flexGrow: 0,
+  },
+  listContent: {
+    gap: 6,
+  },
+  listCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.background,
+  },
+  listName: {
+    flex: 1,
+    fontFamily: Fonts.jua,
+    fontSize: 18,
+    lineHeight: 24,
+    color: SoftPopColors.text,
+    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
   },
   hint: {
     fontFamily: Fonts.jua,
