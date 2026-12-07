@@ -52,33 +52,44 @@ export function syncPlanAheadNotifications(now = new Date()): Promise<void> {
 }
 
 async function runSync(now: Date): Promise<void> {
-  const [enabled, sealed] = await Promise.all([
-    loadPlanAheadNotificationEnabled(),
-    loadPlanSealed(),
-  ]);
-  const plan = planPlanAheadNotification({
-    enabled,
-    sealedDates: sealedDateKeys(sealed),
-    now,
-  });
-  if (!enabled || plan.schedule.length === 0) {
+  try {
+    const [enabled, sealed] = await Promise.all([
+      loadPlanAheadNotificationEnabled(),
+      loadPlanSealed(),
+    ]);
+    const plan = planPlanAheadNotification({
+      enabled,
+      sealedDates: sealedDateKeys(sealed),
+      now,
+    });
+    if (!enabled || plan.schedule.length === 0) {
+      await cancelPlanAhead();
+      return;
+    }
+    if (!await ensurePermission('sync')) {
+      await cancelPlanAhead();
+      return;
+    }
+    await ensureAndroidChannel();
+    // Replace the whole set so a newly sealed tomorrow drops that evening,
+    // and the same identifier is not left as a duplicate.
     await cancelPlanAhead();
-    return;
-  }
-  if (!await ensurePermission('sync')) {
-    await cancelPlanAhead();
-    return;
-  }
-  await ensureAndroidChannel();
-  // Replace the whole set so a newly sealed tomorrow drops that evening,
-  // and the same identifier is not left as a duplicate.
-  await cancelPlanAhead();
-  for (const item of plan.schedule) {
+    for (const item of plan.schedule) {
+      try {
+        await scheduleOne(item);
+        console.log(`내일 준비 알림 예약: ${item.id} ${item.fireAt.toISOString()}`);
+      } catch (error) {
+        console.error('내일 준비 알림 예약 실패:', item.id, error);
+      }
+    }
+  } finally {
+    // Toggle, clock, and launch all pass through here. A widget failure
+    // must not fail the notification sync.
     try {
-      await scheduleOne(item);
-      console.log(`내일 준비 알림 예약: ${item.id} ${item.fireAt.toISOString()}`);
+      const { syncTomorrowWidget } = await import('./tomorrowWidgetSync');
+      await syncTomorrowWidget();
     } catch (error) {
-      console.error('내일 준비 알림 예약 실패:', item.id, error);
+      console.error('내일 준비 위젯 동기화 실패:', error);
     }
   }
 }

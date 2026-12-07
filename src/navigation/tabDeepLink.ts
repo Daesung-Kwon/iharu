@@ -7,6 +7,16 @@
 
 import { Linking, Platform, Settings } from 'react-native';
 import {
+  devPreviewFromUrl,
+  devWidgetClockFromLaunch,
+  devWidgetPreviewFromLaunch,
+} from '../utils/tomorrowWidget';
+import {
+  isTomorrowSheetLaunchValue,
+  isTomorrowSheetUrl,
+  queueTomorrowSheet,
+} from './tomorrowLink';
+import {
   flushQueuedTab,
   INITIAL_TAB_SETTING,
   OPEN_SHEET_SETTING,
@@ -48,16 +58,42 @@ export function readSuppressWeeklyResult(): boolean {
   return suppressWeeklyResultFromLaunchValue(readLaunchSetting(SUPPRESS_WEEKLY_RESULT_SETTING));
 }
 
+function noteDevWidgetPreview(kind: string, clock: { hour: number; minute: number } | null): void {
+  if (typeof __DEV__ === 'undefined' || !__DEV__) return;
+  void import('../services/tomorrowWidgetSync')
+    .then(mod => mod.applyDevWidgetPreview(kind as 'sealed' | 'reminder' | 'off' | 'empty', clock))
+    .catch(() => {});
+}
+
 export function bindTabDeepLinks(navigation: TabLinkNavigation): () => void {
   const handle = (url: string | null) => {
-    queueTabFromUrl(url);
+    if (isTomorrowSheetUrl(url)) {
+      queueTomorrowSheet();
+      queueTabFromLaunchValue('today');
+      if (__DEV__) {
+        const preview = devPreviewFromUrl(url);
+        if (preview) noteDevWidgetPreview(preview.kind, preview.clock);
+      }
+    } else {
+      queueTabFromUrl(url);
+    }
     flushQueuedTab(navigation);
   };
 
-  // A sheet lives on Settings. Selecting it here is what makes
-  // `-openSheet weeklyPromise` work without a separate `-initialTab`.
-  const sheet = readLaunchSheet();
-  queueTabFromLaunchValue(sheet ? 'settings' : readLaunchSetting(INITIAL_TAB_SETTING));
+  // A settings sheet selects Settings. The tomorrow sheet selects Today,
+  // including a cold start from the widget (`iharu://tomorrow` or `-openSheet tomorrow`).
+  const openSheet = readLaunchSetting(OPEN_SHEET_SETTING);
+  if (isTomorrowSheetLaunchValue(openSheet)) {
+    queueTomorrowSheet();
+    queueTabFromLaunchValue('today');
+  } else {
+    const sheet = sheetFromLaunchValue(openSheet);
+    queueTabFromLaunchValue(sheet ? 'settings' : readLaunchSetting(INITIAL_TAB_SETTING));
+  }
+  if (__DEV__) {
+    const preview = devWidgetPreviewFromLaunch(readLaunchSetting('widgetPreview'));
+    if (preview) noteDevWidgetPreview(preview, devWidgetClockFromLaunch(readLaunchSetting('widgetTime')));
+  }
   flushQueuedTab(navigation);
 
   Linking.getInitialURL().then(handle).catch(() => {});

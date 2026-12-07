@@ -19,6 +19,15 @@ import HorizontalDatePicker from '../components/HorizontalDatePicker';
 import WeekStrip from '../components/WeekStrip';
 import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
 import TomorrowSheet from '../components/TomorrowSheet';
+import PinLockModal from '../components/PinLockModal';
+import { loadSettingsPin } from '../services/pinLock';
+import { decidePinStep } from '../utils/pinFlow';
+import {
+  consumeTomorrowSheet,
+  peekTomorrowSheet,
+  subscribeTomorrowSheet,
+  tomorrowDeepLinkLanding,
+} from '../navigation/tomorrowLink';
 import AddActivitySheet from '../components/AddActivitySheet';
 import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
 import { useActivity } from '../contexts/ActivityContext';
@@ -147,6 +156,12 @@ export default function TodayScreen() {
   const [sealedItemCount, setSealedItemCount] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [tomorrowOpen, setTomorrowOpen] = useState(false);
+  const openTomorrowRef = useRef<() => void>(() => {});
+  const linkLockRef = useRef(false);
+  const deliveringLinkRef = useRef(false);
+  const [linkLock, setLinkLock] = useState(false);
+  const [linkPin, setLinkPin] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState('');
   const [timeOpen, setTimeOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<AllowanceEntry[]>([]);
@@ -166,6 +181,7 @@ export default function TodayScreen() {
   const sheetKey = (tomorrowOpen || timeOpen) && planTargetKey ? planTargetKey : tomorrowKey;
   const sheetDate = parseLocalDateString(sheetKey);
   useAppUpdateBlocker('tomorrow-plan', tomorrowOpen || timeOpen);
+  useAppUpdateBlocker('tomorrow-link', linkLock);
   useAppUpdateBlocker('allowance-history', historyOpen);
 
   const selectedDateString = toLocalDateString(selectedDate);
@@ -492,6 +508,28 @@ export default function TodayScreen() {
   const pickerActivities = orderByUsage(activities, schedules);
   const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
   const tomorrowHint = REWARD_COPY.tomorrowReward(allowanceRate);
+  const deliverTomorrowLink = useCallback(async () => {
+    if (!peekTomorrowSheet() || linkLockRef.current || deliveringLinkRef.current) return;
+    deliveringLinkRef.current = true;
+    try {
+      const pin = await loadSettingsPin();
+      if (!peekTomorrowSheet() || linkLockRef.current) return;
+      if (tomorrowDeepLinkLanding({ hasPin: pin != null, result: 'pending' }) === 'lock' && pin) {
+        linkLockRef.current = true;
+        setLinkPin(pin);
+        setLinkError('');
+        setLinkLock(true);
+        return;
+      }
+      if (consumeTomorrowSheet()) openTomorrowRef.current();
+    } finally {
+      deliveringLinkRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => subscribeTomorrowSheet(() => { void deliverTomorrowLink(); }), [deliverTomorrowLink]);
+  useFocusEffect(useCallback(() => { void deliverTomorrowLink(); }, [deliverTomorrowLink]));
+
   const openTomorrow = () => {
     const key = tomorrowKeyFrom(todayKey);
     if (!key) return;
@@ -505,6 +543,31 @@ export default function TodayScreen() {
       })
       .catch(() => {})
       .finally(() => setCardsReady(true));
+  };
+  openTomorrowRef.current = openTomorrow;
+  const submitLinkPin = (pin: string) => {
+    const decision = decidePinStep({ mode: 'unlock', pin, storedPin: linkPin, pendingPin: '' });
+    if (decision.kind === 'error') {
+      setLinkError(decision.message);
+      return;
+    }
+    if (decision.kind !== 'unlocked') return;
+    linkLockRef.current = false;
+    setLinkLock(false);
+    setLinkError('');
+    if (tomorrowDeepLinkLanding({ hasPin: true, result: 'unlocked' }) === 'sheet' && consumeTomorrowSheet()) {
+      openTomorrow();
+    }
+  };
+  const cancelLinkPin = () => {
+    consumeTomorrowSheet();
+    linkLockRef.current = false;
+    setLinkLock(false);
+    setLinkError('');
+  };
+  const forgotLinkPin = () => {
+    cancelLinkPin();
+    navigation.navigate('Profile');
   };
   const placeTomorrow = (activity: Activity) => {
     const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
@@ -1103,6 +1166,17 @@ export default function TodayScreen() {
         />
       )}
 
+      <PinLockModal
+        visible={linkLock}
+        stepKey="tomorrow-unlock"
+        title="잠금 풀기"
+        message="내일 준비를 열려면 잠금 숫자 4자리를 눌러 주세요."
+        confirmLabel="잠금 풀기"
+        errorText={linkError}
+        onCancel={cancelLinkPin}
+        onForgot={forgotLinkPin}
+        onSubmit={submitLinkPin}
+      />
       <TomorrowSheet
         visible={tomorrowOpen && !timeOpen}
         activities={tomorrowCards}

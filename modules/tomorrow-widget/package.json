@@ -1,0 +1,12 @@
+{
+  "name": "tomorrow-widget",
+  "version": "1.0.0",
+  "description": "Writes the tomorrow-prep widget snapshot into shared storage and reloads timelines.",
+  "license": "MIT",
+  "author": "Daesung Kwon",
+  "homepage": "https://github.com/Daesung-Kwon/iharu",
+  "main": "index.ts",
+  "peerDependencies": {
+    "expo": "*"
+  }
+}
