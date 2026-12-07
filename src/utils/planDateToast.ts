@@ -94,6 +94,23 @@ export function dateToastEffectShouldArm(input: {
 }
 
 /**
+ * Sheet opened again before the close delay elapsed.
+ * Drop the pending toast so a later close does not show it out of context.
+ */
+export function dateToastShouldDropOnReopen(input: {
+  wasOpen: boolean;
+  isOpen: boolean;
+  pending: boolean;
+}): boolean {
+  return !input.wasOpen && input.isOpen && input.pending;
+}
+
+/** Neither the effect timer nor iOS onDismiss can show this delivery. */
+export function cancelDateToastDelivery(): DateToastDelivery {
+  return { pending: false, consumed: true };
+}
+
+/**
  * Events that may show the toast for one close.
  * Android has no Modal.onDismiss, so only the effect runs.
  * iOS runs onDismiss and the effect; the first consume wins.

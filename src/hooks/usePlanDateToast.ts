@@ -10,10 +10,12 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import {
   beginDateToastDelivery,
+  cancelDateToastDelivery,
   claimDateToastShow,
   clearSealFailureSuppression,
   DATE_TOAST_CLOSE_DELAY_MS,
   dateToastEffectShouldArm,
+  dateToastShouldDropOnReopen,
   deliverDateToast,
   PLAN_DATE_CHANGED_TOAST,
   subscribePlanDateChangedToast,
@@ -64,6 +66,12 @@ export function usePlanDateToast(
   useEffect(() => {
     const was = wasOpen.current;
     wasOpen.current = open;
+    if (dateToastShouldDropOnReopen({ wasOpen: was, isOpen: open, pending: pending.current })) {
+      pending.current = false;
+      delivery.current = cancelDateToastDelivery();
+      clearSealFailureSuppression();
+      return;
+    }
     if (!dateToastEffectShouldArm({ wasOpen: was, isOpen: open, pending: pending.current })) return;
     const timer = setTimeout(showIfDelivered, DATE_TOAST_CLOSE_DELAY_MS);
     return () => clearTimeout(timer);
