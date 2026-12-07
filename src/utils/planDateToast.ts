@@ -65,6 +65,70 @@ export function requestPlanDateChangedToast(): void {
   first?.('show');
 }
 
+/**
+ * How long to wait after the sheet starts closing before the effect shows
+ * the toast. Matches the host Modal close (slide ~300ms, fade a bit less)
+ * so Android, which never receives Modal.onDismiss, still waits for the
+ * sheet to leave. iOS onDismiss usually wins and consumes this delivery.
+ */
+export const DATE_TOAST_CLOSE_DELAY_MS = 360;
+
+export type DateToastPlatform = 'ios' | 'android';
+
+export interface DateToastDelivery {
+  pending: boolean;
+  consumed: boolean;
+}
+
+export function beginDateToastDelivery(): DateToastDelivery {
+  return { pending: true, consumed: false };
+}
+
+/** True when the sheet just went from open to closed with a toast waiting. */
+export function dateToastEffectShouldArm(input: {
+  wasOpen: boolean;
+  isOpen: boolean;
+  pending: boolean;
+}): boolean {
+  return input.wasOpen && !input.isOpen && input.pending;
+}
+
+/**
+ * Events that may show the toast for one close.
+ * Android has no Modal.onDismiss, so only the effect runs.
+ * iOS runs onDismiss and the effect; the first consume wins.
+ */
+export function dateToastCloseEvents(platform: DateToastPlatform): Array<'dismiss' | 'effect'> {
+  return platform === 'ios' ? ['dismiss', 'effect'] : ['effect'];
+}
+
+/** First caller shows. Later callers for the same close do not. */
+export function deliverDateToast(
+  delivery: DateToastDelivery,
+): { delivery: DateToastDelivery; show: boolean } {
+  if (!delivery.pending || delivery.consumed) return { delivery, show: false };
+  return { delivery: { pending: false, consumed: true }, show: true };
+}
+
+/**
+ * Play one close. `order` is the arrival order of the platform's events.
+ * Returns how many times the toast would show (always 0 or 1).
+ */
+export function playDateToastClose(
+  platform: DateToastPlatform,
+  order: Array<'dismiss' | 'effect'> = dateToastCloseEvents(platform),
+): number {
+  let delivery = beginDateToastDelivery();
+  let shows = 0;
+  for (const event of order) {
+    if (!dateToastCloseEvents(platform).includes(event)) continue;
+    const next = deliverDateToast(delivery);
+    delivery = next.delivery;
+    if (next.show) shows += 1;
+  }
+  return shows;
+}
+
 /** Test helper. Production never resets the clock gate. */
 export function resetPlanDateToastForTests(): void {
   listeners.clear();

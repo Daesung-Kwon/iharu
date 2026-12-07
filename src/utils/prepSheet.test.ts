@@ -70,6 +70,14 @@ test('place and seal read the clock before they change tomorrow', () => {
   const placeEnd = today.indexOf('const unplaceTomorrow');
   const place = today.slice(placeStart, placeEnd);
   assert.ok(place.indexOf('abortIfDateRolled') < place.indexOf('addScheduleItem'));
+  const unplaceStart = today.indexOf('const unplaceTomorrow');
+  const unplaceEnd = today.indexOf('const openTimeEdit');
+  const unplace = today.slice(unplaceStart, unplaceEnd);
+  assert.ok(unplace.indexOf('abortIfDateRolled') < unplace.indexOf('removeScheduleItem'));
+  const saveStart = today.indexOf('const saveTimeEdit');
+  const saveEnd = today.indexOf('const sealTomorrow');
+  const save = today.slice(saveStart, saveEnd);
+  assert.ok(save.indexOf('abortIfDateRolled') < save.indexOf('updateScheduleItem'));
   const sealStart = today.indexOf('const sealTomorrow');
   const sealEnd = today.indexOf('const openHistory');
   const seal = today.slice(sealStart, sealEnd);
