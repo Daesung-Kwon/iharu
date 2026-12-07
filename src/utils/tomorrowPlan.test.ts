@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { mergePlanSealed, parsePlanSealed } from './planAhead';
 import {
   ALLOWANCE_TITLE,
   DEFAULT_ALLOWANCE_RATE,
@@ -35,13 +36,18 @@ const at = (hour: number, minute: number, second = 0) => new Date(2026, 11, 5, h
 const done = (status: string) => ({ status });
 
 describe('tomorrow card visibility', () => {
-  it('stays hidden before 18:00 when today is not finished', () => {
+  it('shows in the morning, before today is finished', () => {
     assert.equal(isEveningOrLater(at(17, 59, 59)), false);
+    assert.equal(shouldShowTomorrowCard({
+      now: at(8, 0),
+      todayItems: [done('planned')],
+      tomorrowSealed: false,
+    }), true);
     assert.equal(shouldShowTomorrowCard({
       now: at(17, 59, 59),
       todayItems: [done('completed'), done('planned')],
       tomorrowSealed: false,
-    }), false);
+    }), true);
   });
 
   it('shows at 18:00 even when items remain', () => {
@@ -75,12 +81,12 @@ describe('tomorrow card visibility', () => {
       now: at(9, 0),
       todayItems: [],
       tomorrowSealed: false,
-    }), false);
+    }), true);
     assert.equal(shouldShowTomorrowCard({
       now: at(9, 0),
       todayItems: [done('completed'), done('in_progress')],
       tomorrowSealed: false,
-    }), false);
+    }), true);
   });
 
   it('hides the card once tomorrow is sealed, with no stand-in', () => {
@@ -179,33 +185,35 @@ describe('won copy', () => {
     assert.equal(REWARD_COPY.sealedLine(4).includes('₩'), false);
   });
 
-  it('shows the quiet line only for a valid seal inside the card gate', () => {
+  it('shows the quiet line for a valid seal at any hour', () => {
     const open = { now: at(18, 0), todayItems: [done('planned')] };
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 2 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 5 }), 'line');
+    assert.equal(tomorrowPrepSurface({ now: at(8, 0), todayItems: [done('planned')], sealedCount: 2 }), 'line');
     assert.equal(tomorrowPrepSurface({ now: at(10, 0), todayItems: [done('completed'), done('completed')], sealedCount: 2 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1 }), 'card');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 0 }), 'card');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1.5 }), 'card');
-    assert.equal(tomorrowPrepSurface({ now: at(17, 59), todayItems: [done('planned')], sealedCount: 3 }), 'hidden');
-    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'hidden');
+    assert.equal(tomorrowPrepSurface({ now: at(17, 59), todayItems: [done('planned')], sealedCount: 3 }), 'line');
+    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'card');
     assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [done('completed')], sealedCount: 3 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: null }), 'hidden');
   });
 
   it('re-reads the stored seal count after unseal or reseal so the line is not stale', () => {
     const date = '2026-12-07';
-    const before = { [date]: { itemCount: 3 } };
+    const before = { [date]: { items: [{ activityId: 'a' }, { activityId: 'b' }, { activityId: 'c' }] } };
     assert.equal(storedSealItemCount(before, date), 3);
     assert.equal(REWARD_COPY.sealedLine(storedSealItemCount(before, date) ?? 0), '내일 준비 끝, 3개');
 
-    const resealed = { [date]: { itemCount: 2 } };
+    const resealed = { [date]: { items: [{ activityId: 'a' }, { activityId: 'b' }] } };
     assert.equal(storedSealItemCount(resealed, date), 2);
     assert.equal(REWARD_COPY.sealedLine(storedSealItemCount(resealed, date) ?? 0), '내일 준비 끝, 2개');
     assert.notEqual(storedSealItemCount(resealed, date), storedSealItemCount(before, date));
 
     assert.equal(storedSealItemCount({}, date), null);
     assert.equal(storedSealItemCount({ [date]: {} }, date), null);
+    assert.equal(storedSealItemCount({ [date]: { itemCount: 9 } }, date), null);
 
     const today = readFileSync(join(__dirname, '..', 'screens', 'TodayScreen.tsx'), 'utf8');
     const marker = today.indexOf('return subscribePlanSeals(refresh)');
@@ -213,7 +221,7 @@ describe('won copy', () => {
     const refreshStart = today.lastIndexOf('const refresh = () => {', marker);
     const refresh = today.slice(refreshStart, marker);
     assert.ok(refresh.includes('loadPlanSealed()'), refresh);
-    assert.ok(refresh.includes('setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey))'), refresh);
+    assert.ok(refresh.includes('setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current))'), refresh);
     assert.equal(refresh.includes('subscribeLedger'), false);
   });
 
@@ -236,7 +244,36 @@ describe('won copy', () => {
 
     const today = readFileSync(join(__dirname, '..', 'screens', 'TodayScreen.tsx'), 'utf8');
     assert.ok(today.includes('liveSealItemCount(tomorrowItems)'));
-    assert.ok(today.includes('storedSealItemCount(file.dates, tomorrowKey)'));
+    assert.ok(today.includes('storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current)'));
+  });
+
+  it('falls back to the live distinct count when the snapshot has no activity ids', () => {
+    const date = '2026-12-07';
+    const live = [
+      { activityId: 'play' },
+      { activityId: 'play' },
+      { activity: { id: 'read' } },
+      {},
+    ];
+    assert.equal(storedSealItemCount({ [date]: { itemCount: 9 } }, date, live), 2);
+    const merged = mergePlanSealed(
+      parsePlanSealed({
+        version: 1,
+        dates: { [date]: { sealedAt: '2026-12-05T11:00:00.000Z', itemCount: 4 } },
+      }),
+      parsePlanSealed({
+        version: 1,
+        dates: { [date]: { sealedAt: '2026-12-05T12:00:00.000Z' } },
+      }),
+    );
+    assert.equal(merged.dates[date].items, undefined);
+    assert.equal(storedSealItemCount(merged.dates, date, live), 2);
+    assert.equal(storedSealItemCount({
+      [date]: { itemCount: 5, items: [{}, { activity: {} }] },
+    }, date, live), 2);
+    assert.equal(storedSealItemCount({
+      [date]: { itemCount: 5, items: [{ activityId: 'play' }, {}] },
+    }, date, live), 1);
   });
 
   it('treats an unsealed day and a short seal as not a line', () => {

@@ -3,8 +3,8 @@
  * Soft Pop 3D (Claymorphism) 디자인 적용
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated } from 'react-native';
+import React, { useState, useEffect, useCallback, useRef, useReducer } from 'react';
+import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated, Modal } from 'react-native';
 import Reanimated, { Easing, Keyframe, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -68,7 +68,14 @@ import {
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
-import { isPlanTargetStale, isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
+import { isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
+import { registerOpenTomorrow } from '../utils/openTomorrow';
+import {
+  guardPlanClock,
+  prepSheetHost,
+  prepSheetReducer,
+  runPrepRolloverEffect,
+} from '../utils/prepSheet';
 import { getBalance, getRate, subscribeLedger } from '../services/allowanceStore';
 import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
@@ -124,6 +131,7 @@ export default function TodayScreen() {
     addScheduleItem,
     removeScheduleItem,
     todayKey,
+    refreshTodayKey,
   } = useSchedule();
   const { activities } = useActivity();
   // Day the all-done celebration last showed; the modal shows once per day.
@@ -146,8 +154,13 @@ export default function TodayScreen() {
   const [tomorrowSealed, setTomorrowSealed] = useState<boolean | null>(null);
   const [sealedItemCount, setSealedItemCount] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
-  const [tomorrowOpen, setTomorrowOpen] = useState(false);
-  const [timeOpen, setTimeOpen] = useState(false);
+  const [sheet, dispatchSheet] = useReducer(prepSheetReducer, null);
+  const sheetRequestCloseRef = useRef<() => void>(() => {});
+  const tomorrowLiveRef = useRef<{ activityId?: string; activity?: { id?: string } }[]>([]);
+  const openTomorrowRef = useRef<() => void>(() => {});
+  useEffect(() => registerOpenTomorrow(() => openTomorrowRef.current()), []);
+  const tomorrowOpen = sheet?.kind === 'tomorrow';
+  const timeOpen = sheet?.kind === 'time';
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<AllowanceEntry[]>([]);
   const historyOpenRef = useRef(false);
@@ -159,7 +172,7 @@ export default function TodayScreen() {
   const accessibilityReduceMotion = useReduceMotion();
   const reduceMotion = reanimatedReduceMotion || accessibilityReduceMotion;
   const [planTargetKey, setPlanTargetKey] = useState<string | null>(null);
-  const [editItemId, setEditItemId] = useState<string | null>(null);
+  const editItemId = sheet?.kind === 'time' ? sheet.itemId : null;
   const tomorrowDate = parseLocalDateString(todayKey);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowKey = toLocalDateString(tomorrowDate);
@@ -204,7 +217,7 @@ export default function TodayScreen() {
       loadPlanSealed()
         .then(file => {
           if (!alive) return;
-          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey));
+          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current));
         })
         .catch(() => { if (alive) setSealedItemCount(null); });
       getBalance()
@@ -229,7 +242,7 @@ export default function TodayScreen() {
       loadPlanSealed()
         .then(file => {
           if (!alive) return;
-          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey));
+          setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current));
         })
         .catch(() => { if (alive) setSealedItemCount(null); });
       getBalance()
@@ -256,13 +269,12 @@ export default function TodayScreen() {
   }, []);
 
   useEffect(() => {
-    if (!planTargetKey || !(tomorrowOpen || timeOpen)) return;
-    if (!isPlanTargetStale(planTargetKey, todayKey)) return;
-    setTomorrowOpen(false);
-    setTimeOpen(false);
-    setPlanTargetKey(null);
-    setEditItemId(null);
-  }, [planTargetKey, todayKey, tomorrowOpen, timeOpen]);
+    runPrepRolloverEffect(
+      { sheet, targetKey: planTargetKey, todayKey },
+      () => dispatchSheet({ type: 'rollover' }),
+      () => setPlanTargetKey(null),
+    );
+  }, [planTargetKey, todayKey, sheet]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -488,6 +500,7 @@ export default function TodayScreen() {
   const sealedStatus = sealedCount != null && sealedCount >= 2
     ? REWARD_COPY.sealedLine(sealedCount)
     : '';
+  tomorrowLiveRef.current = tomorrowItems;
   const sheetItems = getScheduleForDate(sheetDate)?.items ?? [];
   const pickerActivities = orderByUsage(activities, schedules);
   const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
@@ -497,7 +510,7 @@ export default function TodayScreen() {
     if (!key) return;
     setPlanTargetKey(key);
     setCardsReady(false);
-    setTomorrowOpen(true);
+    dispatchSheet({ type: 'open-tomorrow' });
     Promise.all([topActivities(3), getRate()])
       .then(([list, rate]) => {
         setTomorrowCards(list);
@@ -506,7 +519,18 @@ export default function TodayScreen() {
       .catch(() => {})
       .finally(() => setCardsReady(true));
   };
-  const placeTomorrow = (activity: Activity) => {
+  openTomorrowRef.current = openTomorrow;
+  const abortIfDateRolled = () => {
+    const guard = guardPlanClock({ targetKey: sheetKey, screenTodayKey: todayKey });
+    if (guard.ok) return false;
+    dispatchSheet({ type: 'rollover' });
+    setPlanTargetKey(null);
+    refreshTodayKey();
+    showToast(guard.toast);
+    return true;
+  };
+  const placeTomorrow = (activity: Activity): boolean | 'date-rolled' => {
+    if (abortIfDateRolled()) return 'date-rolled';
     const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
     const start = nextAppendStart(
       sheetItems.map(item => ({ startTime: item.startTime, endTime: item.endTime })),
@@ -516,6 +540,7 @@ export default function TodayScreen() {
     return addScheduleItem(sheetDate, activity, fromMinutes(start));
   };
   const unplaceTomorrow = (activity: Activity) => {
+    if (abortIfDateRolled()) return;
     const matches = sheetItems.filter(item => (item.activityId ?? item.activity?.id) === activity.id);
     const last = matches[matches.length - 1];
     if (last) removeScheduleItem(last.id);
@@ -524,10 +549,10 @@ export default function TodayScreen() {
     const matches = sheetItems.filter(item => (item.activityId ?? item.activity?.id) === activityId);
     const last = matches[matches.length - 1];
     if (!last) return;
-    setEditItemId(last.id);
-    setTimeOpen(true);
+    dispatchSheet({ type: 'open-time', itemId: last.id });
   };
   const saveTimeEdit = (activity: Activity, time: string) => {
+    if (abortIfDateRolled()) return false;
     const target = sheetItems.find(item => item.id === editItemId);
     if (!target) return false;
     const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
@@ -549,16 +574,17 @@ export default function TodayScreen() {
     return true;
   };
   const sealTomorrow = async () => {
+    if (abortIfDateRolled()) return 'date-rolled' as const;
     const ok = await seal(sheetKey, undefined, undefined, sheetItems);
     if (ok) {
       setTomorrowSealed(true);
-      setTomorrowOpen(false);
-      setTimeOpen(false);
+      dispatchSheet({ type: 'close-all' });
+      setPlanTargetKey(null);
       getBalance().then(setBalance).catch(() => {});
       const liveCount = liveSealItemCount(tomorrowItems);
       loadPlanSealed()
         .then(file => {
-          const count = storedSealItemCount(file.dates, tomorrowKey);
+          const count = storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current);
           setSealedItemCount(count == null ? liveCount : count);
         })
         .catch(() => setSealedItemCount(liveCount));
@@ -1103,52 +1129,69 @@ export default function TodayScreen() {
         />
       )}
 
-      <TomorrowSheet
-        visible={tomorrowOpen && !timeOpen}
-        activities={tomorrowCards}
-        allActivities={pickerActivities}
-        rate={allowanceRate}
-        items={sheetItems}
-        onClose={() => { setTomorrowOpen(false); setPlanTargetKey(null); }}
-        onPlace={placeTomorrow}
-        onRemove={unplaceTomorrow}
-        onEditTime={openTimeEdit}
-        onSeal={sealTomorrow}
-        sealed={tomorrowSealed === true}
-        catalogReady={cardsReady}
-        onCreateActivity={() => {
-          setTomorrowOpen(false);
-          setTimeOpen(false);
-          navigation.navigate('Activities');
-        }}
-      />
-      <AddActivitySheet
-        visible={timeOpen}
-        timeOnly
-        timeSeed={(() => {
-          const editing = sheetItems.find(item => item.id === editItemId);
-          return editing ? timeEditSeed(editing) : null;
-        })()}
-        activities={(() => {
-          const editing = sheetItems.find(item => item.id === editItemId);
-          const known = editing?.activity
-            ?? pickerActivities.find(activity => activity.id === (editing?.activityId ?? editing?.activity?.id));
-          return known ? [known] : [];
-        })()}
-        items={sheetItems.filter(item => item.id !== editItemId).map(item => ({
-          id: item.id,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          name: item.activity?.name,
-        }))}
-        onClose={() => { setTimeOpen(false); setEditItemId(null); }}
-        onSave={(activity, time) => saveTimeEdit(activity, time)}
-        onManageActivities={() => {
-          setTimeOpen(false);
-          setTomorrowOpen(false);
-          navigation.navigate('Activities');
-        }}
-      />
+      <Modal
+        visible={prepSheetHost(sheet).visible}
+        transparent
+        animationType={reduceMotion ? 'none' : 'slide'}
+        onRequestClose={() => sheetRequestCloseRef.current()}
+      >
+        {sheet?.kind === 'time' ? (
+          <AddActivitySheet
+            embedded
+            visible
+            timeOnly
+            onBindRequestClose={(handler) => { sheetRequestCloseRef.current = handler; }}
+            timeSeed={(() => {
+              const editing = sheetItems.find(item => item.id === editItemId);
+              return editing ? timeEditSeed(editing) : null;
+            })()}
+            activities={(() => {
+              const editing = sheetItems.find(item => item.id === editItemId);
+              const known = editing?.activity
+                ?? pickerActivities.find(activity => activity.id === (editing?.activityId ?? editing?.activity?.id));
+              return known ? [known] : [];
+            })()}
+            items={sheetItems.filter(item => item.id !== editItemId).map(item => ({
+              id: item.id,
+              startTime: item.startTime,
+              endTime: item.endTime,
+              name: item.activity?.name,
+            }))}
+            onClose={() => dispatchSheet({ type: 'close-time' })}
+            onSave={(activity, time) => saveTimeEdit(activity, time)}
+            onManageActivities={() => {
+              dispatchSheet({ type: 'close-all' });
+              setPlanTargetKey(null);
+              navigation.navigate('Activities');
+            }}
+          />
+        ) : sheet?.kind === 'tomorrow' ? (
+          <TomorrowSheet
+            embedded
+            visible
+            onBindRequestClose={(handler) => { sheetRequestCloseRef.current = handler; }}
+            activities={tomorrowCards}
+            allActivities={pickerActivities}
+            rate={allowanceRate}
+            items={sheetItems}
+            onClose={() => {
+              dispatchSheet({ type: 'dismiss' });
+              setPlanTargetKey(null);
+            }}
+            onPlace={placeTomorrow}
+            onRemove={unplaceTomorrow}
+            onEditTime={openTimeEdit}
+            onSeal={sealTomorrow}
+            sealed={tomorrowSealed === true}
+            catalogReady={cardsReady}
+            onCreateActivity={() => {
+              dispatchSheet({ type: 'close-all' });
+              setPlanTargetKey(null);
+              navigation.navigate('Activities');
+            }}
+          />
+        ) : null}
+      </Modal>
       <AllowanceHistorySheet
         visible={historyOpen}
         entries={history}

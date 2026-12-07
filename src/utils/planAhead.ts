@@ -18,8 +18,10 @@
  * min(distinct activities on the current schedule, 3) × R. A duplicate keeps
  * the points when the original item is deleted. Activities added after the
  * seal earn, up to 3. Activities that leave are reversed with a silent
- * negative plan_card line, clamped to the unpaid balance. The notification
- * permission dialog runs only on the first seal, after the seal is saved.
+ * negative plan_card line when the whole ledger balance covers that card
+ * (F8). A skipped reversal is retried on the next schedule save. It stays
+ * stuck only once the date becomes today. The notification permission dialog
+ * runs only on the first seal, after the seal is saved.
  *
  * UI/UX calls the storage-backed functions (optional store/today are for tests):
  *   isSealed(date) -> Promise<boolean>
@@ -667,8 +669,10 @@ function countingTargets(items: readonly PlanSealItem[]): SealSnapshotItem[] {
  * While a future date is sealed, net plan_card won becomes
  * min(distinct current activities, 3) × R (a paid line is kept when any item
  * of that activity remains, including a duplicate that takes over). New
- * activities earn up to that cap. Gone activities are reversed from the
- * unpaid balance only. Does not toast and does not ask for notification permission.
+ * activities earn up to that cap. Gone activities are reversed only when the
+ * whole ledger balance covers the card. A miss is retried on a later save
+ * while the date is still in the future, and is left alone once the date is
+ * today. Does not toast and does not ask for notification permission.
  */
 export async function reconcilePlanSeals(
   schedules: readonly PlanSealSchedule[],

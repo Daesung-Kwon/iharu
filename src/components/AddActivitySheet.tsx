@@ -30,11 +30,18 @@ type Props = {
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
+  /** Render inside the screen's single host Modal. No second dialog window. */
+  embedded?: boolean;
+  /** Latest Android BACK / dismiss handler. */
+  onBindRequestClose?: (handler: () => void) => void;
 };
 
 const STEP_HOUR = 60;
 
-export default function AddActivitySheet({ visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities }: Props) {
+export default function AddActivitySheet({
+  visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities,
+  embedded = false, onBindRequestClose,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -75,6 +82,8 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
     if (onSave({ ...activity, durationMinutes: duration }, fromMinutes(start), timeOnly ? false : weekdays)) onClose();
   };
 
+  onBindRequestClose?.(onClose);
+
   const Step = ({ icon, label, onPress, disabled }: { icon: 'remove' | 'add'; label: string; onPress: () => void; disabled?: boolean }) => (
     <Pressable
       onPress={onPress}
@@ -86,8 +95,7 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
     </Pressable>
   );
 
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+  const frame = (
       <View style={modalStyles.sheetOverlay}>
       <ModalBackdrop onPress={onClose} />
       <View style={[sheetFrameStyle(insets.bottom), styles.sheet]}>
@@ -225,6 +233,12 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
         </Pressable>
       </View>
       </View>
+  );
+
+  if (embedded) return frame;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {frame}
     </Modal>
   );
 }

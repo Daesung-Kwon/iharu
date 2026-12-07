@@ -10,11 +10,14 @@
  *
  * Deleting a counting card writes a new negative plan_card line for that
  * card's stored won. The original line is never edited, and neither is a
- * payout (지급했어요). The reversal is taken from the unpaid balance; when
- * that balance cannot cover the whole card, the correction is skipped
- * (clamped at 0) so the balance cannot go negative. Net plan_card won for a
- * date stays at most 3 active cards. A fully reversed card can be earned
- * again, still inside that cap.
+ * payout (지급했어요). F8: the reversal checks the whole ledger balance, not
+ * that card's own money. When the balance cannot cover the whole card, the
+ * correction is skipped (clamped at 0) so the balance cannot go negative.
+ * That skip is not forever. A later schedule save reverses the ghost once
+ * the whole ledger balance covers it. The ghost stays stuck only once its
+ * date has become today, because today and the past are not corrected.
+ * Net plan_card won for a date stays at most 3 active cards. A fully
+ * reversed card can be earned again, still inside that cap.
  */
 import { parseLocalDateString } from './dateUtils';
 import { getWeekRange } from './rewardPeriod';
@@ -246,7 +249,9 @@ export function entriesForSeal(
 /**
  * Silent reversals for counting cards that left the schedule.
  * One new negative plan_card per card, for the won still on that card.
- * Skips a card when the unpaid balance cannot cover all of it (clamp at 0).
+ * Skips a card when the whole ledger balance cannot cover all of it
+ * (clamp at 0), not when the card's own lines would. A skipped card is
+ * retried on the next schedule save while the date is still in the future.
  * Does not edit payout lines or any existing amount. Does not mutate `entries`.
  */
 export function correctionsForRemovedCards(

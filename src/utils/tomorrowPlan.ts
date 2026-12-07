@@ -14,7 +14,10 @@ import {
   PAYOUT_STEP,
 } from './allowancePoints';
 
-/** Local hour at which the tomorrow card appears even if today is unfinished. */
+/**
+ * Local hour `isEveningOrLater` uses. The tomorrow card no longer waits for it.
+ * Sealing is allowed at any hour; the seal itself still requires a future date.
+ */
 export const TOMORROW_CARD_HOUR = 18;
 
 /** "내일 준비 끝" stays disabled until this many items sit on tomorrow. */
@@ -70,14 +73,17 @@ type SealCountRecord = {
 };
 
 /**
- * Distinct activities stored for one sealed date. A snapshot with activity
- * ids wins over the raw row count, so two rows of the same activity count
- * once. A missing snapshot falls back to itemCount. A missing record is
- * null so a refresh replaces the previous N instead of keeping it.
+ * Distinct activities shown for one sealed date. A snapshot with activity
+ * ids wins, so two rows of the same activity count once. A missing snapshot,
+ * or rows with no activity id, falls back to the live distinct-activity count
+ * for that date. Display only: stored `itemCount` (the row count) is not
+ * used and is not rewritten. A missing record is null so a refresh replaces
+ * the previous N instead of keeping it.
  */
 export function storedSealItemCount(
   dates: Readonly<Record<string, SealCountRecord | undefined>>,
   date: string,
+  liveItems?: readonly { activityId?: string; activity?: { id?: string } }[],
 ): number | null {
   const record = dates[date];
   if (!record) return null;
@@ -85,8 +91,8 @@ export function storedSealItemCount(
     const distinct = distinctActivityIds(record.items).length;
     if (distinct > 0) return distinct;
   }
-  const count = record.itemCount;
-  return typeof count === 'number' ? count : null;
+  if (liveItems) return distinctActivityIds(liveItems).length;
+  return null;
 }
 
 /** Distinct activities on the live day. The sealed line's fallback, not the row count. */
@@ -114,9 +120,10 @@ export function sealedCardCount(
 }
 
 /**
- * Card, quiet line, or nothing. Same gate as the prep card (18:00 or today
- * all done). A seal counts only at MIN_PLACED_TO_SEAL items; fewer, including
- * an unsealed day, keeps the card. Null hides both until the seal read lands.
+ * Card, quiet line, or nothing. The prep sheet can be opened and sealed at
+ * any hour. A seal counts only at MIN_PLACED_TO_SEAL distinct activities;
+ * fewer, including an unsealed day, keeps the card. Null hides both until
+ * the seal read lands.
  */
 export function tomorrowPrepSurface(input: {
   now: Date;
@@ -124,8 +131,6 @@ export function tomorrowPrepSurface(input: {
   sealedCount: number | null;
 }): TomorrowPrepSurface {
   if (input.sealedCount == null) return 'hidden';
-  const open = isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
-  if (!open) return 'hidden';
   return canFinishTomorrow(input.sealedCount) ? 'line' : 'card';
 }
 
@@ -144,25 +149,27 @@ export function isEveningOrLater(now: Date, hour = TOMORROW_CARD_HOUR): boolean 
 }
 
 /**
- * Every item completed. An empty day is not "all done":
- * the card then waits until 18:00. Skipped is not done.
+ * Every item completed. An empty day is not "all done".
+ * Skipped is not done. The tomorrow card does not wait on this.
  */
 export function allTodayItemsDone(items: readonly { status: string }[]): boolean {
   return items.length > 0 && items.every(item => item.status === 'completed');
 }
 
 /**
- * Show the single "내일 준비하기" card when it is 18:00 or later,
- * or today is fully completed, and tomorrow is not sealed.
+ * Show the single "내일 준비하기" card any time of day, until tomorrow is sealed.
  * A sealed tomorrow hides the card. There is no empty stand-in.
+ * `now` and `todayItems` stay on the input so callers do not change; the hour
+ * and "today all done" window no longer gate the card.
  */
 export function shouldShowTomorrowCard(input: {
   now: Date;
   todayItems: readonly { status: string }[];
   tomorrowSealed: boolean;
 }): boolean {
-  if (input.tomorrowSealed) return false;
-  return isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
+  void input.now;
+  void input.todayItems;
+  return !input.tomorrowSealed;
 }
 
 /** Seal control is enabled only at 2 or more distinct activities. */

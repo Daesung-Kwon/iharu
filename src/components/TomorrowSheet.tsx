@@ -55,15 +55,20 @@ type Props = {
   rate: number;
   items: PlacedItem[];
   onClose: () => void;
-  onPlace: (activity: Activity) => boolean;
+  /** `date-rolled` means the screen already toasted and closed the sheet. */
+  onPlace: (activity: Activity) => boolean | 'date-rolled';
   onRemove: (activity: Activity) => void;
   /** Long-press on a placed chip or card. Edits that item's time only. */
   onEditTime: (activityId: string) => void;
-  onSeal: () => Promise<boolean>;
+  onSeal: () => Promise<boolean | 'date-rolled'>;
   onCreateActivity: () => void;
   catalogReady: boolean;
   /** Target date is already sealed. The sheet opens read-only until 다시 고치기. */
   sealed?: boolean;
+  /** Render inside the screen's single host Modal. No second dialog window. */
+  embedded?: boolean;
+  /** Latest Android BACK handler, including list-mode. */
+  onBindRequestClose?: (handler: () => void) => void;
 };
 
 const SHORT_SCREEN = 700;
@@ -85,6 +90,8 @@ export default function TomorrowSheet({
   onSeal,
   onCreateActivity,
   sealed = false,
+  embedded = false,
+  onBindRequestClose,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -142,9 +149,10 @@ export default function TomorrowSheet({
       onRemove(activity);
       return;
     }
-    const ok = onPlace(activity);
-    setNote(ok ? '' : REWARD_COPY.dayFull);
-    if (ok) setListMode(false);
+    const placed = onPlace(activity);
+    if (placed === 'date-rolled') return;
+    setNote(placed ? '' : REWARD_COPY.dayFull);
+    if (placed) setListMode(false);
   };
 
   const finish = () => {
@@ -153,7 +161,10 @@ export default function TomorrowSheet({
     setSealing(true);
     setNote('');
     onSeal()
-      .then(ok => { if (!ok) setNote(REWARD_COPY.sealFailed); })
+      .then(ok => {
+        if (ok === 'date-rolled' || ok) return;
+        setNote(REWARD_COPY.sealFailed);
+      })
       .catch(() => { setNote(REWARD_COPY.sealFailed); })
       .finally(() => {
         sealingRef.current = false;
@@ -178,13 +189,9 @@ export default function TomorrowSheet({
     <Text testID="tomorrow-cap-hint" style={styles.hint}>{SHEET_CAP_HINT}</Text>
   ) : null;
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType={reduceMotion ? 'none' : 'slide'}
-      onRequestClose={onModalClose}
-    >
+  onBindRequestClose?.(onModalClose);
+
+  const frame = (
       <View style={modalStyles.sheetOverlay}>
         <ModalBackdrop onPress={requestClose} />
         <View
@@ -429,6 +436,17 @@ export default function TomorrowSheet({
           )}
         </View>
       </View>
+  );
+
+  if (embedded) return frame;
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reduceMotion ? 'none' : 'slide'}
+      onRequestClose={onModalClose}
+    >
+      {frame}
     </Modal>
   );
 }
