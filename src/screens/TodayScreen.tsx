@@ -3,7 +3,7 @@
  * Soft Pop 3D (Claymorphism) 디자인 적용
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated } from 'react-native';
 import Reanimated, { Easing, Keyframe, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -18,8 +18,7 @@ import CelebrationModal from '../components/CelebrationModal';
 import HorizontalDatePicker from '../components/HorizontalDatePicker';
 import WeekStrip from '../components/WeekStrip';
 import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
-import TomorrowSheet from '../components/TomorrowSheet';
-import AddActivitySheet from '../components/AddActivitySheet';
+import TomorrowSheet, { type TimeEditStart } from '../components/TomorrowSheet';
 import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
 import { useActivity } from '../contexts/ActivityContext';
 import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTime } from '../utils/timeUtils';
@@ -67,20 +66,25 @@ import {
   loadNotificationLeadMinutes,
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
-import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
+import { fromMinutes, timeEditSeed, timeEditUnchanged, type SpanItem } from '../utils/planList';
 import { isPlanTargetStale, isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
 import { getBalance, getRate, subscribeLedger } from '../services/allowanceStore';
 import { DEFAULT_ALLOWANCE_RATE } from '../utils/allowancePoints';
 import { parseAllowanceLedger, type AllowanceEntry } from '../utils/allowanceLedger';
 import {
+  PLAN_DATE_CHANGED_TOAST_MS,
   REWARD_COPY,
   balanceLine,
   liveSealItemCount,
   nextAppendStart,
   sealedCardCount,
+  showTodayAllowanceRow,
   storedSealItemCount,
   tomorrowPrepSurface,
 } from '../utils/tomorrowPlan';
+import { PLAN_DATE_CHANGED_TOAST, requestPlanDateChangedToast } from '../utils/planDateToast';
+import { consumePreviewOpen, getUiPreview, subscribeUiEvent, subscribeUiPreview } from '../utils/uiPreview';
+import { usePlanDateToast } from '../hooks/usePlanDateToast';
 
 /** One entrance. No repeat. Omitted when Reduce Motion is on. */
 const tomorrowCardEnter = new Keyframe({
@@ -147,7 +151,9 @@ export default function TodayScreen() {
   const [sealedItemCount, setSealedItemCount] = useState<number | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [tomorrowOpen, setTomorrowOpen] = useState(false);
-  const [timeOpen, setTimeOpen] = useState(false);
+  const [ledgerCount, setLedgerCount] = useState<number | null>(null);
+  const [toastDuration, setToastDuration] = useState(2000);
+  const uiPreview = useSyncExternalStore(subscribeUiPreview, getUiPreview, getUiPreview);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<AllowanceEntry[]>([]);
   const historyOpenRef = useRef(false);
@@ -163,9 +169,9 @@ export default function TodayScreen() {
   const tomorrowDate = parseLocalDateString(todayKey);
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrowKey = toLocalDateString(tomorrowDate);
-  const sheetKey = (tomorrowOpen || timeOpen) && planTargetKey ? planTargetKey : tomorrowKey;
+  const sheetKey = tomorrowOpen && planTargetKey ? planTargetKey : tomorrowKey;
   const sheetDate = parseLocalDateString(sheetKey);
-  useAppUpdateBlocker('tomorrow-plan', tomorrowOpen || timeOpen);
+  useAppUpdateBlocker('tomorrow-plan', tomorrowOpen);
   useAppUpdateBlocker('allowance-history', historyOpen);
 
   const selectedDateString = toLocalDateString(selectedDate);
@@ -210,6 +216,9 @@ export default function TodayScreen() {
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => { if (alive) setBalance(0); });
+      AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
+        .then(raw => { if (alive) setLedgerCount(parseAllowanceLedger(raw).length); })
+        .catch(() => { if (alive) setLedgerCount(null); });
       getRate()
         .then(value => { if (alive) setAllowanceRate(value); })
         .catch(() => {});
@@ -235,6 +244,9 @@ export default function TodayScreen() {
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => {});
+      AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
+        .then(raw => { if (alive) setLedgerCount(parseAllowanceLedger(raw).length); })
+        .catch(() => { if (alive) setLedgerCount(null); });
     };
     return subscribePlanSeals(refresh);
   }, [tomorrowKey]);
@@ -247,6 +259,9 @@ export default function TodayScreen() {
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => {});
+      AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
+        .then(raw => { if (alive) setLedgerCount(parseAllowanceLedger(raw).length); })
+        .catch(() => { if (alive) setLedgerCount(null); });
       if (!historyOpenRef.current) return;
       AsyncStorage.getItem(KEYS.ALLOWANCE_LEDGER)
         .then(raw => { if (alive) setHistory(parseAllowanceLedger(raw).slice(-5).reverse()); })
@@ -256,13 +271,10 @@ export default function TodayScreen() {
   }, []);
 
   useEffect(() => {
-    if (!planTargetKey || !(tomorrowOpen || timeOpen)) return;
+    if (!planTargetKey || !tomorrowOpen) return;
     if (!isPlanTargetStale(planTargetKey, todayKey)) return;
-    setTomorrowOpen(false);
-    setTimeOpen(false);
-    setPlanTargetKey(null);
-    setEditItemId(null);
-  }, [planTargetKey, todayKey, tomorrowOpen, timeOpen]);
+    requestPlanDateChangedToast();
+  }, [planTargetKey, todayKey, tomorrowOpen]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
@@ -328,12 +340,27 @@ export default function TodayScreen() {
 
 
 
-  const showToast = (message: string, action?: { label: string; onPress: () => void }) => {
+  const showToast = (
+    message: string,
+    action?: { label: string; onPress: () => void },
+    duration = 2000,
+  ) => {
     setToastMessage(message);
     setToastActionLabel(action?.label);
     toastActionRef.current = action?.onPress;
+    setToastDuration(action ? 4000 : duration);
     setToastVisible(true);
   };
+  const closeTomorrowSheet = () => {
+    setTomorrowOpen(false);
+    setPlanTargetKey(null);
+    setEditItemId(null);
+  };
+  const onTomorrowDismissed = usePlanDateToast(
+    tomorrowOpen,
+    closeTomorrowSheet,
+    (message) => showToast(message, undefined, PLAN_DATE_CHANGED_TOAST_MS),
+  );
 
   const handleToggleComplete = (
     itemId: string,
@@ -474,7 +501,13 @@ export default function TodayScreen() {
 
   // Weekly promise is off. The card is hidden; stored promises stay in backup.
   const showPromise = false;
-  const showBalance = isViewingToday;
+  const ledgerCountForRow = __DEV__ && uiPreview.ledger === 'empty'
+    ? 0
+    : __DEV__ && uiPreview.ledger === 'zero'
+      ? 1
+      : ledgerCount;
+  const balanceForRow = __DEV__ && uiPreview.ledger === 'zero' ? 0 : balance;
+  const showBalance = isViewingToday && showTodayAllowanceRow(ledgerCountForRow);
   const todayItems = getScheduleForDate(parseLocalDateString(todayKey))?.items ?? [];
   const tomorrowItems = getScheduleForDate(tomorrowDate)?.items ?? [];
   const sealedCount = tomorrowSealed == null
@@ -482,15 +515,19 @@ export default function TodayScreen() {
     : tomorrowSealed
       ? sealedCardCount(true, sealedItemCount, liveSealItemCount(tomorrowItems))
       : 0;
-  const tomorrowPrep = !isViewingToday || sealedCount == null
+  const liveTomorrowPrep = !isViewingToday || sealedCount == null
     ? 'hidden'
     : tomorrowPrepSurface({ now: currentTime, todayItems, sealedCount });
-  const sealedStatus = sealedCount != null && sealedCount >= 2
-    ? REWARD_COPY.sealedLine(sealedCount)
+  const tomorrowPrep = __DEV__ && uiPreview.surface !== 'live' ? uiPreview.surface : liveTomorrowPrep;
+  const lineCount = __DEV__ && uiPreview.surface === 'line'
+    ? (sealedCount != null && sealedCount >= 2 ? sealedCount : 3)
+    : sealedCount;
+  const sealedStatus = lineCount != null && lineCount >= 2
+    ? REWARD_COPY.sealedLine(lineCount)
     : '';
   const sheetItems = getScheduleForDate(sheetDate)?.items ?? [];
   const pickerActivities = orderByUsage(activities, schedules);
-  const balanceLabel = balance == null ? REWARD_COPY.balancePrefix : balanceLine(balance);
+  const balanceLabel = balanceForRow == null ? REWARD_COPY.balancePrefix : balanceLine(balanceForRow);
   const tomorrowHint = REWARD_COPY.tomorrowReward(allowanceRate);
   const openTomorrow = () => {
     const key = tomorrowKeyFrom(todayKey);
@@ -520,13 +557,33 @@ export default function TodayScreen() {
     const last = matches[matches.length - 1];
     if (last) removeScheduleItem(last.id);
   };
-  const openTimeEdit = (activityId: string) => {
+  const openTimeEdit = (activityId: string): TimeEditStart | null => {
     const matches = sheetItems.filter(item => (item.activityId ?? item.activity?.id) === activityId);
     const last = matches[matches.length - 1];
-    if (!last) return;
+    if (!last) return null;
     setEditItemId(last.id);
-    setTimeOpen(true);
+    const spans: SpanItem[] = sheetItems
+      .filter(item => item.id !== last.id)
+      .map(item => ({
+        id: item.id,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        name: item.activity?.name,
+      }));
+    return { seed: timeEditSeed(last), spans };
   };
+  const openTomorrowRef = useRef(openTomorrow);
+  openTomorrowRef.current = openTomorrow;
+  useFocusEffect(useCallback(() => {
+    if (!__DEV__) return undefined;
+    const stop = subscribeUiEvent(name => {
+      if (name !== 'open-tomorrow') return;
+      consumePreviewOpen();
+      openTomorrowRef.current();
+    });
+    if (consumePreviewOpen()) openTomorrowRef.current();
+    return stop;
+  }, []));
   const saveTimeEdit = (activity: Activity, time: string) => {
     const target = sheetItems.find(item => item.id === editItemId);
     if (!target) return false;
@@ -553,7 +610,6 @@ export default function TodayScreen() {
     if (ok) {
       setTomorrowSealed(true);
       setTomorrowOpen(false);
-      setTimeOpen(false);
       getBalance().then(setBalance).catch(() => {});
       const liveCount = liveSealItemCount(tomorrowItems);
       loadPlanSealed()
@@ -670,6 +726,18 @@ export default function TodayScreen() {
             style={[styles.tomorrowSealedLine, isPhone && { marginBottom: space }]}
           >
             <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'link' && (
+          <Pressable
+            testID="today-tomorrow-link"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={REWARD_COPY.tomorrowLink}
+            style={[styles.tomorrowLink, isPhone && { marginBottom: space }]}
+          >
+            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
           </Pressable>
         )}
 
@@ -1104,48 +1172,23 @@ export default function TodayScreen() {
       )}
 
       <TomorrowSheet
-        visible={tomorrowOpen && !timeOpen}
+        visible={tomorrowOpen}
         activities={tomorrowCards}
         allActivities={pickerActivities}
         rate={allowanceRate}
         items={sheetItems}
-        onClose={() => { setTomorrowOpen(false); setPlanTargetKey(null); }}
+        onClose={closeTomorrowSheet}
         onPlace={placeTomorrow}
         onRemove={unplaceTomorrow}
         onEditTime={openTimeEdit}
+        onSaveTime={saveTimeEdit}
+        onExitTime={() => setEditItemId(null)}
+        onDismissed={onTomorrowDismissed}
         onSeal={sealTomorrow}
         sealed={tomorrowSealed === true}
         catalogReady={cardsReady}
         onCreateActivity={() => {
-          setTomorrowOpen(false);
-          setTimeOpen(false);
-          navigation.navigate('Activities');
-        }}
-      />
-      <AddActivitySheet
-        visible={timeOpen}
-        timeOnly
-        timeSeed={(() => {
-          const editing = sheetItems.find(item => item.id === editItemId);
-          return editing ? timeEditSeed(editing) : null;
-        })()}
-        activities={(() => {
-          const editing = sheetItems.find(item => item.id === editItemId);
-          const known = editing?.activity
-            ?? pickerActivities.find(activity => activity.id === (editing?.activityId ?? editing?.activity?.id));
-          return known ? [known] : [];
-        })()}
-        items={sheetItems.filter(item => item.id !== editItemId).map(item => ({
-          id: item.id,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          name: item.activity?.name,
-        }))}
-        onClose={() => { setTimeOpen(false); setEditItemId(null); }}
-        onSave={(activity, time) => saveTimeEdit(activity, time)}
-        onManageActivities={() => {
-          setTimeOpen(false);
-          setTomorrowOpen(false);
+          closeTomorrowSheet();
           navigation.navigate('Activities');
         }}
       />
@@ -1158,7 +1201,8 @@ export default function TodayScreen() {
       <Toast
         message={toastMessage}
         visible={toastVisible}
-        duration={toastActionLabel ? 4000 : 2000}
+        duration={toastDuration}
+        testID={toastMessage === PLAN_DATE_CHANGED_TOAST ? 'plan-date-toast' : undefined}
         actionLabel={toastActionLabel}
         onAction={toastActionRef.current}
         bottomOffset={tabBarOffset + 12}
@@ -1667,6 +1711,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 16,
     paddingHorizontal: 4,
+  },
+  tomorrowLink: {
+    minHeight: MIN_TOUCH_TARGET,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  tomorrowLinkText: {
+    fontFamily: 'BMJUA',
+    fontSize: 15,
+    lineHeight: 22,
+    color: SoftPopColors.textSecondary,
+    textDecorationLine: 'underline',
   },
   tomorrowSealedLineText: {
     fontFamily: 'BMJUA',

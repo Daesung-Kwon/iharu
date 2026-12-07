@@ -325,7 +325,7 @@ function ledgerOf(store: { data: Map<string, string> }): AllowanceEntry[] {
 
 test('the sheet places at most 3 items and a second tap undoes the same activity', () => {
   assert.equal(SHEET_ITEM_CAP, 3);
-  assert.equal(SHEET_CAP_HINT, '더 넣고 싶으면 계획 탭에서');
+  assert.equal(SHEET_CAP_HINT, "더 넣고 싶으면 계획 탭 '내일'에서");
   const items: { activityId: string }[] = [];
   assert.equal(sheetPlaceAction(items, 'play'), 'place');
   items.push({ activityId: 'play' });
@@ -733,8 +733,11 @@ test('off-card picks are chips and a removed activity can be placed again', () =
   assert.equal(sheet.includes('allActivities.length < 3'), false);
   assert.ok(today.includes('isPlanTargetStale'));
   assert.ok(today.includes('saveTimeEdit'));
-  assert.ok(today.includes('timeOnly'));
+  assert.ok(today.includes('onSaveTime={saveTimeEdit}'));
+  assert.equal(today.includes('AddActivitySheet'), false);
   assert.equal(today.includes('onChangeTime'), false);
+  assert.ok(sheet.includes('시간 저장'));
+  assert.ok(sheet.includes('testID="tomorrow-time-back"'));
   const timeSheet = readFileSync('src/components/AddActivitySheet.tsx', 'utf8');
   assert.ok(timeSheet.includes("'시간 저장'"));
   assert.ok(timeSheet.includes('timeOnly ? false : weekdays'));

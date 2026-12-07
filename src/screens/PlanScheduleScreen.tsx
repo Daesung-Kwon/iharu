@@ -30,6 +30,7 @@ import {
 import { sortByStart } from '../utils/planList';
 import { orderByUsage } from '../utils/activityPicker';
 import AddActivitySheet from '../components/AddActivitySheet';
+import { PlanTomorrowChip, PlanTomorrowProvider } from '../components/PlanTomorrow';
 import { useNavigation } from '@react-navigation/native';
 
 const SELECT_INSTRUCTION = '활동을 길게 누른 뒤 시간을 탭하세요';
@@ -324,6 +325,7 @@ export default function PlanScheduleScreen() {
   );
 
   return (
+    <PlanTomorrowProvider>
     <ScreenContainer style={isLandscape && styles.containerLandscape}>
       {draggingActivity && !isCompact && (
         <View style={[
@@ -409,6 +411,7 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
         </View>
+        <PlanTomorrowChip />
       </View>
 
       {!canEdit && (
@@ -654,6 +657,7 @@ export default function PlanScheduleScreen() {
         </View>
       )}
     </ScreenContainer>
+    </PlanTomorrowProvider>
   );
 }
 

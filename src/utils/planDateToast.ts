@@ -1,0 +1,72 @@
+/**
+ * Date-change toast. The sheet closes, then this copy replaces
+ * 「지금은 끝낼 수 없어요」. Feature's real-clock guard calls
+ * requestPlanDateChangedToast(); this module does not decide the clock.
+ */
+
+import { PLAN_DATE_CHANGED_TOAST_MS, REWARD_COPY } from './tomorrowPlan';
+
+export const PLAN_DATE_CHANGED_TOAST = REWARD_COPY.dateChanged;
+export { PLAN_DATE_CHANGED_TOAST_MS };
+
+export type PlanDateToastPhase = 'close' | 'show';
+
+type Listener = (phase: PlanDateToastPhase) => boolean;
+
+const listeners = new Set<Listener>();
+let suppressSealNote = false;
+let lastRequest = 0;
+let lastShown = 0;
+
+/** One toast even if two screens both noticed the close. */
+export function claimDateToastShow(): boolean {
+  const now = Date.now();
+  if (now - lastShown < 1000) return false;
+  lastShown = now;
+  return true;
+}
+
+/** True after a date-change toast was requested, until the toast is shown. */
+export function sealFailureSuppressedByDateChange(): boolean {
+  return suppressSealNote;
+}
+
+export function clearSealFailureSuppression(): void {
+  suppressSealNote = false;
+}
+
+/**
+ * Subscribe while a screen can close its sheet or show the toast.
+ * Return true from the `close` phase when this screen had the sheet open.
+ * The `show` phase runs only when nobody claimed the close.
+ */
+export function subscribePlanDateChangedToast(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/**
+ * Feature's guard, and the sheet's stale-date close, call this.
+ * A second call inside 800ms does not stack another toast.
+ */
+export function requestPlanDateChangedToast(): void {
+  suppressSealNote = true;
+  const now = Date.now();
+  if (now - lastRequest < 800) return;
+  lastRequest = now;
+  let claimed = false;
+  for (const listener of listeners) {
+    if (listener('close')) claimed = true;
+  }
+  if (claimed) return;
+  const first = listeners.values().next().value;
+  first?.('show');
+}
+
+/** Test helper. Production never resets the clock gate. */
+export function resetPlanDateToastForTests(): void {
+  listeners.clear();
+  suppressSealNote = false;
+  lastRequest = 0;
+  lastShown = 0;
+}

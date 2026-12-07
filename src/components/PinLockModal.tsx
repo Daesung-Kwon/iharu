@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
+import NumericKeypad from './NumericKeypad';
 import { normalizePin, PIN_LENGTH } from '../utils/pinFlow';
 
 interface PinLockModalProps {
@@ -38,7 +39,6 @@ export default function PinLockModal({
   errorText,
 }: PinLockModalProps) {
   const [pin, setPin] = useState('');
-  const inputRef = useRef<TextInput>(null);
   // Always call the latest handler (no stale closure from an older step).
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
@@ -48,12 +48,6 @@ export default function PinLockModal({
     setPin('');
     submittedRef.current = false;
   }, [visible, stepKey]);
-
-  // Closing the modal does not always take the number pad with it on iOS;
-  // drop it so the screen underneath shows cleanly.
-  useEffect(() => {
-    if (!visible) Keyboard.dismiss();
-  }, [visible]);
 
   const submit = (value: string) => {
     if (value.length !== PIN_LENGTH || submittedRef.current) return;
@@ -73,41 +67,28 @@ export default function PinLockModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      {/* Keep 취소 / 확인 above the number pad on small phones (SE). */}
-      <KeyboardAvoidingView
-        style={modalStyles.dialogOverlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={modalStyles.dialogOverlay}>
         <ModalBackdrop />
         <View style={modalStyles.dialog}>
           <Text style={[modalStyles.title, styles.title]}>{title}</Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
-          <Pressable
-            onPress={() => inputRef.current?.focus()}
+          <View
+            testID="pin-input"
             style={styles.dotsRow}
             accessibilityLabel={`${title}, ${pin.length}자리 입력됨`}
           >
             {Array.from({ length: PIN_LENGTH }).map((_, i) => (
-              <View key={i} style={[styles.dot, i < pin.length && styles.dotFilled]} />
+              <View key={`${stepKey}-${i}`} style={[styles.dot, i < pin.length && styles.dotFilled]} />
             ))}
-            <TextInput
-              key={stepKey}
-              ref={inputRef}
-              value={pin}
-              onChangeText={handleChange}
-              keyboardType="number-pad"
-              maxLength={PIN_LENGTH}
-              autoFocus
-              caretHidden
-              contextMenuHidden
-              autoComplete="off"
-              autoCorrect={false}
-              textContentType="none"
-              importantForAutofill="no"
-              style={styles.hiddenInput}
-              testID="pin-input"
-            />
-          </Pressable>
+          </View>
+          <NumericKeypad
+            testID="pin-keypad"
+            onDigit={(digit) => handleChange(pin + digit)}
+            onDelete={() => {
+              submittedRef.current = false;
+              setPin(current => current.slice(0, -1));
+            }}
+          />
           {errorText ? <Text style={styles.error}>{errorText}</Text> : null}
           {onForgot ? (
             <Pressable onPress={onForgot} style={styles.forgot} accessibilityRole="button">
@@ -128,7 +109,7 @@ export default function PinLockModal({
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -176,15 +157,6 @@ const styles = StyleSheet.create({
   dotFilled: {
     backgroundColor: SoftPopColors.text,
     borderColor: SoftPopColors.text,
-  },
-  hiddenInput: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    opacity: 0.011,
-    color: 'transparent',
   },
   error: {
     marginTop: 8,

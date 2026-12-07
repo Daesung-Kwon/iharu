@@ -179,7 +179,7 @@ describe('won copy', () => {
     assert.equal(REWARD_COPY.sealedLine(4).includes('₩'), false);
   });
 
-  it('shows the quiet line only for a valid seal inside the card gate', () => {
+  it('shows the quiet line for a valid seal at any hour, and the link outside the card gate', () => {
     const open = { now: at(18, 0), todayItems: [done('planned')] };
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 2 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 5 }), 'line');
@@ -187,8 +187,12 @@ describe('won copy', () => {
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1 }), 'card');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 0 }), 'card');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: 1.5 }), 'card');
-    assert.equal(tomorrowPrepSurface({ now: at(17, 59), todayItems: [done('planned')], sealedCount: 3 }), 'hidden');
-    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'hidden');
+    // A finished seal does not wait for 18:00. The line replaces the card and the link.
+    assert.equal(tomorrowPrepSurface({ now: at(17, 59), todayItems: [done('planned')], sealedCount: 3 }), 'line');
+    assert.equal(tomorrowPrepSurface({ now: at(8, 0), todayItems: [], sealedCount: 4 }), 'line');
+    // Morning, lunch, first run, empty today: quiet link, not the coral card.
+    assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [], sealedCount: 0 }), 'link');
+    assert.equal(tomorrowPrepSurface({ now: at(12, 30), todayItems: [done('planned')], sealedCount: 0 }), 'link');
     assert.equal(tomorrowPrepSurface({ now: at(9, 0), todayItems: [done('completed')], sealedCount: 3 }), 'line');
     assert.equal(tomorrowPrepSurface({ ...open, sealedCount: null }), 'hidden');
   });
@@ -318,7 +322,7 @@ describe('phase-1 UI wiring', () => {
     }
     assert.ok(sheet.includes('tomorrow-card-${index}'));
     assert.ok(sheet.includes('placedProgressCopy'));
-    assert.ok(sheet.includes('testID="tomorrow-sealed-summary"'));
+    assert.ok(sheet.includes('tomorrow-sealed-summary'));
     assert.ok(sheet.includes('testID="tomorrow-close"'));
     assert.ok(sheet.includes('testID="tomorrow-reedit"'));
     assert.ok(sheet.includes('showSealControl'));
@@ -385,7 +389,7 @@ describe('phase-1 UI wiring', () => {
     const profile = read('src/screens/ProfileScreen.tsx');
     assert.ok(today.includes('testID="today-tomorrow-sealed-line"'));
     assert.ok(today.includes('tomorrowPrepSurface'));
-    assert.ok(today.includes('REWARD_COPY.sealedLine(sealedCount)'));
+    assert.ok(today.includes('REWARD_COPY.sealedLine(lineCount)'));
     assert.equal(today.includes('tomorrowSealedLine'), true);
     const lineStart = today.indexOf('tomorrowSealedLineText: {');
     const lineEnd = today.indexOf('\n});', lineStart);
