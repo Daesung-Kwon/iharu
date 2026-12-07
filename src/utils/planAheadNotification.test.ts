@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BACKUP_READ_KEYS, KEYS, RESET_KEYS } from '../services/storageKeys';
+import { toLocalDateString } from './dateUtils';
+import { tomorrowKeyFrom } from './planAhead';
 import {
   PLAN_AHEAD_COPY,
   PLAN_AHEAD_HORIZON_DAYS,
@@ -526,6 +528,24 @@ test('schedules 20:30 local for the next evenings, asking to plan the next day',
   const last = next.schedule[next.schedule.length - 1];
   assert.equal(last.eveningDate, '2026-12-11');
   assert.equal(last.targetDate, '2026-12-12');
+});
+
+test('a sealed tomorrow skips only that evening, and unsealing before 20:30 restores it', () => {
+  const morning = new Date(2026, 11, 5, 9, 0, 0);
+  const today = toLocalDateString(morning);
+  const tomorrow = tomorrowKeyFrom(today)!;
+  const sealed = plan({ now: morning, sealedDates: [tomorrow] });
+  assert.ok(sealed.schedule.every(item => item.eveningDate !== today));
+  assert.ok(sealed.schedule.length >= 1);
+  assert.equal(sealed.schedule[0].eveningDate, tomorrow);
+  assert.notEqual(sealed.schedule[0].targetDate, tomorrow);
+  const beforeCutoff = new Date(2026, 11, 5, 20, 29, 59);
+  const restored = plan({ now: beforeCutoff, sealedDates: [] });
+  assert.equal(restored.schedule[0].eveningDate, toLocalDateString(beforeCutoff));
+  assert.equal(restored.schedule[0].targetDate, tomorrow);
+  const afterCutoff = new Date(2026, 11, 5, 20, 30, 0);
+  const late = plan({ now: afterCutoff, sealedDates: [] });
+  assert.notEqual(late.schedule[0].eveningDate, today);
 });
 
 test('a sealed tomorrow skips that evening only', () => {

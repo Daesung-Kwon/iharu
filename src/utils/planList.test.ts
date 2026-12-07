@@ -68,6 +68,6 @@ test('time edit prefills the item start and duration, and an unchanged save is a
   const screen = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
   assert.ok(sheet.includes('timeOnly && timeSeed'));
   assert.ok(sheet.includes('timeSeed.startMin'));
-  assert.ok(screen.includes('timeEditSeed(last)'));
+  assert.ok(screen.includes('timeEditSeed(editing)'));
   assert.ok(screen.includes('timeEditUnchanged(target, time, endTime)'));
 });

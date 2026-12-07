@@ -3,6 +3,7 @@
  * Seal visibility and the "내일 준비 끝" gate. Amounts use formatAllowanceWon.
  */
 
+import { DATE_ROLLED_TOAST } from './prepSheet';
 import { distinctActivityIds } from './planAhead';
 import { findNextFreeStart, sortByStart, type SpanItem } from './planList';
 import { toMinutes } from './timelineLayout';
@@ -14,7 +15,10 @@ import {
   PAYOUT_STEP,
 } from './allowancePoints';
 
-/** Local hour at which the tomorrow card appears even if today is unfinished. */
+/**
+ * Local hour `isEveningOrLater` uses. The tomorrow card no longer waits for it.
+ * Sealing is allowed at any hour; the seal itself still requires a future date.
+ */
 export const TOMORROW_CARD_HOUR = 18;
 
 /** "내일 준비 끝" stays disabled until this many items sit on tomorrow. */
@@ -36,8 +40,8 @@ export const REWARD_COPY = {
   pickTwo: '좋아요, 1개 더 넣을 수 있어요',
   pickThree: '다 골랐어요',
   sealFailed: '지금은 끝낼 수 없어요',
-  /** Shown after the sheet closes because the calendar day rolled over. */
-  dateChanged: '날짜가 바뀌었어요. 고른 건 오늘 일정에 있어요',
+  /** Same sentence as the clock guard. One toast copy. */
+  dateChanged: DATE_ROLLED_TOAST,
   /** Empty catalog inside the sheet. No cards, no seal. */
   emptyActivities: '아직 활동이 없어요',
   /** Above the seal control when more than MAX_COUNTING_CARDS distinct activities are placed. */
@@ -83,14 +87,17 @@ type SealCountRecord = {
 };
 
 /**
- * Distinct activities stored for one sealed date. A snapshot with activity
- * ids wins over the raw row count, so two rows of the same activity count
- * once. A missing snapshot falls back to itemCount. A missing record is
- * null so a refresh replaces the previous N instead of keeping it.
+ * Distinct activities shown for one sealed date. A snapshot with activity
+ * ids wins, so two rows of the same activity count once. A missing snapshot,
+ * or rows with no activity id, falls back to the live distinct-activity count
+ * for that date. Display only: stored `itemCount` (the row count) is not
+ * used and is not rewritten. A missing record is null so a refresh replaces
+ * the previous N instead of keeping it.
  */
 export function storedSealItemCount(
   dates: Readonly<Record<string, SealCountRecord | undefined>>,
   date: string,
+  liveItems?: readonly { activityId?: string; activity?: { id?: string } }[],
 ): number | null {
   const record = dates[date];
   if (!record) return null;
@@ -98,8 +105,8 @@ export function storedSealItemCount(
     const distinct = distinctActivityIds(record.items).length;
     if (distinct > 0) return distinct;
   }
-  const count = record.itemCount;
-  return typeof count === 'number' ? count : null;
+  if (liveItems) return distinctActivityIds(liveItems).length;
+  return null;
 }
 
 /** Distinct activities on the live day. The sealed line's fallback, not the row count. */
@@ -128,10 +135,10 @@ export function sealedCardCount(
 
 /**
  * Coral card, quiet link, sealed line, or nothing.
- * A valid seal (MIN_PLACED_TO_SEAL distinct activities) is the line at any
- * hour. The coral card keeps its evening / all-done gate. Outside that gate,
- * an unsealed day shows the quiet link. Null hides every entry until the
- * seal read lands.
+ * Sealing itself is allowed at any hour (see guardPlanClock). The coral card
+ * still waits for evening or a finished today. Outside that gate an unsealed
+ * day shows the quiet link. A valid seal is the line at any hour.
+ * Null hides every entry until the seal read lands.
  */
 export function tomorrowPrepSurface(input: {
   now: Date;
@@ -179,17 +186,17 @@ export function isEveningOrLater(now: Date, hour = TOMORROW_CARD_HOUR): boolean 
 }
 
 /**
- * Every item completed. An empty day is not "all done":
- * the card then waits until 18:00. Skipped is not done.
+ * Every item completed. An empty day is not "all done".
+ * Skipped is not done. The tomorrow card does not wait on this.
  */
 export function allTodayItemsDone(items: readonly { status: string }[]): boolean {
   return items.length > 0 && items.every(item => item.status === 'completed');
 }
 
 /**
- * Show the coral "내일 준비하기" card when it is 18:00 or later,
- * or today is fully completed, and tomorrow is not sealed.
- * A sealed tomorrow hides the card. The quiet link covers the other hours.
+ * Coral "내일 준비하기" card at 18:00 or later, or when today is fully done,
+ * while tomorrow is not sealed. Other hours use the quiet link.
+ * Sealing is not gated by this card.
  */
 export function shouldShowTomorrowCard(input: {
   now: Date;

@@ -4,9 +4,11 @@
  * requestPlanDateChangedToast(); this module does not decide the clock.
  */
 
-import { PLAN_DATE_CHANGED_TOAST_MS, REWARD_COPY } from './tomorrowPlan';
+import { DATE_ROLLED_TOAST } from './prepSheet';
+import { PLAN_DATE_CHANGED_TOAST_MS } from './tomorrowPlan';
 
-export const PLAN_DATE_CHANGED_TOAST = REWARD_COPY.dateChanged;
+/** One copy. The clock guard and the toast hook share this sentence. */
+export const PLAN_DATE_CHANGED_TOAST = DATE_ROLLED_TOAST;
 export { PLAN_DATE_CHANGED_TOAST_MS };
 
 export type PlanDateToastPhase = 'close' | 'show';

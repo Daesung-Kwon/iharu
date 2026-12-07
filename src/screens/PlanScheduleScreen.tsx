@@ -16,7 +16,7 @@ import { uiGlyph } from '../constants/activityIcons';
 import ScheduleItemCard from '../components/ScheduleItemCard';
 import TimelineViewV2 from '../components/TimelineViewV2';
 import { Activity } from '../types';
-import { SoftPopColors } from '../constants/theme';
+import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
 import { isToday } from '../utils/statsUtils';
 import { toLocalDateString } from '../utils/dateUtils';
@@ -30,8 +30,8 @@ import {
 import { sortByStart } from '../utils/planList';
 import { orderByUsage } from '../utils/activityPicker';
 import AddActivitySheet from '../components/AddActivitySheet';
-import { PlanTomorrowChip, PlanTomorrowProvider } from '../components/PlanTomorrow';
 import { useNavigation } from '@react-navigation/native';
+import { openTomorrow } from '../utils/openTomorrow';
 
 const SELECT_INSTRUCTION = '활동을 길게 누른 뒤 시간을 탭하세요';
 const COMPACT_SELECT_INSTRUCTION = '활동을 탭한 뒤 시간을 탭하세요';
@@ -131,6 +131,13 @@ export default function PlanScheduleScreen() {
 
   const removeItem = canEdit ? removeScheduleItem : undefined;
   const pickerActivities = useMemo(() => orderByUsage(activities, schedules), [activities, schedules]);
+
+  const openTomorrowPrep = () => {
+    // Focus Today first, then open the sheet Today registered.
+    // Do not move the plan tab's selected date, and do not seal from here.
+    navigation.navigate('Today' as never);
+    openTomorrow();
+  };
 
   const handleDateChange = (direction: 'prev' | 'next') => {
     const newDate = new Date(selectedDate);
@@ -325,7 +332,6 @@ export default function PlanScheduleScreen() {
   );
 
   return (
-    <PlanTomorrowProvider>
     <ScreenContainer style={isLandscape && styles.containerLandscape}>
       {draggingActivity && !isCompact && (
         <View style={[
@@ -388,13 +394,24 @@ export default function PlanScheduleScreen() {
               color={SoftPopColors.text}
             />
           </Pressable>
-          <Text style={[styles.dateText, isCompact && styles.dateTextCompact]}>
-            {selectedDate.toLocaleDateString('ko-KR', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </Text>
+          <View style={styles.dateLabel}>
+            <Text style={[styles.dateText, isCompact && styles.dateTextCompact]}>
+              {selectedDate.toLocaleDateString('ko-KR', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </Text>
+            <Pressable
+              testID="plan-tomorrow-chip"
+              onPress={openTomorrowPrep}
+              accessibilityRole="button"
+              accessibilityLabel="내일"
+              style={({ pressed }) => [styles.tomorrowChip, pressed && styles.dateButtonPressed]}
+            >
+              <Text style={styles.tomorrowChipText}>내일</Text>
+            </Pressable>
+          </View>
           <Pressable
             style={({ pressed }) => [
               styles.dateButton,
@@ -411,7 +428,6 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
         </View>
-        <PlanTomorrowChip />
       </View>
 
       {!canEdit && (
@@ -657,7 +673,6 @@ export default function PlanScheduleScreen() {
         </View>
       )}
     </ScreenContainer>
-    </PlanTomorrowProvider>
   );
 }
 
@@ -716,6 +731,23 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 2,
     elevation: 2,
+  },
+  dateLabel: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  tomorrowChip: {
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: BrandAccent.soft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tomorrowChipText: {
+    fontSize: 14,
+    color: SoftPopColors.text,
+    fontFamily: 'BMJUA',
   },
   dateText: {
     fontSize: 18,

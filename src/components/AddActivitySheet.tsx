@@ -2,13 +2,25 @@
  * Phone Plan "+ 추가" bottom sheet: pick activity, start time, duration, repeat.
  * Overlaps are shown inline before saving, with a one-tap fix.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  findNodeHandle,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import ActivityIcon from './ActivityIcon';
 import { Activity } from '../types';
-import { SoftPopColors } from '../constants/theme';
+import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
 import { MIN_TOUCH_TARGET } from '../hooks/useLayout';
@@ -30,11 +42,18 @@ type Props = {
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
+  /** Render inside the screen's single host Modal. No second dialog window. */
+  embedded?: boolean;
+  /** Latest Android BACK / dismiss handler. */
+  onBindRequestClose?: (handler: () => void) => void;
 };
 
 const STEP_HOUR = 60;
 
-export default function AddActivitySheet({ visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities }: Props) {
+export default function AddActivitySheet({
+  visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities,
+  embedded = false, onBindRequestClose,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -75,6 +94,28 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
     if (onSave({ ...activity, durationMinutes: duration }, fromMinutes(start), timeOnly ? false : weekdays)) onClose();
   };
 
+  onBindRequestClose?.(onClose);
+  const titleRef = useRef<Text>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!visible || !timeOnly) return;
+    const frame = requestAnimationFrame(() => {
+      const node = findNodeHandle(titleRef.current);
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+      AccessibilityInfo.announceForAccessibility('시간 정하기');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible, timeOnly]);
+
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 18 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2,
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy < 48) return;
+      onCloseRef.current();
+    },
+  })).current;
+
   const Step = ({ icon, label, onPress, disabled }: { icon: 'remove' | 'add'; label: string; onPress: () => void; disabled?: boolean }) => (
     <Pressable
       onPress={onPress}
@@ -86,20 +127,40 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
     </Pressable>
   );
 
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+  const frame = (
       <View style={modalStyles.sheetOverlay}>
       <ModalBackdrop onPress={onClose} />
       <View style={[sheetFrameStyle(insets.bottom), styles.sheet]}>
-        <View style={styles.headerRow}>
-          <Text style={modalStyles.title}>{timeOnly ? '시간 바꾸기' : '활동 추가'}</Text>
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [modalStyles.closeButton, pressed && modalStyles.closeButtonPressed]}
-            accessibilityLabel="닫기"
+        <View style={styles.headerRow} {...(timeOnly ? pan.panHandlers : {})} testID={timeOnly ? 'tomorrow-time-header' : undefined}>
+          {timeOnly ? (
+            <Pressable
+              testID="tomorrow-time-back"
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="뒤로"
+              style={styles.back}
+            >
+              <MaterialIcons name="chevron-left" size={28} color={SoftPopColors.text} />
+            </Pressable>
+          ) : null}
+          <Text
+            ref={titleRef}
+            testID={timeOnly ? 'tomorrow-time-title' : undefined}
+            accessibilityRole="header"
+            style={[modalStyles.title, styles.titleFlex]}
           >
-            <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
-          </Pressable>
+            {timeOnly ? '시간 정하기' : '활동 추가'}
+          </Text>
+          {timeOnly ? null : (
+            <Pressable
+              onPress={onClose}
+              style={({ pressed }) => [modalStyles.closeButton, pressed && modalStyles.closeButtonPressed]}
+              accessibilityRole="button"
+              accessibilityLabel="닫기"
+            >
+              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+            </Pressable>
+          )}
         </View>
 
         {timeOnly ? (
@@ -213,11 +274,20 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
         )}
 
         <Pressable
+          testID={timeOnly ? 'tomorrow-time-save' : undefined}
           onPress={save}
           disabled={!activity || !result.ok}
-          style={({ pressed }) => [styles.saveBtn, (!activity || !result.ok) && styles.disabled, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={timeOnly ? '시간 저장' : '추가하기'}
+          accessibilityState={{ disabled: !activity || !result.ok }}
+          style={({ pressed }) => [
+            styles.saveBtn,
+            timeOnly && styles.timeSave,
+            (!activity || !result.ok) && (timeOnly ? styles.timeSaveOff : styles.disabled),
+            pressed && (activity && result.ok) && styles.pressed,
+          ]}
         >
-          <Text style={styles.saveText}>
+          <Text style={[styles.saveText, timeOnly && (!activity || !result.ok) && styles.timeSaveTextOff]}>
             {timeOnly
               ? '시간 저장'
               : result.ok ? `${formatRange(fromMinutes(start), result.endTime)} 추가하기` : '겹치지 않는 시간을 골라 주세요'}
@@ -225,6 +295,12 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
         </Pressable>
       </View>
       </View>
+  );
+
+  if (embedded) return frame;
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      {frame}
     </Modal>
   );
 }
@@ -232,7 +308,9 @@ export default function AddActivitySheet({ visible, activities, items, nowMin, t
 const font = { fontFamily: 'BMJUA' } as const;
 const styles = StyleSheet.create({
   sheet: { gap: 8 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, minHeight: MIN_TOUCH_TARGET },
+  back: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  titleFlex: { flex: 1 },
   label: { ...font, fontSize: 14, color: SoftPopColors.textSecondary, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 2 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingLeft: 12, borderRadius: 14, backgroundColor: SoftPopColors.background },
@@ -261,7 +339,10 @@ const styles = StyleSheet.create({
   fixBtn: { minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 12, backgroundColor: SoftPopColors.white, borderWidth: 1, borderColor: SoftPopColors.error, justifyContent: 'center' },
   fixText: { ...font, fontSize: 14, color: SoftPopColors.error },
   saveBtn: { minHeight: 52, borderRadius: 18, backgroundColor: SoftPopColors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  timeSave: { backgroundColor: SealButtonColors.fill },
+  timeSaveOff: { backgroundColor: SealButtonColors.disabledFill },
   saveText: { ...font, fontSize: 17, color: SoftPopColors.white },
+  timeSaveTextOff: { color: SealButtonColors.disabledLabel },
   secondaryBtn: { minHeight: MIN_TOUCH_TARGET, borderRadius: 14, borderWidth: 1, borderColor: SoftPopColors.primary, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...font, fontSize: 15, color: SoftPopColors.primary },
   disabled: { opacity: 0.45 },
