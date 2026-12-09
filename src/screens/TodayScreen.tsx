@@ -74,6 +74,7 @@ import {
   guardPlanClock,
   prepSheetHost,
   prepSheetReducer,
+  PREP_PANEL_OPACITY,
   runPrepRolloverEffect,
 } from '../utils/prepSheet';
 import { getBalance, getRate, subscribeLedger } from '../services/allowanceStore';
@@ -1237,7 +1238,13 @@ export default function TodayScreen() {
               style={reduceMotion ? {
                 flex: 1,
                 opacity: modeSlide.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-              } : { width }}
+              } : {
+                width,
+                opacity: modeSlide.interpolate({
+                  inputRange: [...PREP_PANEL_OPACITY.tomorrow.inputRange],
+                  outputRange: [...PREP_PANEL_OPACITY.tomorrow.outputRange],
+                }),
+              }}
               pointerEvents={timeOpen ? 'none' : 'auto'}
             >
               <TomorrowSheet
@@ -1275,7 +1282,13 @@ export default function TodayScreen() {
                 top: 0,
                 bottom: 0,
                 opacity: modeSlide,
-              } : { width }}
+              } : {
+                width,
+                opacity: modeSlide.interpolate({
+                  inputRange: [...PREP_PANEL_OPACITY.time.inputRange],
+                  outputRange: [...PREP_PANEL_OPACITY.time.outputRange],
+                }),
+              }}
               pointerEvents={timeOpen ? 'auto' : 'none'}
             >
               <AddActivitySheet

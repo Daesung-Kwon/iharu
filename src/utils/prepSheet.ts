@@ -109,3 +109,28 @@ export function runPrepRolloverEffect(
   clearTarget();
   return { closed: true, sheet: null, targetKey: null };
 }
+
+/**
+ * The prep host lays the tomorrow sheet and the time sheet side by side and
+ * slides between them. A panel that is fully off screen still casts its sheet
+ * shadow across the screen edge (a grey strip on SE and Pixel 7). Hide the
+ * off-screen panel; both stay visible only while the slide runs.
+ * \`t\` is the slide value: 0 = tomorrow sheet, 1 = time sheet.
+ */
+export const PREP_PANEL_OPACITY: Record<'tomorrow' | 'time', { inputRange: number[]; outputRange: number[] }> = {
+  tomorrow: { inputRange: [0, 0.99, 1], outputRange: [1, 1, 0] },
+  time: { inputRange: [0, 0.01, 1], outputRange: [0, 1, 1] },
+};
+
+export function prepPanelOpacity(panel: keyof typeof PREP_PANEL_OPACITY, t: number): number {
+  const { inputRange, outputRange } = PREP_PANEL_OPACITY[panel];
+  const x = Math.min(1, Math.max(0, t));
+  for (let i = 1; i < inputRange.length; i += 1) {
+    if (x <= inputRange[i]) {
+      const span = inputRange[i] - inputRange[i - 1];
+      const k = span === 0 ? 1 : (x - inputRange[i - 1]) / span;
+      return outputRange[i - 1] + (outputRange[i] - outputRange[i - 1]) * k;
+    }
+  }
+  return outputRange[outputRange.length - 1];
+}
