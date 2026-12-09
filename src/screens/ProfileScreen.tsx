@@ -33,12 +33,15 @@ import {
   turnPlanAheadOn,
 } from '../services/planAheadNotification';
 import {
+  PLAN_AHEAD_NOTIFY_HOUR,
+  PLAN_AHEAD_NOTIFY_MINUTE,
   PLAN_AHEAD_SETTINGS_COPY,
   planAheadShowsSettingsLine,
   planAheadToggleAccessibilityLabel,
   planPlanAheadToggleTap,
   type OsNotificationPermission,
 } from '../utils/planAheadNotification';
+import { planAheadSettingsSubtitle } from '../utils/tomorrowWidget';
 import { loadSettingsPin, saveSettingsPin, clearSettingsPin } from '../services/pinLock';
 import PinLockModal from '../components/PinLockModal';
 import ParentCheckModal from '../components/ParentCheckModal';
@@ -698,7 +701,7 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-notification" />
             <View style={styles.settingTextBlock}>
               <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
-              <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
+              <Text style={styles.settingSubText}>{planAheadSettingsSubtitle(PLAN_AHEAD_NOTIFY_HOUR, PLAN_AHEAD_NOTIFY_MINUTE)}</Text>
             </View>
             <View style={styles.planAheadSwitch}>
               <Switch

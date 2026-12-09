@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["TomorrowWidgetModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.tomorrowwidget.TomorrowWidgetModule"]
+  }
+}

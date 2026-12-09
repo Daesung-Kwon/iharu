@@ -585,6 +585,7 @@ export async function seal(
     }
   }
   notifyPlanSeals();
+  if (store === defaultStore) publishTomorrowWidget();
   return true;
 }
 
@@ -593,6 +594,13 @@ function followUpPlanAhead(): Promise<void> {
     await mod.promptPlanAheadForPlanning();
     await mod.syncPlanAheadNotifications();
   });
+}
+
+/** Seal and unseal. The sync compares dates, so an item-count rewrite does not reload. */
+function publishTomorrowWidget(): void {
+  void import('../services/tomorrowWidgetSync')
+    .then(mod => mod.syncTomorrowWidget())
+    .catch(error => console.error('내일 준비 위젯 동기화 실패:', error));
 }
 
 export interface PlanSealSchedule {
@@ -738,6 +746,7 @@ export async function reconcilePlanSeals(
     return { result: undefined, wrote };
   });
   if (changed) notifyPlanSeals();
+  if (changed && store === defaultStore) publishTomorrowWidget();
   if (unsealed && store === defaultStore) {
     void import('../services/planAheadNotification')
       .then(mod => mod.syncPlanAheadNotifications())

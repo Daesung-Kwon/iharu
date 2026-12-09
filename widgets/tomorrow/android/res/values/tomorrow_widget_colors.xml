@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tomorrow_widget_bg">#FFF9F0</color>
+    <color name="tomorrow_widget_text">#2D3436</color>
+</resources>

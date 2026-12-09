@@ -15,6 +15,12 @@ import { BACKUP_READ_KEYS, KEYS, RESET_KEYS } from './storageKeys';
 import { runMigrations, MigrationResult } from './schema';
 import type { Schedule } from '../types';
 
+function publishTomorrowWidget(flags?: { restored?: boolean; reset?: boolean }): void {
+  void import('./tomorrowWidgetSync')
+    .then(mod => mod.syncTomorrowWidget(flags))
+    .catch(error => console.error('내일 준비 위젯 동기화 실패:', error));
+}
+
 export { AppData, isValidAppData, parseBackupData } from './backupData';
 export { KEYS } from './storageKeys';
 
@@ -83,7 +89,7 @@ export const importAllData = async (data: unknown): Promise<boolean> => {
 
   // Hold the ledger queue across the read and the write so a payout in
   // flight cannot be overwritten, then tell the balance to refresh.
-  return withLedgerCommit(async () => {
+  const imported = await withLedgerCommit(async () => {
     try {
       const [expansionRaw, sealsRaw, configRaw, ledgerRaw, schedulesRaw] = await Promise.all([
         AsyncStorage.getItem(KEYS.REWARD_EXPANSION),
@@ -115,6 +121,8 @@ export const importAllData = async (data: unknown): Promise<boolean> => {
       return { result: false, wrote: false };
     }
   });
+  if (imported) publishTomorrowWidget({ restored: true });
+  return imported;
 };
 
 /**
@@ -123,6 +131,7 @@ export const importAllData = async (data: unknown): Promise<boolean> => {
 export const clearAllData = async (): Promise<boolean> => {
   try {
     await AsyncStorage.multiRemove(RESET_KEYS);
+    publishTomorrowWidget({ reset: true });
 
     console.log('All data cleared');
     return true;
