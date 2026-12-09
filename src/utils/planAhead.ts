@@ -813,3 +813,8 @@ export async function topActivities(n: number, store: PlanAheadStore = defaultSt
   );
   return orderByUsage(visible, parseUsageSchedules(schedulesRaw)).slice(0, limit);
 }
+
+/** 「다른 활동」 opens the full list. At the 3-pick cap it is disabled. */
+export function otherActivityEnabled(distinctCount: number): boolean {
+  return !(Number.isInteger(distinctCount) && distinctCount >= SHEET_ITEM_CAP);
+}

@@ -45,6 +45,7 @@ import {
   SHEET_CAP_HINT,
   SHEET_ITEM_CAP,
   SHEET_OTHER_ACTIVITY,
+  otherActivityEnabled,
   sheetPlaceAction,
 } from '../utils/planAhead';
 
@@ -139,6 +140,7 @@ export default function TomorrowSheet({
   const allowSeal = showSealControl(sealed);
   const canSeal = allowSeal && canFinishTomorrow(distinctIds.length) && !sealing;
   const atCap = distinctIds.length >= SHEET_ITEM_CAP;
+  const otherEnabled = otherActivityEnabled(distinctIds.length);
   const catalog = new Map<string, Activity>();
   for (const activity of [...allActivities, ...activities]) {
     if (!catalog.has(activity.id)) catalog.set(activity.id, activity);
@@ -461,14 +463,17 @@ export default function TomorrowSheet({
               <Pressable
                 testID="tomorrow-other-activity"
                 onPress={() => { setNote(''); setListMode(true); }}
+                disabled={!otherEnabled}
                 accessibilityRole="button"
                 accessibilityLabel={SHEET_OTHER_ACTIVITY}
+                accessibilityState={{ disabled: !otherEnabled }}
                 style={({ pressed }) => [
                   styles.other,
-                  pressed && !reduceMotion && styles.cardPressed,
+                  !otherEnabled && styles.otherOff,
+                  pressed && otherEnabled && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={styles.otherText}>{SHEET_OTHER_ACTIVITY}</Text>
+                <Text style={[styles.otherText, !otherEnabled && styles.otherTextOff]}>{SHEET_OTHER_ACTIVITY}</Text>
               </Pressable>
 
               <Text testID="tomorrow-progress" style={styles.hint}>
@@ -636,6 +641,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: SoftPopColors.background,
     paddingHorizontal: 16,
+  },
+  /** At the 3-pick cap: no link blue, no press. The hint above says where to add more. */
+  otherOff: {
+    backgroundColor: SoftPopColors.background,
+  },
+  otherTextOff: {
+    color: SoftPopColors.textSecondary,
   },
   otherText: {
     fontFamily: Fonts.jua,
