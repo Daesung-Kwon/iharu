@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, View, Text, Pressable, StyleSheet } from 'react-native';
-import { SoftPopColors } from '../constants/theme';
+import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
 import NumericKeypad from './NumericKeypad';
@@ -127,7 +127,7 @@ export default function ParentCheckModal({
               accessibilityRole="button"
               accessibilityState={{ disabled: coolingDown || !answer }}
             >
-              <Text style={styles.primaryText}>확인</Text>
+              <Text style={[styles.primaryText, (coolingDown || !answer) && styles.primaryTextDisabled]}>확인</Text>
             </Pressable>
           </View>
         </View>
@@ -158,6 +158,8 @@ const styles = StyleSheet.create({
   secondary: { paddingVertical: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
   secondaryText: { fontFamily: 'BMJUA', color: SoftPopColors.textSecondary, fontSize: 16 },
   primary: { backgroundColor: SoftPopColors.primary, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 20, minHeight: 44, justifyContent: 'center' },
-  primaryDisabled: { opacity: 0.4 },
+  /** Same disabled pair as the seal button: #2D3436 on #FFEDEA. No opacity. */
+  primaryDisabled: { backgroundColor: SealButtonColors.disabledFill },
+  primaryTextDisabled: { color: SealButtonColors.disabledLabel },
   primaryText: { fontFamily: 'BMJUA', color: SoftPopColors.white, fontSize: 16 },
 });

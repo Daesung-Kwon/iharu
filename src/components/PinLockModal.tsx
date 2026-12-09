@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
-import { SoftPopColors } from '../constants/theme';
+import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
 import NumericKeypad from './NumericKeypad';
@@ -104,8 +104,10 @@ export default function PinLockModal({
             <Pressable
               onPress={() => submit(pin)}
               style={[styles.primary, pin.length !== PIN_LENGTH && styles.primaryDisabled]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: pin.length !== PIN_LENGTH }}
             >
-              <Text style={styles.primaryText}>{confirmLabel}</Text>
+              <Text style={[styles.primaryText, pin.length !== PIN_LENGTH && styles.primaryTextDisabled]}>{confirmLabel}</Text>
             </Pressable>
           </View>
         </View>
@@ -188,8 +190,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
   },
+  /** Same disabled pair as the seal button: #2D3436 on #FFEDEA, 11.2:1 (was 1.5:1). No opacity. */
   primaryDisabled: {
-    opacity: 0.4,
+    backgroundColor: SealButtonColors.disabledFill,
+  },
+  primaryTextDisabled: {
+    color: SealButtonColors.disabledLabel,
   },
   primaryText: {
     fontFamily: 'BMJUA',
