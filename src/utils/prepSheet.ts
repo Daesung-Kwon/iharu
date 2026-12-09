@@ -115,7 +115,7 @@ export function runPrepRolloverEffect(
  * slides between them. A panel that is fully off screen still casts its sheet
  * shadow across the screen edge (a grey strip on SE and Pixel 7). Hide the
  * off-screen panel; both stay visible only while the slide runs.
- * \`t\` is the slide value: 0 = tomorrow sheet, 1 = time sheet.
+ * `t` is the slide value: 0 = tomorrow sheet, 1 = time sheet.
  */
 export const PREP_PANEL_OPACITY: Record<'tomorrow' | 'time', { inputRange: number[]; outputRange: number[] }> = {
   tomorrow: { inputRange: [0, 0.99, 1], outputRange: [1, 1, 0] },
