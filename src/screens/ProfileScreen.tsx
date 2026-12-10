@@ -684,16 +684,31 @@ export default function ProfileScreen() {
           <Text style={styles.sectionTitle}>설정</Text>
 
           {/* 알림 설정 */}
-          <View style={styles.settingItem}>
-            <SettingsIcon name="ih-notification" />
-            <Text style={styles.settingText}>알림</Text>
-            <Switch
-              value={notificationEnabled}
-              onValueChange={handleNotificationToggle}
-              trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-              thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
-            />
-          </View>
+          <Pressable
+            testID="settings-notification"
+            accessibilityRole="switch"
+            accessibilityLabel="알림"
+            accessibilityState={{ checked: notificationEnabled }}
+            onPress={() => { void handleNotificationToggle(!notificationEnabled); }}
+            style={styles.settingItem}
+          >
+            <View
+              style={styles.notificationLabel}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+            >
+              <SettingsIcon name="ih-notification" />
+              <Text style={styles.settingText}>알림</Text>
+            </View>
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+              <Switch
+                value={notificationEnabled}
+                onValueChange={handleNotificationToggle}
+                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
+                thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
+              />
+            </View>
+          </Pressable>
           <View style={styles.settingItem}>
             <SettingsIcon name="ih-notification" />
             <View style={styles.settingTextBlock}>
@@ -1329,6 +1344,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     lineHeight: 28,
     fontFamily: 'BMJUA',
+  },
+  notificationLabel: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
   },
   settingItem: {
     flexDirection: 'row',

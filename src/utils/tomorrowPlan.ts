@@ -3,6 +3,7 @@
  * Seal visibility and the "내일 준비 끝" gate. Amounts use formatAllowanceWon.
  */
 
+import { DATE_ROLLED_TOAST } from './prepSheet';
 import { distinctActivityIds } from './planAhead';
 import { findNextFreeStart, sortByStart, type SpanItem } from './planList';
 import { toMinutes } from './timelineLayout';
@@ -14,7 +15,10 @@ import {
   PAYOUT_STEP,
 } from './allowancePoints';
 
-/** Local hour at which the tomorrow card appears even if today is unfinished. */
+/**
+ * Local hour `isEveningOrLater` uses. The tomorrow card no longer waits for it.
+ * Sealing is allowed at any hour; the seal itself still requires a future date.
+ */
 export const TOMORROW_CARD_HOUR = 18;
 
 /** "내일 준비 끝" stays disabled until this many items sit on tomorrow. */
@@ -22,6 +26,8 @@ export const MIN_PLACED_TO_SEAL = 2;
 
 export const REWARD_COPY = {
   tomorrowCard: '내일 준비하기',
+  /** Quiet text link on Today when the coral card is not showing. */
+  tomorrowLink: '내일 미리 준비하기',
   seal: '내일 준비 끝',
   changeTime: '시간 바꾸기',
   createActivity: '활동 만들기',
@@ -34,6 +40,14 @@ export const REWARD_COPY = {
   pickTwo: '좋아요, 1개 더 넣을 수 있어요',
   pickThree: '다 골랐어요',
   sealFailed: '지금은 끝낼 수 없어요',
+  /** Same sentence as the clock guard. One toast copy. */
+  dateChanged: DATE_ROLLED_TOAST,
+  /** Empty catalog inside the sheet. No cards, no seal. */
+  emptyActivities: '아직 활동이 없어요',
+  /** Above the seal control when more than MAX_COUNTING_CARDS distinct activities are placed. */
+  countingCap: '용돈은 3개까지 붙어요',
+  /** Time-edit title inside the tomorrow sheet. */
+  pickTime: '시간 정하기',
   dayFull: '내일은 더 못 넣어요',
   historyTitle: '최근 기록',
   historyEmpty: '아직 없어요',
@@ -60,7 +74,10 @@ export const REWARD_COPY = {
   reedit: '다시 고치기',
 } as const;
 
-export type TomorrowPrepSurface = 'hidden' | 'card' | 'line';
+export type TomorrowPrepSurface = 'hidden' | 'card' | 'line' | 'link';
+
+/** How long the date-change toast stays up, including its fade. */
+export const PLAN_DATE_CHANGED_TOAST_MS = 3000;
 
 type SealCountRecord = {
   /** Row count. Duplicates of one activity are included. */
@@ -70,14 +87,17 @@ type SealCountRecord = {
 };
 
 /**
- * Distinct activities stored for one sealed date. A snapshot with activity
- * ids wins over the raw row count, so two rows of the same activity count
- * once. A missing snapshot falls back to itemCount. A missing record is
- * null so a refresh replaces the previous N instead of keeping it.
+ * Distinct activities shown for one sealed date. A snapshot with activity
+ * ids wins, so two rows of the same activity count once. A missing snapshot,
+ * or rows with no activity id, falls back to the live distinct-activity count
+ * for that date. Display only: stored `itemCount` (the row count) is not
+ * used and is not rewritten. A missing record is null so a refresh replaces
+ * the previous N instead of keeping it.
  */
 export function storedSealItemCount(
   dates: Readonly<Record<string, SealCountRecord | undefined>>,
   date: string,
+  liveItems?: readonly { activityId?: string; activity?: { id?: string } }[],
 ): number | null {
   const record = dates[date];
   if (!record) return null;
@@ -85,8 +105,8 @@ export function storedSealItemCount(
     const distinct = distinctActivityIds(record.items).length;
     if (distinct > 0) return distinct;
   }
-  const count = record.itemCount;
-  return typeof count === 'number' ? count : null;
+  if (liveItems) return distinctActivityIds(liveItems).length;
+  return null;
 }
 
 /** Distinct activities on the live day. The sealed line's fallback, not the row count. */
@@ -114,9 +134,11 @@ export function sealedCardCount(
 }
 
 /**
- * Card, quiet line, or nothing. Same gate as the prep card (18:00 or today
- * all done). A seal counts only at MIN_PLACED_TO_SEAL items; fewer, including
- * an unsealed day, keeps the card. Null hides both until the seal read lands.
+ * Coral card, quiet link, sealed line, or nothing.
+ * Sealing itself is allowed at any hour (see guardPlanClock). The coral card
+ * still waits for evening or a finished today. Outside that gate an unsealed
+ * day shows the quiet link. A valid seal is the line at any hour.
+ * Null hides every entry until the seal read lands.
  */
 export function tomorrowPrepSurface(input: {
   now: Date;
@@ -124,9 +146,29 @@ export function tomorrowPrepSurface(input: {
   sealedCount: number | null;
 }): TomorrowPrepSurface {
   if (input.sealedCount == null) return 'hidden';
-  const open = isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
-  if (!open) return 'hidden';
-  return canFinishTomorrow(input.sealedCount) ? 'line' : 'card';
+  if (canFinishTomorrow(input.sealedCount)) return 'line';
+  return tomorrowCardGateOpen(input) ? 'card' : 'link';
+}
+
+/** Evening, or today fully done. The coral card's gate. The link is the rest. */
+export function tomorrowCardGateOpen(input: {
+  now: Date;
+  todayItems: readonly { status: string }[];
+}): boolean {
+  return isEveningOrLater(input.now) || allTodayItemsDone(input.todayItems);
+}
+
+/**
+ * Quiet "내일 미리 준비하기" link. Shown when the coral card is not shown
+ * and tomorrow is not sealed (morning, lunch, first run, empty today).
+ */
+export function showTomorrowLink(input: {
+  now: Date;
+  todayItems: readonly { status: string }[];
+  tomorrowSealed: boolean;
+}): boolean {
+  if (input.tomorrowSealed) return false;
+  return !shouldShowTomorrowCard({ ...input, tomorrowSealed: false });
 }
 
 /** Small label on a tomorrow card, e.g. "+100원". */
@@ -144,17 +186,17 @@ export function isEveningOrLater(now: Date, hour = TOMORROW_CARD_HOUR): boolean 
 }
 
 /**
- * Every item completed. An empty day is not "all done":
- * the card then waits until 18:00. Skipped is not done.
+ * Every item completed. An empty day is not "all done".
+ * Skipped is not done. The tomorrow card does not wait on this.
  */
 export function allTodayItemsDone(items: readonly { status: string }[]): boolean {
   return items.length > 0 && items.every(item => item.status === 'completed');
 }
 
 /**
- * Show the single "내일 준비하기" card when it is 18:00 or later,
- * or today is fully completed, and tomorrow is not sealed.
- * A sealed tomorrow hides the card. There is no empty stand-in.
+ * Coral "내일 준비하기" card at 18:00 or later, or when today is fully done,
+ * while tomorrow is not sealed. Other hours use the quiet link.
+ * Sealing is not gated by this card.
  */
 export function shouldShowTomorrowCard(input: {
   now: Date;
@@ -192,6 +234,47 @@ export function sealedSummaryCopy(count: number): string {
 /** The seal control is only for a date that is not sealed yet. */
 export function showSealControl(sealed: boolean): boolean {
   return !sealed;
+}
+
+/**
+ * Today balance row. Hidden only while the ledger has no lines.
+ * A real 0원 after a payout still has lines, so it stays.
+ * Null (not loaded yet) stays hidden so an empty ledger does not flash 0원.
+ */
+export function showTodayAllowanceRow(entryCount: number | null): boolean {
+  return typeof entryCount === 'number' && Number.isInteger(entryCount) && entryCount > 0;
+}
+
+/** Helper above the seal control once more than 3 distinct activities are placed. */
+export function showCountingCapHelper(distinctCount: number): boolean {
+  return Number.isInteger(distinctCount) && distinctCount > MAX_COUNTING_CARDS;
+}
+
+/**
+ * Sealed-sheet title. Counts above 3 stay uncapped: "5개 준비, 3개에 +용돈".
+ * Three or fewer keep the quiet sealed line.
+ */
+export function sealedReadSummary(count: number): string {
+  const n = Number.isInteger(count) && count > 0 ? count : 0;
+  if (n > MAX_COUNTING_CARDS) return `${n}개 준비, ${MAX_COUNTING_CARDS}개에 +용돈`;
+  return sealedSummaryCopy(n);
+}
+
+export type TomorrowSheetBody = 'empty' | 'edit' | 'read';
+
+/**
+ * Empty catalog hides the cards, the progress hint, and the seal control.
+ * A sealed read stays a read even when the catalog was deleted later.
+ */
+export function tomorrowSheetBody(input: {
+  catalogCount: number;
+  catalogReady: boolean;
+  sealed: boolean;
+  reedit: boolean;
+}): TomorrowSheetBody {
+  if (input.sealed && !input.reedit) return 'read';
+  if (input.catalogReady && input.catalogCount <= 0) return 'empty';
+  return 'edit';
 }
 
 /** Whole won, a multiple of 50. Null when empty, zero, or off-step. */

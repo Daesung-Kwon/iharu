@@ -51,6 +51,18 @@ export const BrandAccent = {
 } as const;
 
 /**
+ * Seal control. Disabled uses a fill and a label, never opacity.
+ * Ink on the soft coral is 11.2:1. White on the strong fill stays for the
+ * enabled control (large text). Do not fade the label with opacity.
+ */
+export const SealButtonColors = {
+  fill: BrandAccent.strong,
+  label: SoftPopColors.white,
+  disabledFill: BrandAccent.soft,
+  disabledLabel: SoftPopColors.text,
+} as const;
+
+/**
  * Floating tab bar. The bar stays a translucent white clay. The selected
  * tab is a soft pill (`accentSoft`) with a filled ih-* icon and label in
  * `accentText`. Inactive tabs are outline icons and labels in ink2.

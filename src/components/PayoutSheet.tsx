@@ -14,6 +14,7 @@ import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { REWARD_COPY, parsePayoutAmount } from '../utils/tomorrowPlan';
+import NumericKeypad from './NumericKeypad';
 
 type Props = {
   visible: boolean;
@@ -84,14 +85,17 @@ export default function PayoutSheet({ visible, onClose, onSave }: Props) {
             </Pressable>
           </View>
           <Text style={styles.label}>{REWARD_COPY.payoutAmount}</Text>
-          <TextInput
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="number-pad"
-            placeholder="1000"
-            placeholderTextColor={SoftPopColors.textSecondary}
+          <Text
+            testID="payout-amount"
             accessibilityLabel={REWARD_COPY.payoutAmount}
-            style={styles.input}
+            style={[styles.input, !amount && styles.placeholder]}
+          >
+            {amount || '1000'}
+          </Text>
+          <NumericKeypad
+            testID="payout-keypad"
+            onDigit={(digit) => setAmount(prev => (prev + digit).replace(/\D/g, '').slice(0, 8))}
+            onDelete={() => setAmount(prev => prev.slice(0, -1))}
           />
           <Text style={styles.label}>{REWARD_COPY.payoutMemo}</Text>
           <TextInput
@@ -142,7 +146,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     fontFamily: Fonts.jua,
     fontSize: 18,
+    lineHeight: 24,
     color: SoftPopColors.text,
+    textAlignVertical: 'center',
+  },
+  placeholder: {
+    color: SoftPopColors.textSecondary,
   },
   note: {
     fontFamily: Fonts.jua,

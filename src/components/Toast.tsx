@@ -15,6 +15,7 @@ interface ToastProps {
   onAction?: () => void;
   /** Distance from the screen bottom; screens pass ad + tab bar height. */
   bottomOffset?: number;
+  testID?: string;
 }
 
 export default function Toast({
@@ -25,6 +26,7 @@ export default function Toast({
   actionLabel,
   onAction,
   bottomOffset = 120,
+  testID,
 }: ToastProps) {
   const opacity = useRef(new Animated.Value(0)).current;
   const animationRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -81,7 +83,7 @@ export default function Toast({
   };
 
   return (
-    <Animated.View style={[styles.container, { opacity, bottom: bottomOffset }]}>
+    <Animated.View testID={testID} style={[styles.container, { opacity, bottom: bottomOffset }]}>
       <View style={styles.row}>
         <Text style={styles.message}>{message}</Text>
         {actionLabel && onAction ? (

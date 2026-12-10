@@ -48,6 +48,8 @@ interface ScheduleContextType {
   selectedChildProfileId: string | null;
   /** Local 'YYYY-MM-DD' of today; changes at midnight / on return from background. */
   todayKey: string;
+  /** Re-read the clock now. The midnight timer waits an extra second. */
+  refreshTodayKey: () => void;
 
   // Actions
   setSelectedDate: (date: Date) => void;
@@ -80,30 +82,32 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Day rollover: at local midnight (timer) and when the app comes back from
   // the background. A screen that was on the old today follows to the new one.
+  // The timer fires a second after midnight; refreshTodayKey reads the clock now.
+  const refreshTodayKey = useCallback(() => {
+    const now = new Date();
+    const prev = todayKeyRef.current;
+    const next = toLocalDateString(now);
+    if (next === prev) return;
+    todayKeyRef.current = next;
+    setTodayKey(next);
+    setSelectedDate(current => rolloverSelectedDate(current, prev, now) ?? current);
+  }, []);
+
   useEffect(() => {
-    const check = () => {
-      const now = new Date();
-      const prev = todayKeyRef.current;
-      const next = toLocalDateString(now);
-      if (next === prev) return;
-      todayKeyRef.current = next;
-      setTodayKey(next);
-      setSelectedDate(current => rolloverSelectedDate(current, prev, now) ?? current);
-    };
     let timer: ReturnType<typeof setTimeout>;
     const arm = () => {
-      timer = setTimeout(() => { check(); arm(); }, msUntilNextLocalMidnight(new Date()) + 1000);
+      timer = setTimeout(() => { refreshTodayKey(); arm(); }, msUntilNextLocalMidnight(new Date()) + 1000);
     };
     arm();
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') {
-        check();
+        refreshTodayKey();
         clearTimeout(timer);
         arm();
       }
     });
     return () => { clearTimeout(timer); sub.remove(); };
-  }, []);
+  }, [refreshTodayKey]);
 
   const reloadFromStorage = useCallback(async (): Promise<Schedule[]> => {
     try {
@@ -391,6 +395,7 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         selectedDate,
         selectedChildProfileId,
         todayKey,
+        refreshTodayKey,
         setSelectedDate,
         setSelectedChildProfileId,
         getScheduleForDate,

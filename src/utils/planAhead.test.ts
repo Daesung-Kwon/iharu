@@ -5,7 +5,9 @@ import { KEYS } from '../services/storageKeys';
 import type { Activity } from '../types';
 import { balanceOf, type AllowanceEntry } from './allowanceLedger';
 import { accrueCompletion } from '../services/allowanceStore';
-import { netPlanCardAmount } from './allowancePoints';
+import { activePlanCardCount, netPlanCardAmount } from './allowancePoints';
+import { toLocalDateString } from './dateUtils';
+import { DATE_ROLLED_TOAST, guardPlanClock, runPrepRolloverEffect } from './prepSheet';
 import {
   emptyPlanSealed, isDateSealed, isLocalDateKey, isPlanSealedFile, isSealed, mergePlanSealed,
   distinctActivityIds, isPlanTargetStale, MIN_ITEMS_TO_SEAL, parsePlanSealed, PLAN_SEALED_VERSION,
@@ -325,7 +327,7 @@ function ledgerOf(store: { data: Map<string, string> }): AllowanceEntry[] {
 
 test('the sheet places at most 3 items and a second tap undoes the same activity', () => {
   assert.equal(SHEET_ITEM_CAP, 3);
-  assert.equal(SHEET_CAP_HINT, '더 넣고 싶으면 계획 탭에서');
+  assert.equal(SHEET_CAP_HINT, "더 넣고 싶으면 계획 탭 '내일'에서");
   const items: { activityId: string }[] = [];
   assert.equal(sheetPlaceAction(items, 'play'), 'place');
   items.push({ activityId: 'play' });
@@ -731,11 +733,172 @@ test('off-card picks are chips and a removed activity can be placed again', () =
   assert.equal(sheet.includes('horizontal'), false);
   assert.ok(sheet.includes('numberOfLines={1}'));
   assert.equal(sheet.includes('allActivities.length < 3'), false);
-  assert.ok(today.includes('isPlanTargetStale'));
+  assert.ok(today.includes('runPrepRolloverEffect'));
   assert.ok(today.includes('saveTimeEdit'));
+  assert.ok(today.includes('AddActivitySheet'));
   assert.ok(today.includes('timeOnly'));
   assert.equal(today.includes('onChangeTime'), false);
+  assert.ok(today.includes('testID="tomorrow-time-back"') || readFileSync('src/components/AddActivitySheet.tsx', 'utf8').includes('testID="tomorrow-time-back"'));
   const timeSheet = readFileSync('src/components/AddActivitySheet.tsx', 'utf8');
   assert.ok(timeSheet.includes("'시간 저장'"));
   assert.ok(timeSheet.includes('timeOnly ? false : weekdays'));
 });
+
+test('sealing in the morning works and still prompts only after the first seal', async () => {
+  const morning = new Date(2026, 11, 5, 8, 15, 0);
+  const today = toLocalDateString(morning);
+  const tomorrow = tomorrowKeyFrom(today);
+  assert.ok(tomorrow);
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read')], tomorrow!);
+  let prompts = 0;
+  setPlanAheadAfterSealForTests(async () => { prompts += 1; });
+  const restoreClock = installClock({ at: morning });
+  try {
+    assert.equal(morning.getHours(), 8);
+    assert.equal(await seal(tomorrow!, store), true);
+    assert.equal(await isSealed(tomorrow!, store), true);
+    assert.equal(prompts, 1);
+    assert.equal(await seal(tomorrow!, store), true);
+    assert.equal(prompts, 1);
+    assert.equal(await seal(today, store), false);
+  } finally {
+    restoreClock();
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('morning seal, later edits, five activities, and a ghost card stay within 3R', async () => {
+  const morning = new Date(2026, 11, 5, 8, 0, 0);
+  const today = toLocalDateString(morning);
+  const date = tomorrowKeyFrom(today)!;
+  const store = memory();
+  const five = [
+    row('i1', 'play'),
+    row('i2', 'read'),
+    row('i3', 'draw'),
+    row('i4', 'music'),
+    row('i5', 'run'),
+  ];
+  writeSchedules(store, five.slice(0, 2), date);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal(date, store, today), true);
+    assert.equal(netPlanCardAmount(ledgerOf(store), date), 200);
+    await reconcilePlanSeals(
+      [{ date, items: five }],
+      store,
+      '2026-12-05T18:00:00.000Z',
+      today,
+    );
+    assert.equal(activePlanCardCount(ledgerOf(store), date), 3);
+    assert.equal(netPlanCardAmount(ledgerOf(store), date), 300);
+    const payout: AllowanceEntry = {
+      id: 'payout-1', at: ISO, kind: 'payout', date: today, amount: -300, note: '현금', rateSnapshot: 100,
+    };
+    store.data.set(KEYS.ALLOWANCE_LEDGER, JSON.stringify([...ledgerOf(store), payout]));
+    await reconcilePlanSeals(
+      [{ date, items: five.slice(1) }],
+      store,
+      '2026-12-05T19:00:00.000Z',
+      today,
+    );
+    const after = ledgerOf(store);
+    assert.equal(balanceOf(after), 0);
+    assert.equal(netPlanCardAmount(after, date), 300);
+    assert.equal(activePlanCardCount(after, date), 3);
+    assert.equal(after.some(entry => entry.kind === 'plan_card' && entry.amount < 0), false);
+    assert.equal(await isSealed(date, store), true);
+
+    store.data.set(KEYS.ALLOWANCE_LEDGER, JSON.stringify([
+      ...after,
+      { id: 'adjust-1', at: ISO, kind: 'adjust', date: today, amount: 100, note: '채움', rateSnapshot: 100 },
+    ]));
+    await reconcilePlanSeals(
+      [{ date, items: five.slice(1) }],
+      store,
+      '2026-12-05T20:00:00.000Z',
+      today,
+    );
+    const covered = ledgerOf(store);
+    assert.ok(covered.some(entry => entry.itemId === 'i1' && entry.amount < 0));
+    assert.ok(netPlanCardAmount(covered, date) <= 300);
+    assert.ok(activePlanCardCount(covered, date) <= 3);
+    assert.equal(balanceOf(covered) >= 0, true);
+
+    await reconcilePlanSeals(
+      [{ date, items: five.slice(2) }],
+      store,
+      '2026-12-06T08:00:00.000Z',
+      date,
+    );
+    assert.equal(netPlanCardAmount(ledgerOf(store), date), netPlanCardAmount(covered, date));
+    assert.equal(ledgerOf(store).some(entry => entry.itemId === 'i2' && entry.amount < 0), false);
+    assert.equal(await isSealed(date, store), true);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+test('a 23:59:59 seal survives midnight and the sheet-close effect runs', async () => {
+  const clock = { at: new Date(2026, 11, 5, 23, 59, 59) };
+  const today = toLocalDateString(clock.at);
+  const tomorrow = tomorrowKeyFrom(today)!;
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read')], tomorrow);
+  setPlanAheadAfterSealForTests(async () => {});
+  const restoreClock = installClock(clock);
+  try {
+    const before = guardPlanClock({ targetKey: tomorrow, screenTodayKey: today });
+    assert.equal(before.ok, true);
+    const pending = seal(tomorrow, store);
+    clock.at = new Date(2026, 11, 6, 0, 0, 1);
+    assert.equal(await pending, true);
+    assert.equal(await isSealed(tomorrow, store), true);
+
+    const liveToday = toLocalDateString(new Date());
+    assert.notEqual(liveToday, today);
+    let sheet: { kind: 'tomorrow' } | null = { kind: 'tomorrow' };
+    let target: string | null = tomorrow;
+    const effect = runPrepRolloverEffect(
+      { sheet, targetKey: target, todayKey: liveToday },
+      () => { sheet = null; },
+      () => { target = null; },
+    );
+    assert.equal(effect.closed, true);
+    assert.equal(sheet, null);
+    assert.equal(target, null);
+    const after = guardPlanClock({ targetKey: tomorrow, screenTodayKey: today });
+    assert.equal(after.ok, false);
+    if (!after.ok) assert.equal(after.toast, DATE_ROLLED_TOAST);
+
+    const stillOpen = runPrepRolloverEffect(
+      { sheet: { kind: 'tomorrow' }, targetKey: tomorrow, todayKey: today },
+      () => { throw new Error('closed before midnight'); },
+      () => { throw new Error('cleared before midnight'); },
+    );
+    assert.equal(stillOpen.closed, false);
+  } finally {
+    restoreClock();
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
+/** `new Date()` reads `clock.at`. Other constructions stay real local dates. */
+function installClock(clock: { at: Date }): () => void {
+  const RealDate = Date;
+  function Mock(this: Date, ...args: unknown[]): Date {
+    const date = args.length === 0
+      ? new RealDate(clock.at.getTime())
+      : Reflect.construct(RealDate, args, RealDate) as Date;
+    Object.setPrototypeOf(date, new.target?.prototype ?? Mock.prototype);
+    return date;
+  }
+  Mock.prototype = Object.create(RealDate.prototype);
+  Object.defineProperty(Mock.prototype, 'constructor', { value: Mock });
+  Mock.now = () => clock.at.getTime();
+  Mock.parse = RealDate.parse;
+  Mock.UTC = RealDate.UTC;
+  globalThis.Date = Mock as unknown as DateConstructor;
+  return () => { globalThis.Date = RealDate; };
+}

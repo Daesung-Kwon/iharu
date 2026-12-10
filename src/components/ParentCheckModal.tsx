@@ -3,10 +3,11 @@
  * Wrong answers get a new problem; 3 misses start a short cooldown.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
-import { SoftPopColors } from '../constants/theme';
+import { Modal, Platform, View, Text, Pressable, StyleSheet } from 'react-native';
+import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
+import NumericKeypad from './NumericKeypad';
 import {
   cooldownSecondsLeft,
   isCorrectAnswer,
@@ -36,8 +37,6 @@ export default function ParentCheckModal({
   const [answer, setAnswer] = useState('');
   const [message, setMessage] = useState('');
   const [now, setNow] = useState(Date.now());
-  const inputRef = useRef<TextInput>(null);
-
   const secondsLeft = cooldownSecondsLeft(recovery, now);
   const coolingDown = secondsLeft > 0;
 
@@ -47,12 +46,9 @@ export default function ParentCheckModal({
       setAnswer('');
       setMessage('');
       setNow(Date.now());
-    } else {
-      Keyboard.dismiss();
     }
   }, [visible]);
 
-  // Tick only while cooling down; refocus when it ends.
   useEffect(() => {
     if (!visible || !coolingDown) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -60,10 +56,7 @@ export default function ParentCheckModal({
   }, [visible, coolingDown]);
   const wasCooling = useRef(false);
   useEffect(() => {
-    if (wasCooling.current && !coolingDown && visible) {
-      setMessage('');
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
+    if (wasCooling.current && !coolingDown && visible) setMessage('');
     wasCooling.current = coolingDown;
   }, [coolingDown, visible]);
 
@@ -80,20 +73,20 @@ export default function ParentCheckModal({
     setProblem((p) => makeProblem(Math.random, p));
     setAnswer('');
     if (cooldownSecondsLeft(next, t) > 0) {
-      Keyboard.dismiss();
       setMessage('여러 번 틀렸어요. 잠시 후 다시 해 주세요');
     } else {
       setMessage('답이 달라요. 새 문제를 풀어 주세요');
     }
   };
 
+  const pushDigit = (digit: string) => {
+    if (coolingDown) return;
+    setAnswer(prev => (prev + digit).replace(/\D/g, '').slice(0, 4));
+  };
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      {/* Keep 취소 / 확인 above the number pad on small phones (SE). */}
-      <KeyboardAvoidingView
-        style={modalStyles.dialogOverlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={modalStyles.dialogOverlay}>
         <ModalBackdrop />
         <View style={modalStyles.dialog}>
           <Text style={[modalStyles.title, styles.title]}>어른 확인</Text>
@@ -106,22 +99,18 @@ export default function ParentCheckModal({
             <Text style={styles.times}>{' × '}</Text>
             {problem.b} = ?
           </Text>
-          <TextInput
-            ref={inputRef}
-            value={answer}
-            onChangeText={(v) => setAnswer(v.replace(/\D/g, '').slice(0, 4))}
-            keyboardType="number-pad"
-            maxLength={4}
-            autoFocus={!coolingDown}
-            editable={!coolingDown}
-            placeholder="답"
-            placeholderTextColor={SoftPopColors.textSecondary}
-            autoComplete="off"
-            autoCorrect={false}
-            textContentType="none"
-            style={[styles.input, coolingDown && styles.dim]}
-            accessibilityLabel="답 입력"
+          <Text
             testID="parent-answer"
+            accessibilityLabel="답 입력"
+            style={[styles.input, coolingDown && styles.dim]}
+          >
+            {answer || '답'}
+          </Text>
+          <NumericKeypad
+            testID="parent-keypad"
+            disabled={coolingDown}
+            onDigit={pushDigit}
+            onDelete={() => setAnswer(prev => prev.slice(0, -1))}
           />
           {coolingDown ? (
             <Text style={styles.error}>{`잠시 후 다시 해 주세요 (${secondsLeft}초)`}</Text>
@@ -138,11 +127,11 @@ export default function ParentCheckModal({
               accessibilityRole="button"
               accessibilityState={{ disabled: coolingDown || !answer }}
             >
-              <Text style={styles.primaryText}>확인</Text>
+              <Text style={[styles.primaryText, (coolingDown || !answer) && styles.primaryTextDisabled]}>확인</Text>
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -169,6 +158,8 @@ const styles = StyleSheet.create({
   secondary: { paddingVertical: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
   secondaryText: { fontFamily: 'BMJUA', color: SoftPopColors.textSecondary, fontSize: 16 },
   primary: { backgroundColor: SoftPopColors.primary, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 20, minHeight: 44, justifyContent: 'center' },
-  primaryDisabled: { opacity: 0.4 },
+  /** Same disabled pair as the seal button: #2D3436 on #FFEDEA. No opacity. */
+  primaryDisabled: { backgroundColor: SealButtonColors.disabledFill },
+  primaryTextDisabled: { color: SealButtonColors.disabledLabel },
   primaryText: { fontFamily: 'BMJUA', color: SoftPopColors.white, fontSize: 16 },
 });

@@ -6,14 +6,26 @@
  * On the list, only the activity list scrolls.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, Platform } from 'react-native';
+import {
+  AccessibilityInfo,
+  findNodeHandle,
+  Modal,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
-import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
@@ -23,14 +35,17 @@ import {
   formatRateBadge,
   placedChipLabel,
   placedProgressCopy,
-  sealedSummaryCopy,
+  sealedReadSummary,
+  showCountingCapHelper,
   showSealControl,
+  tomorrowSheetBody,
 } from '../utils/tomorrowPlan';
 import {
   distinctActivityIds,
   SHEET_CAP_HINT,
   SHEET_ITEM_CAP,
   SHEET_OTHER_ACTIVITY,
+  otherActivityEnabled,
   sheetPlaceAction,
 } from '../utils/planAhead';
 
@@ -55,15 +70,24 @@ type Props = {
   rate: number;
   items: PlacedItem[];
   onClose: () => void;
-  onPlace: (activity: Activity) => boolean;
+  /** `date-rolled` means the screen already toasted and closed the sheet. */
+  onPlace: (activity: Activity) => boolean | 'date-rolled';
   onRemove: (activity: Activity) => void;
   /** Long-press on a placed chip or card. Edits that item's time only. */
   onEditTime: (activityId: string) => void;
-  onSeal: () => Promise<boolean>;
+  onSeal: () => Promise<boolean | 'date-rolled'>;
   onCreateActivity: () => void;
   catalogReady: boolean;
   /** Target date is already sealed. The sheet opens read-only until 다시 고치기. */
   sealed?: boolean;
+  /** Render inside the screen's single host Modal. No second dialog window. */
+  embedded?: boolean;
+  /** Latest Android BACK handler, including list-mode. */
+  onBindRequestClose?: (handler: () => void) => void;
+  /** Chip to tint after a time save. Color only, no motion. */
+  highlightId?: string | null;
+  /** False while the time sheet covers this one. Keeps scroll, skips the announcement. */
+  focused?: boolean;
 };
 
 const SHORT_SCREEN = 700;
@@ -84,7 +108,12 @@ export default function TomorrowSheet({
   onEditTime,
   onSeal,
   onCreateActivity,
+  catalogReady,
   sealed = false,
+  embedded = false,
+  onBindRequestClose,
+  highlightId = null,
+  focused = true,
 }: Props) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -96,12 +125,22 @@ export default function TomorrowSheet({
   // seal() may show the OS notification dialog and only resolves after it.
   // A ref blocks a second tap before React re-renders the disabled button.
   const sealingRef = useRef(false);
+  const titleRef = useRef<Text>(null);
+  const listModeRef = useRef(false);
   const compact = height <= SHORT_SCREEN;
   const distinctIds = distinctActivityIds(items);
   const sealedSummary = sealed && !reedit;
+  const body = tomorrowSheetBody({
+    catalogCount: allActivities.length,
+    catalogReady,
+    sealed,
+    reedit,
+  });
+  listModeRef.current = listMode;
   const allowSeal = showSealControl(sealed);
   const canSeal = allowSeal && canFinishTomorrow(distinctIds.length) && !sealing;
   const atCap = distinctIds.length >= SHEET_ITEM_CAP;
+  const otherEnabled = otherActivityEnabled(distinctIds.length);
   const catalog = new Map<string, Activity>();
   for (const activity of [...allActivities, ...activities]) {
     if (!catalog.has(activity.id)) catalog.set(activity.id, activity);
@@ -142,9 +181,10 @@ export default function TomorrowSheet({
       onRemove(activity);
       return;
     }
-    const ok = onPlace(activity);
-    setNote(ok ? '' : REWARD_COPY.dayFull);
-    if (ok) setListMode(false);
+    const placed = onPlace(activity);
+    if (placed === 'date-rolled') return;
+    setNote(placed ? '' : REWARD_COPY.dayFull);
+    if (placed) setListMode(false);
   };
 
   const finish = () => {
@@ -153,7 +193,10 @@ export default function TomorrowSheet({
     setSealing(true);
     setNote('');
     onSeal()
-      .then(ok => { if (!ok) setNote(REWARD_COPY.sealFailed); })
+      .then(ok => {
+        if (ok === 'date-rolled' || ok) return;
+        setNote(REWARD_COPY.sealFailed);
+      })
       .catch(() => { setNote(REWARD_COPY.sealFailed); })
       .finally(() => {
         sealingRef.current = false;
@@ -166,7 +209,7 @@ export default function TomorrowSheet({
   };
   const onModalClose = () => {
     if (sealingRef.current) return;
-    if (listMode) {
+    if (listModeRef.current) {
       setListMode(false);
       setNote('');
       return;
@@ -174,24 +217,51 @@ export default function TomorrowSheet({
     onClose();
   };
 
+  useEffect(() => {
+    if (!visible || !focused) return;
+    const title = sealedSummary
+      ? sealedReadSummary(distinctIds.length)
+      : listMode
+        ? SHEET_OTHER_ACTIVITY
+        : REWARD_COPY.tomorrowCard;
+    const frame = requestAnimationFrame(() => {
+      const node = findNodeHandle(titleRef.current);
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+      AccessibilityInfo.announceForAccessibility(title);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible, focused, listMode, sealedSummary, distinctIds.length]);
+
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 18 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2,
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy < 48 || sealingRef.current) return;
+      if (listModeRef.current) {
+        setListMode(false);
+        setNote('');
+        return;
+      }
+      onClose();
+    },
+  })).current;
+
   const capLine = atCap ? (
     <Text testID="tomorrow-cap-hint" style={styles.hint}>{SHEET_CAP_HINT}</Text>
   ) : null;
+  const capHelper = showCountingCapHelper(distinctIds.length) ? (
+    <Text testID="tomorrow-allowance-cap" style={styles.capHelper}>{REWARD_COPY.countingCap}</Text>
+  ) : null;
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType={reduceMotion ? 'none' : 'slide'}
-      onRequestClose={onModalClose}
-    >
+  onBindRequestClose?.(onModalClose);
+
+  const frame = (
       <View style={modalStyles.sheetOverlay}>
         <ModalBackdrop onPress={requestClose} />
         <View
           testID="tomorrow-sheet"
           style={[sheetFrameStyle(insets.bottom), styles.sheet, { maxHeight: sheetMax }]}
         >
-          <View style={styles.headerRow}>
+          <View style={styles.headerRow} {...pan.panHandlers} testID="tomorrow-sheet-header">
             {listMode ? (
               <Pressable
                 testID="tomorrow-activity-back"
@@ -204,19 +274,19 @@ export default function TomorrowSheet({
                 <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
               </Pressable>
             ) : null}
-            {sealedSummary ? (
-              <Text
-                testID="tomorrow-sealed-summary"
-                style={[modalStyles.title, styles.title]}
-                numberOfLines={1}
-              >
-                {sealedSummaryCopy(distinctIds.length)}
-              </Text>
-            ) : (
-              <Text style={[modalStyles.title, styles.title]} numberOfLines={1}>
-                {listMode ? SHEET_OTHER_ACTIVITY : REWARD_COPY.tomorrowCard}
-              </Text>
-            )}
+            <Text
+              ref={titleRef}
+              testID={sealedSummary ? 'tomorrow-sealed-summary' : 'tomorrow-sheet-title'}
+              accessibilityRole="header"
+              style={[modalStyles.title, styles.title]}
+              numberOfLines={1}
+            >
+              {sealedSummary
+                ? sealedReadSummary(distinctIds.length)
+                : listMode
+                  ? SHEET_OTHER_ACTIVITY
+                  : REWARD_COPY.tomorrowCard}
+            </Text>
             <Pressable
               onPress={requestClose}
               disabled={sealing}
@@ -228,7 +298,20 @@ export default function TomorrowSheet({
             </Pressable>
           </View>
 
-          {sealedSummary ? (
+          {body === 'empty' ? (
+            <View testID="tomorrow-empty">
+              <Text testID="tomorrow-empty-message" style={styles.emptyMessage}>{REWARD_COPY.emptyActivities}</Text>
+              <Pressable
+                testID="tomorrow-empty-create"
+                onPress={onCreateActivity}
+                accessibilityRole="button"
+                accessibilityLabel={REWARD_COPY.createActivity}
+                style={({ pressed }) => [styles.seal, pressed && !reduceMotion && styles.cardPressed]}
+              >
+                <Text style={styles.sealText}>{REWARD_COPY.createActivity}</Text>
+              </Pressable>
+            </View>
+          ) : sealedSummary ? (
             <>
               {placedChips.length > 0 ? (
                 <View style={styles.chipRow}>
@@ -245,6 +328,7 @@ export default function TomorrowSheet({
                   ))}
                 </View>
               ) : null}
+              {capHelper}
               <Pressable
                 testID="tomorrow-close"
                 onPress={requestClose}
@@ -328,6 +412,7 @@ export default function TomorrowSheet({
                       accessibilityLabel={placedChipLabel(activity.name)}
                       style={({ pressed }) => [
                         styles.chip,
+                        highlightId === activity.id && styles.chipLit,
                         pressed && !reduceMotion && styles.cardPressed,
                       ]}
                     >
@@ -378,14 +463,17 @@ export default function TomorrowSheet({
               <Pressable
                 testID="tomorrow-other-activity"
                 onPress={() => { setNote(''); setListMode(true); }}
+                disabled={!otherEnabled}
                 accessibilityRole="button"
                 accessibilityLabel={SHEET_OTHER_ACTIVITY}
+                accessibilityState={{ disabled: !otherEnabled }}
                 style={({ pressed }) => [
                   styles.other,
-                  pressed && !reduceMotion && styles.cardPressed,
+                  !otherEnabled && styles.otherOff,
+                  pressed && otherEnabled && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={styles.otherText}>{SHEET_OTHER_ACTIVITY}</Text>
+                <Text style={[styles.otherText, !otherEnabled && styles.otherTextOff]}>{SHEET_OTHER_ACTIVITY}</Text>
               </Pressable>
 
               <Text testID="tomorrow-progress" style={styles.hint}>
@@ -393,6 +481,7 @@ export default function TomorrowSheet({
               </Text>
               {capLine}
               {note ? <Text style={styles.note}>{note}</Text> : null}
+              {capHelper}
 
               {allowSeal ? (
               <Pressable
@@ -404,11 +493,11 @@ export default function TomorrowSheet({
                 accessibilityState={{ disabled: !canSeal }}
                 style={({ pressed }) => [
                   styles.seal,
-                  !canSeal && styles.sealOff,
+                  !canSeal && styles.sealDisabled,
                   pressed && canSeal && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={styles.sealText}>{REWARD_COPY.seal}</Text>
+                <Text style={[styles.sealText, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
               </Pressable>
               ) : (
               <Pressable
@@ -429,6 +518,17 @@ export default function TomorrowSheet({
           )}
         </View>
       </View>
+  );
+
+  if (embedded) return frame;
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reduceMotion ? 'none' : 'slide'}
+      onRequestClose={onModalClose}
+    >
+      {frame}
     </Modal>
   );
 }
@@ -542,6 +642,13 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.background,
     paddingHorizontal: 16,
   },
+  /** At the 3-pick cap: no link blue, no press. The hint above says where to add more. */
+  otherOff: {
+    backgroundColor: SoftPopColors.background,
+  },
+  otherTextOff: {
+    color: SoftPopColors.textSecondary,
+  },
   otherText: {
     fontFamily: Fonts.jua,
     fontSize: 16,
@@ -590,23 +697,48 @@ const styles = StyleSheet.create({
   closeButton: {
     minHeight: MIN_TOUCH_TARGET,
   },
+  chipLit: {
+    backgroundColor: BrandAccent.soft,
+    borderColor: BrandAccent.text,
+  },
+  capHelper: {
+    fontFamily: Fonts.jua,
+    fontSize: 13,
+    lineHeight: 18,
+    color: SoftPopColors.textSecondary,
+    backgroundColor: SoftPopColors.background,
+    textAlign: 'center',
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  emptyMessage: {
+    fontFamily: Fonts.jua,
+    fontSize: 16,
+    lineHeight: 22,
+    color: SoftPopColors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
   seal: {
     minHeight: 48,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BrandAccent.strong,
+    backgroundColor: SealButtonColors.fill,
     paddingHorizontal: 16,
   },
-  sealOff: {
-    opacity: 0.4,
+  sealDisabled: {
+    backgroundColor: SealButtonColors.disabledFill,
   },
   sealText: {
     fontFamily: Fonts.jua,
     fontSize: 18,
     lineHeight: 24,
-    color: SoftPopColors.white,
+    color: SealButtonColors.label,
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+  },
+  sealTextDisabled: {
+    color: SealButtonColors.disabledLabel,
   },
   link: {
     minHeight: MIN_TOUCH_TARGET,
