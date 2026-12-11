@@ -89,3 +89,17 @@ export const SheetChrome = {
   paddingHorizontal: 20,
   paddingTop: 20,
 } as const;
+
+/**
+ * Settings switches. The old look drew the off state as a dark grey thumb and
+ * the on state as a pale coral track with a coral thumb (1.63:1), so "off"
+ * looked heavier than "on". Now both states share one white thumb. On is the
+ * strong coral track, off is a neutral grey track. Each track is at least 3:1
+ * against the white settings card and against the thumb, so the state also
+ * reads from the thumb position and not from hue alone.
+ */
+export const SwitchColors = {
+  onTrack: BrandAccent.strong,
+  offTrack: '#7F8C8D',
+  thumb: SoftPopColors.white,
+} as const;
