@@ -59,7 +59,6 @@ describe('plan header metrics', () => {
 
   it('places the drag toast under the header instead of a fixed 120', () => {
     assert.equal(planDragToastTop(180), 192);
-    assert.ok(planDragToastTop(180) > 180);
     assert.equal(planDragToastTop(0), 12);
     assert.equal(planDragToastTop(Number.NaN), 12);
     const tablet = planHeaderMetrics(inputFor(1180, 820));
