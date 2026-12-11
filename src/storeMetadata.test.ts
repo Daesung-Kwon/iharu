@@ -1,8 +1,9 @@
 /**
- * In-repo privacy copy and version sources. Marketing version is 1.2.1 on iOS
- * and Android. The build number stays 8 in the repo: EAS production uses
- * appVersionSource remote + autoIncrement, so the uploaded build number is the
- * next remote value, not this checked-in 8.
+ * In-repo privacy copy and version sources. Marketing version is 1.2.2 in
+ * app.json and package.json. Checked-in ios/ and android/ stay on 1.2.1:
+ * this release does not regenerate prebuild output or edit the Xcode project.
+ * The build number stays 8: EAS production uses appVersionSource remote +
+ * autoIncrement, so the uploaded build number is the next remote value.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,10 +53,13 @@ test('canonical public privacy page matches the no-ads in-app policy', async () 
   assert.doesNotMatch(html, AD_SDK);
 });
 
-test('ios and android version settings match app.json 1.2.1 (8)', () => {
+test('app.json and package.json are 1.2.2; native projects stay 1.2.1 (8)', () => {
   const app = JSON.parse(read('app.json'));
-  assert.equal(app.expo.version, '1.2.1');
+  assert.equal(app.expo.version, '1.2.2');
   assert.equal(app.expo.ios.buildNumber, '8');
+  assert.equal(JSON.parse(read('package.json')).version, '1.2.2');
+  // Native marketing strings are applied by prebuild from app.json.
+  // ios/, android/, and the Xcode project are left untouched.
   const plist = read('ios/i/Info.plist');
   assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.2\.1<\/string>/);
   assert.match(plist, /<key>CFBundleVersion<\/key>\s*<string>8<\/string>/);
@@ -68,7 +72,6 @@ test('ios and android version settings match app.json 1.2.1 (8)', () => {
     'CURRENT_PROJECT_VERSION = 8;',
     'CURRENT_PROJECT_VERSION = 8;',
   ]);
-  assert.equal(JSON.parse(read('package.json')).version, '1.2.1');
   assert.match(read('android/app/build.gradle'), /versionName "1\.2\.1"/);
 });
 

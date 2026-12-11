@@ -1,6 +1,6 @@
 {
   "name": "daily-schedule-app",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
@@ -30,6 +30,7 @@
     "expo-iap": "^6.3.0",
     "expo-linking": "~8.0.11",
     "expo-notifications": "^0.32.16",
+    "expo-screen-orientation": "~9.0.9",
     "expo-sharing": "^14.0.8",
     "expo-splash-screen": "^31.0.13",
     "expo-status-bar": "~3.0.8",

@@ -16,6 +16,7 @@ import { RewardExpansionProvider } from './src/contexts/RewardExpansionContext';
 import CustomSplashScreen from './src/screens/SplashScreen';
 import AppUpdatePrompt from './src/components/AppUpdatePrompt';
 import { useAppUpdateBlocker } from './src/hooks/useAppUpdateBlocker';
+import { useAndroidOrientationLock } from './src/hooks/useAndroidOrientationLock';
 
 // 스플래시 스크린을 유지하도록 설정
 SplashScreen.preventAutoHideAsync();
@@ -23,6 +24,7 @@ SplashScreen.preventAutoHideAsync();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 export default function App() {
+    useAndroidOrientationLock();
     // 주아체 폰트 로드
     // 주의: 폰트 파일이 없으면 에러가 발생할 수 있으므로, 
     // assets/fonts/ 폴더에 BMJUA_ttf.ttf 파일을 추가해야 합니다.
