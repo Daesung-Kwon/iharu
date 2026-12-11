@@ -23,6 +23,7 @@ import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingH
 import {
   PLAN_ACCESSORY_FADE_AT,
   PLAN_LARGE_TITLE,
+  PLAN_TOMORROW_PREP_GAP,
   planCollapseDistance,
   planDragToastTop,
   planHeaderMetrics,
@@ -77,6 +78,24 @@ function PhoneEmpty({
         {message}
       </Text>
       {children}
+    </View>
+  );
+}
+
+/** 「내일 준비」 action. Its own row under the date navigation, so it never reads as a date chip. */
+function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align?: 'end' }) {
+  return (
+    <View style={[styles.tomorrowPrepRow, align === 'end' && styles.tomorrowPrepRowEnd]}>
+      <Pressable
+        testID="plan-tomorrow-chip"
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="내일 준비 열기"
+        style={({ pressed }) => [styles.tomorrowPrepButton, pressed && styles.dateButtonPressed]}
+      >
+        <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
+        <Text style={styles.tomorrowPrepText}>내일 준비</Text>
+      </Pressable>
     </View>
   );
 }
@@ -430,6 +449,7 @@ export default function PlanScheduleScreen() {
             </Text>
           )}
           body={(
+            <>
             <View style={styles.dateSelector}>
           <Pressable
             style={({ pressed }) => [
@@ -454,15 +474,6 @@ export default function PlanScheduleScreen() {
                 day: 'numeric',
               })}
             </Text>
-            <Pressable
-              testID="plan-tomorrow-chip"
-              onPress={openTomorrowPrep}
-              accessibilityRole="button"
-              accessibilityLabel="내일"
-              style={({ pressed }) => [styles.tomorrowChip, pressed && styles.dateButtonPressed]}
-            >
-              <Text style={styles.tomorrowChipText}>내일</Text>
-            </Pressable>
           </View>
           <Pressable
             style={({ pressed }) => [
@@ -480,6 +491,8 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
         </View>
+        <PlanTomorrowPrepButton onPress={openTomorrowPrep} />
+          </>
           )}
           accessory={showPastNotice ? (
             <View style={styles.pastNotice}>
@@ -531,6 +544,7 @@ export default function PlanScheduleScreen() {
           >
             {PLAN_LARGE_TITLE}
           </Text>
+          <View style={styles.tabletDateColumn}>
           <View style={styles.dateSelector}>
             <Pressable
               style={({ pressed }) => [
@@ -551,15 +565,6 @@ export default function PlanScheduleScreen() {
                   day: 'numeric',
                 })}
               </Text>
-              <Pressable
-                testID="plan-tomorrow-chip"
-                onPress={openTomorrowPrep}
-                accessibilityRole="button"
-                accessibilityLabel="내일"
-                style={({ pressed }) => [styles.tomorrowChip, pressed && styles.dateButtonPressed]}
-              >
-                <Text style={styles.tomorrowChipText}>내일</Text>
-              </Pressable>
             </View>
             <Pressable
               style={({ pressed }) => [
@@ -572,6 +577,8 @@ export default function PlanScheduleScreen() {
             >
               <MaterialIcons name="chevron-right" size={24} color={SoftPopColors.text} />
             </Pressable>
+          </View>
+          <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="end" />
           </View>
         </View>
       )}
@@ -898,6 +905,9 @@ const styles = StyleSheet.create({
     gap: 8,
     flexShrink: 1,
   },
+  tabletDateColumn: {
+    alignItems: 'flex-end',
+  },
   headerInline: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -909,17 +919,26 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     marginBottom: 0,
   },
-  tomorrowChip: {
+  tomorrowPrepRow: {
+    alignItems: 'center',
+    marginTop: PLAN_TOMORROW_PREP_GAP,
+  },
+  tomorrowPrepRowEnd: {
+    alignItems: 'flex-end',
+  },
+  tomorrowPrepButton: {
     minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: BrandAccent.soft,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: BrandAccent.soft,
   },
-  tomorrowChipText: {
-    fontSize: 14,
-    color: SoftPopColors.text,
+  tomorrowPrepText: {
+    fontSize: 15,
+    color: BrandAccent.text,
     fontFamily: 'BMJUA',
   },
   dateText: {

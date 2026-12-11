@@ -2,7 +2,7 @@
  * Plan header geometry.
  *
  * Phones collapse: the large title leaves and the date row (‹ date 내일 ›)
- * stays tappable. Tablets keep a fixed one-line header because the two
+ * and the 「내일 준비」 action row under it stay tappable. Tablets keep a fixed header because the two
  * panels scroll on their own and cannot drive one collapse.
  */
 
@@ -16,6 +16,9 @@ export const PLAN_TITLE_GAP = 8;
 export const PLAN_PHONE_PADDING_TOP = 12;
 export const PLAN_PHONE_PADDING_BOTTOM = 12;
 export const PLAN_DATE_ROW = MIN_TOUCH_TARGET;
+/** 「내일 준비」 button row under the date navigation: gap above it plus a 44pt touch target. */
+export const PLAN_TOMORROW_PREP_GAP = 6;
+export const PLAN_TOMORROW_PREP_ROW = PLAN_TOMORROW_PREP_GAP + MIN_TOUCH_TARGET;
 /** Tablet date buttons are 56pt. The one-line header fits that row. */
 export const PLAN_TABLET_DATE_ROW = 56;
 export const PLAN_TABLET_PAD_V = 12;
@@ -51,7 +54,7 @@ export function planHeaderMetrics(input: PlanHeaderInput): PlanHeaderMetrics {
   const accessory = input.showPastNotice ? PLAN_PAST_NOTICE_HEIGHT : 0;
   if (!input.isPhone) {
     const row = Math.max(title, dateRow);
-    const height = PLAN_TABLET_PAD_V * 2 + row + PLAN_HEADER_BORDER * 2;
+    const height = PLAN_TABLET_PAD_V * 2 + row + PLAN_TOMORROW_PREP_ROW + PLAN_HEADER_BORDER * 2;
     return {
       collapses: false,
       expandedHeight: height,
@@ -73,10 +76,11 @@ export function planHeaderMetrics(input: PlanHeaderInput): PlanHeaderMetrics {
     + title
     + PLAN_TITLE_GAP
     + dateRow
+    + PLAN_TOMORROW_PREP_ROW
     + accessory
     + PLAN_PHONE_PADDING_BOTTOM
     + PLAN_HEADER_BORDER * 2;
-  const compact = PLAN_COMPACT_PADDING_V * 2 + dateRow + PLAN_HEADER_BORDER * 2;
+  const compact = PLAN_COMPACT_PADDING_V * 2 + dateRow + PLAN_TOMORROW_PREP_ROW + PLAN_HEADER_BORDER * 2;
   return {
     collapses: true,
     expandedHeight: expanded,

@@ -327,7 +327,7 @@ function ledgerOf(store: { data: Map<string, string> }): AllowanceEntry[] {
 
 test('the sheet places at most 3 items and a second tap undoes the same activity', () => {
   assert.equal(SHEET_ITEM_CAP, 3);
-  assert.equal(SHEET_CAP_HINT, "더 넣고 싶으면 계획 탭 '내일'에서");
+  assert.equal(SHEET_CAP_HINT, "더 넣고 싶으면 계획 탭 '내일 준비'에서");
   const items: { activityId: string }[] = [];
   assert.equal(sheetPlaceAction(items, 'play'), 'place');
   items.push({ activityId: 'play' });

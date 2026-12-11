@@ -23,11 +23,11 @@ function inputFor(width: number, height: number, showPastNotice = false) {
 }
 
 describe('plan header metrics', () => {
-  it('phone collapses from about 110pt to the 56pt date row', () => {
+  it('phone collapses from about 160pt to the 106pt date + 「내일 준비」 rows', () => {
     const metrics = planHeaderMetrics(inputFor(402, 874));
     assert.equal(metrics.collapses, true);
-    assert.equal(metrics.compactHeight, 56);
-    assert.equal(metrics.expandedHeight, 110);
+    assert.equal(metrics.compactHeight, 106);
+    assert.equal(metrics.expandedHeight, 160);
     assert.equal(planCollapseDistance(metrics), 54);
     assert.equal(metrics.dateRowHeight, PLAN_DATE_ROW);
     assert.equal(metrics.accessoryHeight, 0);
@@ -40,14 +40,14 @@ describe('plan header metrics', () => {
     assert.ok(planCollapseDistance(metrics) >= 40);
   });
 
-  it('a tablet keeps one fixed row and does not collapse', () => {
+  it('a tablet keeps a fixed header and does not collapse', () => {
     for (const [width, height] of [[820, 1180], [1180, 820], [744, 1133]] as const) {
       const metrics = planHeaderMetrics(inputFor(width, height, true));
       assert.equal(metrics.collapses, false, `${width}x${height}`);
       assert.equal(metrics.expandedHeight, metrics.compactHeight);
       assert.equal(planCollapseDistance(metrics), 0);
       assert.equal(metrics.accessoryHeight, 0);
-      assert.ok(metrics.expandedHeight <= 96, `${width}x${height} header ${metrics.expandedHeight}`);
+      assert.ok(metrics.expandedHeight <= 140, `${width}x${height} header ${metrics.expandedHeight}`);
     }
   });
 
