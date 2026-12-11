@@ -22,9 +22,23 @@ public class AppDelegate: ExpoAppDelegate {
     reactNativeFactory = factory
     bindReactNativeFactory(factory)
 
-    // iOS 27 SDK: UIKit refuses to launch without the UIScene life cycle, so the
-    // window is created and React Native is started in SceneDelegate instead.
+    // iOS 27 SDK: UIKit refuses to launch without the UIScene life cycle.
+    // Release creates the window in SceneDelegate. Debug cannot wait for that:
+    // expo-dev-launcher 6.0.20 reads delegate.window / the key window inside
+    // super.application, and autoSetupStart requires startReactNative
+    // (autoSetupPrepare) to have run first. The scene connects only after
+    // this method returns.
     self.launchOptions = launchOptions
+
+#if DEBUG
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    self.window = window
+    window.makeKeyAndVisible()
+    factory.startReactNative(
+      withModuleName: "main",
+      in: window,
+      launchOptions: launchOptions)
+#endif
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -49,9 +63,10 @@ public class AppDelegate: ExpoAppDelegate {
   }
 }
 
-/// Single-window scene for the iOS 27 SDK scene requirement. It builds the window
-/// from the scene, starts React Native in it, and forwards links and lifecycle
-/// events that UIKit now sends to the scene instead of the app delegate.
+/// Single-window scene for the iOS 27 SDK scene requirement. Release builds the
+/// window from the scene and starts React Native there. Debug adopts the window
+/// AppDelegate already made key for expo-dev-launcher. Either way, links and
+/// lifecycle events that UIKit now sends to the scene are forwarded to the app delegate.
 @objc(SceneDelegate)
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
@@ -66,6 +81,34 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       let appDelegate = UIApplication.shared.delegate as? AppDelegate,
       let factory = appDelegate.reactNativeFactory
     else { return }
+
+#if DEBUG
+    // Dev launcher already started React Native on this window before
+    // super.application. Hand that same window to the scene; starting
+    // again would build a second bridge. Cold-start links arrive in
+    // connectionOptions, after that start, so forward them through the
+    // same open/continue methods the scene uses later. That reaches
+    // RCTLinkingManager and expo-dev-launcher onDeepLink.
+    if let window = appDelegate.window {
+      window.windowScene = windowScene
+      self.window = window
+      window.makeKeyAndVisible()
+      for context in connectionOptions.urlContexts {
+        var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+        if let source = context.options.sourceApplication {
+          options[.sourceApplication] = source
+        }
+        _ = appDelegate.application(UIApplication.shared, open: context.url, options: options)
+      }
+      for activity in connectionOptions.userActivities {
+        _ = appDelegate.application(
+          UIApplication.shared,
+          continue: activity,
+          restorationHandler: { _ in })
+      }
+      return
+    }
+#endif
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
