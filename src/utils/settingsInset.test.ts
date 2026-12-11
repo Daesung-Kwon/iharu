@@ -13,7 +13,7 @@ describe('Settings scroll end clears the floating tab bar', () => {
     const profile = read('src/screens/ProfileScreen.tsx');
     assert.match(
       profile,
-      /contentContainerStyle=\{\[\s*styles\.content,\s*\{ padding: space, paddingBottom: scrollEndPadding \},?\s*\]\}/,
+      /contentContainerStyle=\{\[\s*styles\.content,\s*\{ padding: space, paddingBottom: scrollEndPadding \},\s*contentColumnStyle\(width\),?\s*\]\}/,
     );
     // ... which is bottomChrome + SCROLL_END_GAP with no ad above the bar.
     const layout = read('src/hooks/useLayout.ts');
