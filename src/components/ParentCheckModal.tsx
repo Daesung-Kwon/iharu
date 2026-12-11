@@ -126,6 +126,7 @@ export default function ParentCheckModal({
               style={[styles.primary, (coolingDown || !answer) && styles.primaryDisabled]}
               accessibilityRole="button"
               accessibilityState={{ disabled: coolingDown || !answer }}
+              disabled={coolingDown || !answer}
             >
               <Text style={[styles.primaryText, (coolingDown || !answer) && styles.primaryTextDisabled]}>확인</Text>
             </Pressable>

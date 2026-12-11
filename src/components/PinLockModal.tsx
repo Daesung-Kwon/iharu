@@ -106,6 +106,7 @@ export default function PinLockModal({
               style={[styles.primary, pin.length !== PIN_LENGTH && styles.primaryDisabled]}
               accessibilityRole="button"
               accessibilityState={{ disabled: pin.length !== PIN_LENGTH }}
+              disabled={pin.length !== PIN_LENGTH}
             >
               <Text style={[styles.primaryText, pin.length !== PIN_LENGTH && styles.primaryTextDisabled]}>{confirmLabel}</Text>
             </Pressable>
