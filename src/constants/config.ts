@@ -10,7 +10,8 @@ export const TIMELINE_CONFIG = {
   SLOT_HEIGHT: 80, // 30분당 높이 (px)
 } as const;
 
-// 화면 크기 기준 (태블릿)
+// Legacy size classes. Layout tier no longer uses the 768 short side;
+// see TABLET_MIN_WINDOW_WIDTH in layoutMetrics.
 export const BREAKPOINTS = {
   tablet: 768,
   tabletLarge: 1024,
