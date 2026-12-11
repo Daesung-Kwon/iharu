@@ -54,6 +54,7 @@ import WeeklyPromiseSheet from '../components/WeeklyPromiseSheet';
 import PayoutSheet from '../components/PayoutSheet';
 import { ALLOWANCE_RATES, ALLOWANCE_TITLE, formatAllowanceWon, type AllowanceRate } from '../utils/allowancePoints';
 import { REWARD_COPY } from '../utils/tomorrowPlan';
+import { SwitchColors } from '../constants/theme';
 import { toLocalDateString } from '../utils/dateUtils';
 import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
@@ -704,8 +705,9 @@ export default function ProfileScreen() {
               <Switch
                 value={notificationEnabled}
                 onValueChange={handleNotificationToggle}
-                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-                thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
+                trackColor={{ false: SwitchColors.offTrack, true: SwitchColors.onTrack }}
+                thumbColor={SwitchColors.thumb}
+                ios_backgroundColor={SwitchColors.offTrack}
               />
             </View>
           </Pressable>
@@ -724,8 +726,9 @@ export default function ProfileScreen() {
                 pointerEvents={planAheadHint ? 'none' : 'auto'}
                 value={planAheadOn}
                 onValueChange={handlePlanAheadToggle}
-                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-                thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+                trackColor={{ false: SwitchColors.offTrack, true: SwitchColors.onTrack }}
+                thumbColor={SwitchColors.thumb}
+                ios_backgroundColor={SwitchColors.offTrack}
               />
               {planAheadHint ? (
                 <Pressable
@@ -760,6 +763,9 @@ export default function ProfileScreen() {
                 <Pressable
                   key={minutes}
                   onPress={() => handleLeadMinutes(minutes)}
+                  accessibilityRole="button"
+                  accessibilityLabel={minutes === 0 ? '정각에 알림' : minutes + '분 전에 알림'}
+                  accessibilityState={{ selected: leadMinutes === minutes }}
                   style={[
                     styles.leadChip,
                     leadMinutes === minutes && styles.leadChipActive,
@@ -1212,23 +1218,30 @@ const styles = StyleSheet.create({
   },
   leadChips: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
+  // Same chip as rateChip below: 44pt target, ink label on the selected fill.
   leadChip: {
+    minHeight: 44,
+    minWidth: 72,
     paddingHorizontal: 14,
-    paddingVertical: 8,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   leadChipActive: {
     backgroundColor: SoftPopColors.primary,
   },
   leadChipText: {
     fontFamily: 'BMJUA',
+    fontSize: 16,
     color: SoftPopColors.textSecondary,
   },
   leadChipTextActive: {
-    color: SoftPopColors.white,
+    // White on primary (#FF6B6B) is 2.78:1. Ink on that fill is 4.57:1.
+    color: SoftPopColors.text,
   },
   rateChips: {
     flexDirection: 'row',
