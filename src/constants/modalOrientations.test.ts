@@ -40,6 +40,6 @@ describe('modal orientations', () => {
       if (props.length !== opens.length) missing.push(file.replace(root + '/', ''));
     }
     assert.deepEqual(missing, []);
-    assert.ok(modals >= 14, `found ${modals} modals`);
+    assert.equal(modals, 15, `found ${modals} modals`);
   });
 });
