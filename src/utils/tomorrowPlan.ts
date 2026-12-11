@@ -25,9 +25,9 @@ export const TOMORROW_CARD_HOUR = 18;
 export const MIN_PLACED_TO_SEAL = 2;
 
 export const REWARD_COPY = {
-  tomorrowCard: '내일 준비하기',
+  tomorrowCard: '내일 준비',
   /** Quiet text link on Today when the coral card is not showing. */
-  tomorrowLink: '내일 미리 준비하기',
+  tomorrowLink: '내일 준비',
   seal: '내일 준비 끝',
   changeTime: '시간 바꾸기',
   createActivity: '활동 만들기',

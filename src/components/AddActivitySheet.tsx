@@ -39,6 +39,8 @@ type Props = {
   timeOnly?: boolean;
   /** Current start and duration. Used only for the time-only sheet. */
   timeSeed?: { startMin: number; durationMin: number } | null;
+  /** Start time to open with (minutes), e.g. the tablet timeline slot that was tapped. */
+  startSeed?: number | null;
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
@@ -51,7 +53,7 @@ type Props = {
 const STEP_HOUR = 60;
 
 export default function AddActivitySheet({
-  visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities,
+  visible, activities, items, nowMin, timeOnly, timeSeed, startSeed, onClose, onSave, onManageActivities,
   embedded = false, onBindRequestClose,
 }: Props) {
   const insets = useSafeAreaInsets();
@@ -78,8 +80,8 @@ export default function AddActivitySheet({
     }
     const d = clampDuration(first?.durationMinutes ?? 30);
     setDuration(d);
-    setStart(defaultStart(items, d, nowMin));
-  }, [visible, timeOnly, timeSeed?.startMin, timeSeed?.durationMin]);
+    setStart(startSeed != null ? startSeed : defaultStart(items, d, nowMin));
+  }, [visible, timeOnly, timeSeed?.startMin, timeSeed?.durationMin, startSeed]);
 
   const result = useMemo(() => validateSlot(items, start, duration), [items, start, duration]);
 

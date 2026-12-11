@@ -54,7 +54,8 @@ export const MIN_ITEMS_TO_SEAL = 2;
 /** The tomorrow sheet can place at most this many distinct activities. The plan tab is not capped. */
 export const SHEET_ITEM_CAP = 3;
 export const SHEET_OTHER_ACTIVITY = '다른 활동';
-export const SHEET_CAP_HINT = "더 넣고 싶으면 계획 탭 '내일 준비'에서";
+/** At the cap. Points at the uncapped path (계획 tab, tomorrow's date), not back at this sheet. */
+export const SHEET_CAP_HINT = '3개까지예요. 더 넣으려면 계획 탭에서 내일 날짜로 가요';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Stable stamp for catalog defaults. Ids match ActivityContext (`default-0`…). */

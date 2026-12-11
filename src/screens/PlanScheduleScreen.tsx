@@ -44,7 +44,7 @@ import AddActivitySheet from '../components/AddActivitySheet';
 import { useNavigation } from '@react-navigation/native';
 import { openTomorrow } from '../utils/openTomorrow';
 
-const SELECT_INSTRUCTION = '활동을 길게 누른 뒤 시간을 탭하세요';
+const SELECT_INSTRUCTION = '시간을 탭하거나, 활동을 길게 눌러 골라요';
 const COMPACT_SELECT_INSTRUCTION = '활동을 탭한 뒤 시간을 탭하세요';
 const PAST_EMPTY_TITLE = '일정이 없었어요';
 const PAST_EMPTY_MESSAGE = '지난 날은 바꿀 수 없어요';
@@ -83,9 +83,13 @@ function PhoneEmpty({
 }
 
 /** 「내일 준비」 action. Its own row under the date navigation, so it never reads as a date chip. */
-function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align?: 'end' }) {
+function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align?: 'end' | 'inline' }) {
   return (
-    <View style={[styles.tomorrowPrepRow, align === 'end' && styles.tomorrowPrepRowEnd]}>
+    <View style={[
+      styles.tomorrowPrepRow,
+      align === 'end' && styles.tomorrowPrepRowEnd,
+      align === 'inline' && styles.tomorrowPrepRowInline,
+    ]}>
       <Pressable
         testID="plan-tomorrow-chip"
         onPress={onPress}
@@ -128,6 +132,8 @@ export default function PlanScheduleScreen() {
   const [viewMode, setViewMode] = useState<'summary' | 'timeline'>('timeline');
   const [draggingActivity, setDraggingActivity] = useState<Activity | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Slot time (minutes) the add sheet opens with; null = the sheet's own default. */
+  const [sheetStart, setSheetStart] = useState<number | null>(null);
   const navigation = useNavigation();
 
   const currentSchedule = getScheduleForDate(selectedDate);
@@ -197,10 +203,11 @@ export default function PlanScheduleScreen() {
   const pickerActivities = useMemo(() => orderByUsage(activities, schedules), [activities, schedules]);
 
   const openTomorrowPrep = () => {
-    // Focus Today first, then open the sheet Today registered.
+    // Today hosts the sheet (the only seal path) and an inactive tab cannot present
+    // a Modal, so focus Today for the sheet; closing it brings the user back to 계획.
     // Do not move the plan tab's selected date, and do not seal from here.
     navigation.navigate('Today' as never);
-    openTomorrow();
+    openTomorrow({ returnTo: 'PlanSchedule' });
   };
 
   const handleDateChange = (direction: 'prev' | 'next') => {
@@ -266,8 +273,16 @@ export default function PlanScheduleScreen() {
         ]
       );
     } else {
-      Alert.alert('안내', isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
+      // Nothing picked yet: open the activity picker at this slot's time (no dead-end alert).
+      const [h, m] = time.split(':').map(Number);
+      setSheetStart(h * 60 + m);
+      setSheetOpen(true);
     }
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setSheetStart(null);
   };
 
   const handleCancelDrag = () => {
@@ -285,7 +300,7 @@ export default function PlanScheduleScreen() {
     ? '원하는 시간을 탭하세요'
     : (isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
 
-  const dateButtonSize = isCompact ? 44 : 56;
+  const dateButtonSize = isCompact ? 44 : 48;
 
   const renderActivityCards = (variant: 'list' | 'chip') => (
     activities.map((activity) => (
@@ -343,6 +358,8 @@ export default function PlanScheduleScreen() {
               if (draggingActivity) {
                 addScheduleItem(selectedDate, draggingActivity, '09:00');
                 setDraggingActivity(null);
+              } else {
+                setSheetOpen(true);
               }
             }}
           >
@@ -356,8 +373,8 @@ export default function PlanScheduleScreen() {
               draggingActivity && styles.dropZoneTextActive
             ]}>
               {draggingActivity
-                ? `${draggingActivity.name}을(를) 추가하려면 여기를 탭하세요`
-                : '활동을 길게 누른 뒤 여기를 탭하세요'
+                ? `「${draggingActivity.name}」 넣으려면 여기를 탭하세요`
+                : '+ 활동 추가'
               }
             </Text>
           </Pressable>
@@ -366,7 +383,7 @@ export default function PlanScheduleScreen() {
             style={styles.scheduleItemsList}
             contentContainerStyle={[
               styles.scheduleItemsListContent,
-              { paddingBottom: scrollEndPadding },
+              { paddingBottom: space },
             ]}
             showsVerticalScrollIndicator={false}
           >
@@ -388,7 +405,7 @@ export default function PlanScheduleScreen() {
         onRemoveItem={removeItem}
         readOnly={!canEdit}
         draggingActivity={draggingActivity}
-        contentPaddingBottom={scrollEndPadding}
+        contentPaddingBottom={space}
         showNowLine={isToday(toLocalDateString(selectedDate))}
         initialScrollTime={isToday(toLocalDateString(selectedDate)) ? undefined : '07:00'}
       />
@@ -407,7 +424,7 @@ export default function PlanScheduleScreen() {
           }
         ]}>
           <Text style={styles.draggingText}>
-            {draggingActivity.name}을(를) 타임라인에서 탭하세요
+            「{draggingActivity.name}」 넣을 시간을 탭하세요
           </Text>
           <Pressable
             style={({ pressed }) => [
@@ -578,7 +595,7 @@ export default function PlanScheduleScreen() {
               <MaterialIcons name="chevron-right" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
-          <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="end" />
+          <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="inline" />
           </View>
         </View>
       )}
@@ -689,19 +706,11 @@ export default function PlanScheduleScreen() {
               </View>
             )}
           </View>
-          <AddActivitySheet
-            visible={sheetOpen}
-            activities={pickerActivities}
-            items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
-            nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
-            onClose={() => setSheetOpen(false)}
-            onSave={saveFromSheet}
-            onManageActivities={() => { setSheetOpen(false); navigation.navigate('Activities' as never); }}
-          />
         </Animated.ScrollView>
         </Animated.View>
       ) : (
-        <View style={[styles.content, { padding: space, gap: space }]}>
+        // Bottom padding keeps both panels above the floating tab bar.
+        <View style={[styles.content, { padding: space, gap: space, paddingBottom: tabBarOffset + 8 }]}>
           <View style={[styles.activityListPanel, { padding: 24 }]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
@@ -713,7 +722,7 @@ export default function PlanScheduleScreen() {
             </View>
             <ScrollView
               style={styles.activityList}
-              contentContainerStyle={{ paddingBottom: scrollEndPadding }}
+              contentContainerStyle={{ paddingBottom: space }}
               showsVerticalScrollIndicator={false}
             >
               {activities.length === 0 ? (
@@ -831,6 +840,16 @@ export default function PlanScheduleScreen() {
           </View>
         </View>
       )}
+      <AddActivitySheet
+        visible={sheetOpen}
+        activities={pickerActivities}
+        items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
+        nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
+        startSeed={sheetStart}
+        onClose={closeSheet}
+        onSave={saveFromSheet}
+        onManageActivities={() => { closeSheet(); navigation.navigate('Activities' as never); }}
+      />
     </ScreenContainer>
   );
 }
@@ -905,8 +924,11 @@ const styles = StyleSheet.create({
     gap: 8,
     flexShrink: 1,
   },
+  // Tablet header is one row: title · ‹ date › · 내일 준비.
   tabletDateColumn: {
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
   },
   headerInline: {
     flexDirection: 'row',
@@ -925,6 +947,9 @@ const styles = StyleSheet.create({
   },
   tomorrowPrepRowEnd: {
     alignItems: 'flex-end',
+  },
+  tomorrowPrepRowInline: {
+    marginTop: 0,
   },
   tomorrowPrepButton: {
     minHeight: MIN_TOUCH_TARGET,

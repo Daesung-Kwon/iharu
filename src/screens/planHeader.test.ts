@@ -48,6 +48,8 @@ describe('plan header metrics', () => {
       assert.equal(planCollapseDistance(metrics), 0);
       assert.equal(metrics.accessoryHeight, 0);
       assert.ok(metrics.expandedHeight <= 140, `${width}x${height} header ${metrics.expandedHeight}`);
+      // One row: title, date navigation and 내일 준비 share it (no second 내일 준비 row).
+      assert.ok(metrics.expandedHeight <= 90, `${width}x${height} one-row header ${metrics.expandedHeight}`);
     }
   });
 
@@ -64,6 +66,7 @@ describe('plan header metrics', () => {
     const tablet = planHeaderMetrics(inputFor(1180, 820));
     const bottom = tablet.insetTop + tablet.expandedHeight;
     assert.ok(planDragToastTop(bottom) >= bottom);
-    assert.notEqual(planDragToastTop(bottom), 120);
+    // Derived from the header bottom (the one-row tablet header can land on 120 by coincidence).
+    assert.equal(planDragToastTop(bottom), bottom + 12);
   });
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getItemSpan, layoutTimelineItems, minuteToY, TimelineGrid } from './timelineLayout';
+import { getItemSpan, layoutTimelineItems, minuteToY, timelineHourRange, TimelineGrid } from './timelineLayout';
 
 const grid: TimelineGrid = { startHour: 0, endHour: 24, slotMinutes: 30, slotHeight: 80 };
 const at = (id: string, startTime: string, endTime?: string, durationMinutes?: number) =>
@@ -52,4 +52,13 @@ test('overlapping items get side-by-side lanes; touching items do not', () => {
   assert.deepEqual([byId.b.lane, byId.b.laneCount], [1, 2]);
   assert.deepEqual([byId.c.lane, byId.c.laneCount], [1, 2]);
   assert.deepEqual([byId.d.lane, byId.d.laneCount], [0, 1]);
+});
+
+test('timeline shows 06~22 by default and widens to whole hours for outside items', () => {
+  assert.deepEqual(timelineHourRange([], 6, 22), { startHour: 6, endHour: 22 });
+  assert.deepEqual(timelineHourRange([{ id: 'a', startTime: '09:00', endTime: '10:00' }], 6, 22), { startHour: 6, endHour: 22 });
+  assert.deepEqual(timelineHourRange([{ id: 'a', startTime: '05:30', endTime: '06:10' }], 6, 22), { startHour: 5, endHour: 22 });
+  assert.deepEqual(timelineHourRange([{ id: 'a', startTime: '21:30', endTime: '22:30' }], 6, 22), { startHour: 6, endHour: 23 });
+  assert.deepEqual(timelineHourRange([{ id: 'a', startTime: '23:00', durationMinutes: 120 }], 6, 22), { startHour: 6, endHour: 24 });
+  assert.deepEqual(timelineHourRange([{ id: 'a', startTime: '00:15', endTime: '00:45' }], 6, 22), { startHour: 0, endHour: 22 });
 });

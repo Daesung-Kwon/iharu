@@ -4,10 +4,13 @@
 
 // 타임라인 설정
 export const TIMELINE_CONFIG = {
-  START_HOUR: 0, // 00:00
-  END_HOUR: 24, // 24:00
+  START_HOUR: 0, // 00:00, earliest an item can widen the grid to
+  END_HOUR: 24, // 24:00, latest an item can widen the grid to
+  /** Shown by default: a child's waking day. Items outside widen it (timelineHourRange). */
+  DEFAULT_START_HOUR: 6,
+  DEFAULT_END_HOUR: 22,
   INTERVAL_MINUTES: 30, // 30분 단위
-  SLOT_HEIGHT: 80, // 30분당 높이 (px)
+  SLOT_HEIGHT: 60, // 30분당 높이 (px)
 } as const;
 
 // Legacy size classes. Layout tier no longer uses the 768 short side;

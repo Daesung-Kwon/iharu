@@ -111,9 +111,19 @@ export function todayUsesWideAccessory(input: { isPhone: boolean; isLandscape?: 
   return !input.isPhone && input.isLandscape === true;
 }
 
-/** Date picker beside the week summary. The picker's extra top margin is dropped. */
+/**
+ * Landscape tablet: the full week strip (‹ week › and all 7 days, evenly sized).
+ * It replaces the scrolling date picker there, so no date card is ever clipped.
+ */
 export function todayWideAccessoryRowHeight(): number {
-  return Math.max(horizontalDatePickerHeight(), weekStripBlock(false, false));
+  return weekStripBlock(true, false);
+}
+
+/** Landscape tablet body: two columns (summary | list) instead of the 720pt column. */
+export const TODAY_WIDE_COLUMN_MAX = 1120;
+
+export function todayWideColumnStyle(): { maxWidth: number; width: '100%'; alignSelf: 'center' } {
+  return { maxWidth: TODAY_WIDE_COLUMN_MAX, width: '100%', alignSelf: 'center' };
 }
 
 const WIDE_PADDING_TOP = 12;

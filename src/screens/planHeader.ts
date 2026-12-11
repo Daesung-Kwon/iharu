@@ -20,7 +20,7 @@ export const PLAN_DATE_ROW = MIN_TOUCH_TARGET;
 export const PLAN_TOMORROW_PREP_GAP = 6;
 export const PLAN_TOMORROW_PREP_ROW = PLAN_TOMORROW_PREP_GAP + MIN_TOUCH_TARGET;
 /** Tablet date buttons are 56pt. The one-line header fits that row. */
-export const PLAN_TABLET_DATE_ROW = 56;
+export const PLAN_TABLET_DATE_ROW = 48;
 export const PLAN_TABLET_PAD_V = 12;
 export const PLAN_ACCESSORY_FADE_AT = 0.75;
 export const PLAN_PAST_NOTICE_HEIGHT = 48;
@@ -53,8 +53,9 @@ export function planHeaderMetrics(input: PlanHeaderInput): PlanHeaderMetrics {
   const dateRow = input.isPhone ? PLAN_DATE_ROW : PLAN_TABLET_DATE_ROW;
   const accessory = input.showPastNotice ? PLAN_PAST_NOTICE_HEIGHT : 0;
   if (!input.isPhone) {
-    const row = Math.max(title, dateRow);
-    const height = PLAN_TABLET_PAD_V * 2 + row + PLAN_TOMORROW_PREP_ROW + PLAN_HEADER_BORDER * 2;
+    // One row on tablets: title, date navigation and 내일 준비 side by side.
+    const row = Math.max(title, dateRow, MIN_TOUCH_TARGET);
+    const height = PLAN_TABLET_PAD_V * 2 + row + PLAN_HEADER_BORDER * 2;
     return {
       collapses: false,
       expandedHeight: height,
