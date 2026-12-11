@@ -70,6 +70,8 @@ export const SealButtonColors = {
  */
 export const TabBarColors = {
   bar: 'rgba(255, 255, 255, 0.75)',
+  /** Android draws no blur, so list content shows through 0.75. Nearly opaque instead. */
+  barAndroid: 'rgba(255, 255, 255, 0.96)',
   activePill: BrandAccent.soft,
   activeIcon: BrandAccent.text,
   activeLabel: BrandAccent.text,

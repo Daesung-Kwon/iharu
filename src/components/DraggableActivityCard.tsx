@@ -141,7 +141,10 @@ export default function DraggableActivityCard({
                     <View style={[styles.infoContainer, isChip && styles.chipInfo]}>
                         <Text
                             style={[styles.name, isChip && styles.chipName]}
-                            numberOfLines={isChip ? 1 : 2}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
                             lineBreakStrategyIOS="hangul-word"
                         >
                             {activity.name}

@@ -249,7 +249,7 @@ const tabBarStyles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 16,
     borderRadius: 24, // 둥근 모서리 (rounded-3xl)
-    backgroundColor: TabBarColors.bar,
+    backgroundColor: Platform.OS === 'android' ? TabBarColors.barAndroid : TabBarColors.bar,
     // Strong floating shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },

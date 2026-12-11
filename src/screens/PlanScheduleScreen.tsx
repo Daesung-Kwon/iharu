@@ -19,7 +19,7 @@ import { Activity } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
-import CollapsingHeaderBar from '../components/CollapsingHeaderBar';
+import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingHeaderBar';
 import {
   PLAN_ACCESSORY_FADE_AT,
   PLAN_LARGE_TITLE,
@@ -407,6 +407,7 @@ export default function PlanScheduleScreen() {
       )}
 
       {isCompact ? (
+        <View style={styles.phoneHeaderHost} pointerEvents="box-none">
         <CollapsingHeaderBar
           testID="plan-header"
           metrics={headerMetrics}
@@ -505,6 +506,7 @@ export default function PlanScheduleScreen() {
             </View>
           ) : undefined}
         />
+        </View>
       ) : (
         // Full width on purpose: this row spans the two panels, not the 720pt column.
         <View
@@ -827,6 +829,12 @@ export default function PlanScheduleScreen() {
 }
 
 const styles = StyleSheet.create({
+  // In-flow, zero height: the absolute bar then starts below the safe-area padding.
+  phoneHeaderHost: {
+    height: 0,
+    zIndex: 2,
+    elevation: HEADER_ELEVATION,
+  },
   container: {
     flex: 1,
     backgroundColor: SoftPopColors.background,

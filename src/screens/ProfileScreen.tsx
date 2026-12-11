@@ -61,7 +61,7 @@ import LicenseModal from '../components/LicenseModal';
 import { SoftPopColors } from '../constants/theme';
 import { contentColumnStyle, getClayShadow, useLayout } from '../hooks/useLayout';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
-import CollapsingHeaderBar from '../components/CollapsingHeaderBar';
+import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingHeaderBar';
 import {
   SETTINGS_BAR_TITLE,
   settingsAppHeaderEstimate,
@@ -681,7 +681,12 @@ export default function ProfileScreen() {
       <>
       <Animated.View
         pointerEvents={settingsCollapse.compactActive ? 'box-none' : 'none'}
-        style={{ opacity: settingsCollapse.motionProgress }}
+        style={{
+          opacity: settingsCollapse.motionProgress,
+          // Paint above the scroll view that follows (a sibling wins without a zIndex).
+          zIndex: 2,
+          elevation: HEADER_ELEVATION,
+        }}
       >
         <CollapsingHeaderBar
           testID="settings-header"
