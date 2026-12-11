@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useCallback, useRef, useReducer, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert, Switch, Image, Platform, AppState, Linking, Animated } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { IhIcon } from '../components/icons/IhIcon';
 import type { IhIconName } from '../components/icons/ihIconPaths';
@@ -59,7 +59,16 @@ import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
 import LicenseModal from '../components/LicenseModal';
 import { SoftPopColors } from '../constants/theme';
-import { getClayShadow, useLayout } from '../hooks/useLayout';
+import { contentColumnStyle, getClayShadow, useLayout } from '../hooks/useLayout';
+import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
+import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingHeaderBar';
+import {
+  SETTINGS_BAR_TITLE,
+  settingsAppHeaderEstimate,
+  settingsShouldSnap,
+  settingsStickyDistance,
+  settingsStickyMetrics,
+} from './settingsHeader';
 import { getVisibleAreaPaddingBottom } from '../utils/safeArea';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { readLaunchSheet, readLaunchTab } from '../navigation/tabDeepLink';
@@ -87,7 +96,16 @@ function SettingsIcon({
 
 export default function ProfileScreen() {
   const isFocused = useIsFocused();
-  const { isCompact, isLandscape, space, scrollEndPadding, tabBarOffset, bottomChrome, cardRadius } = useLayout();
+  const { width, isCompact, isLandscape, space, scrollEndPadding, tabBarOffset, bottomChrome, cardRadius } = useLayout();
+  const headerEstimate = settingsAppHeaderEstimate(space);
+  const [measuredHeader, setMeasuredHeader] = useState<{ y: number; height: number } | null>(null);
+  const headerBox = measuredHeader ?? headerEstimate;
+  const stickyMetrics = settingsStickyMetrics({ space, cardRadius });
+  const stickyDistance = settingsStickyDistance(headerBox.y, headerBox.height, stickyMetrics.compactHeight);
+  const settingsCollapse = useCollapsingHeader({
+    distance: stickyDistance,
+    snapLayout: settingsShouldSnap(stickyDistance),
+  });
   const { resetActivities, reloadFromStorage: reloadActivities } = useActivity();
   const { resetSchedules, schedules, reloadFromStorage: reloadSchedules, todayKey } = useSchedule();
   const weekly = useWeeklyPromise();
@@ -660,17 +678,70 @@ export default function ProfileScreen() {
           </Pressable>
         </Pressable>
       ) : (
-      <ScrollView
-        ref={settingsScrollRef}
+      <>
+      <Animated.View
+        pointerEvents={settingsCollapse.compactActive ? 'box-none' : 'none'}
+        style={{
+          opacity: settingsCollapse.motionProgress,
+          // Paint above the scroll view that follows (a sibling wins without a zIndex).
+          zIndex: 2,
+          elevation: HEADER_ELEVATION,
+        }}
+      >
+        <CollapsingHeaderBar
+          testID="settings-header"
+          metrics={stickyMetrics}
+          expandedHeight={stickyMetrics.expandedHeight}
+          accessoryHeight={0}
+          shadow={getClayShadow(true)}
+          heightProgress={settingsCollapse.heightProgress}
+          motionProgress={settingsCollapse.motionProgress}
+          compactActive={false}
+          faded={false}
+          pinTitle
+          columnMaxWidth={contentColumnStyle(width)?.maxWidth}
+          large={(
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={styles.settingsBarTitle}
+            >
+              {SETTINGS_BAR_TITLE}
+            </Text>
+          )}
+        />
+      </Animated.View>
+      <Animated.ScrollView
+        ref={(node) => {
+          const view = node as ScrollView | null;
+          settingsScrollRef.current = view;
+          settingsCollapse.scrollRef.current = view;
+        }}
         style={styles.scrollView}
         contentContainerStyle={[
           styles.content,
           { padding: space, paddingBottom: scrollEndPadding },
+          contentColumnStyle(width),
         ]}
         showsVerticalScrollIndicator={false}
+        onScroll={settingsCollapse.onScroll}
+        onScrollEndDrag={settingsCollapse.onScrollEndDrag}
+        onMomentumScrollEnd={settingsCollapse.onMomentumScrollEnd}
+        scrollEventThrottle={settingsCollapse.scrollEventThrottle}
       >
         {/* 앱 정보 카드 */}
-        <View style={[styles.appHeader, getClayShadow(isCompact), { borderRadius: cardRadius, padding: space }]}>
+        <View
+          onLayout={(event) => {
+            const next = {
+              y: event.nativeEvent.layout.y,
+              height: event.nativeEvent.layout.height,
+            };
+            setMeasuredHeader((prev) => (
+              prev && prev.y === next.y && prev.height === next.height ? prev : next
+            ));
+          }}
+          style={[styles.appHeader, getClayShadow(isCompact), { borderRadius: cardRadius, padding: space }]}
+        >
           <Image
             source={require('../../assets/icon.png')}
             style={styles.appHeaderIcon}
@@ -967,7 +1038,8 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      </>
       )}
 
 
@@ -1083,6 +1155,12 @@ const styles = StyleSheet.create({
   },
   appHeaderName: {
     fontSize: 24,
+    color: SoftPopColors.text,
+    fontFamily: 'BMJUA',
+  },
+  settingsBarTitle: {
+    fontSize: 20,
+    lineHeight: 28,
     color: SoftPopColors.text,
     fontFamily: 'BMJUA',
   },

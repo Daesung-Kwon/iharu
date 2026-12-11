@@ -4,8 +4,8 @@
  * Soft Pop 3D (Claymorphism) 디자인 적용
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform } from 'react-native';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform, Animated } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useActivity } from '../contexts/ActivityContext';
@@ -18,6 +18,17 @@ import TimelineViewV2 from '../components/TimelineViewV2';
 import { Activity } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
+import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingHeaderBar';
+import {
+  PLAN_ACCESSORY_FADE_AT,
+  PLAN_LARGE_TITLE,
+  PLAN_TOMORROW_PREP_GAP,
+  planCollapseDistance,
+  planDragToastTop,
+  planHeaderMetrics,
+  planTitleLine,
+} from './planHeader';
 import { isToday } from '../utils/statsUtils';
 import { toLocalDateString } from '../utils/dateUtils';
 import {
@@ -33,7 +44,7 @@ import AddActivitySheet from '../components/AddActivitySheet';
 import { useNavigation } from '@react-navigation/native';
 import { openTomorrow } from '../utils/openTomorrow';
 
-const SELECT_INSTRUCTION = '활동을 길게 누른 뒤 시간을 탭하세요';
+const SELECT_INSTRUCTION = '시간을 탭하거나, 활동을 길게 눌러 골라요';
 const COMPACT_SELECT_INSTRUCTION = '활동을 탭한 뒤 시간을 탭하세요';
 const PAST_EMPTY_TITLE = '일정이 없었어요';
 const PAST_EMPTY_MESSAGE = '지난 날은 바꿀 수 없어요';
@@ -71,6 +82,28 @@ function PhoneEmpty({
   );
 }
 
+/** 「내일 준비」 action. Its own row under the date navigation, so it never reads as a date chip. */
+function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align?: 'end' | 'inline' }) {
+  return (
+    <View style={[
+      styles.tomorrowPrepRow,
+      align === 'end' && styles.tomorrowPrepRowEnd,
+      align === 'inline' && styles.tomorrowPrepRowInline,
+    ]}>
+      <Pressable
+        testID="plan-tomorrow-chip"
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="내일 준비 열기"
+        style={({ pressed }) => [styles.tomorrowPrepButton, pressed && styles.dateButtonPressed]}
+      >
+        <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
+        <Text style={styles.tomorrowPrepText}>내일 준비</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function PlanScheduleScreen() {
   const {
     width,
@@ -82,6 +115,7 @@ export default function PlanScheduleScreen() {
     scrollEndPadding,
     cardRadius,
     isSmallPhone,
+    cardPad,
   } = useLayout();
   const clayShadow = getClayShadow(isCompact);
   const { activities } = useActivity();
@@ -98,6 +132,8 @@ export default function PlanScheduleScreen() {
   const [viewMode, setViewMode] = useState<'summary' | 'timeline'>('timeline');
   const [draggingActivity, setDraggingActivity] = useState<Activity | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Slot time (minutes) the add sheet opens with; null = the sheet's own default. */
+  const [sheetStart, setSheetStart] = useState<number | null>(null);
   const navigation = useNavigation();
 
   const currentSchedule = getScheduleForDate(selectedDate);
@@ -105,6 +141,40 @@ export default function PlanScheduleScreen() {
   // Past days are read-only, like the Today tab. Today itself (even items
   // whose time has passed) and future days stay editable.
   const canEdit = isPlanDayEditable(selectedDate);
+  const showPastNotice = !canEdit;
+  const headerMetrics = planHeaderMetrics({
+    isPhone: isCompact,
+    space,
+    cardPad,
+    cardRadius,
+    titleSize,
+    showPastNotice,
+  });
+  const collapse = useCollapsingHeader({
+    distance: headerMetrics.collapses ? planCollapseDistance(headerMetrics) : 1,
+    fadeAt: headerMetrics.accessoryHeight > 0 ? PLAN_ACCESSORY_FADE_AT : undefined,
+    snapLayout: false,
+  });
+  const headerOffset = useMemo(
+    () => collapse.heightProgress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [
+        headerMetrics.insetTop + headerMetrics.expandedHeight,
+        headerMetrics.insetTop + headerMetrics.compactHeight,
+      ],
+    }),
+    [
+      collapse.heightProgress,
+      headerMetrics.insetTop,
+      headerMetrics.expandedHeight,
+      headerMetrics.compactHeight,
+    ],
+  );
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const onHeaderLayout = useCallback((height: number, y = 0) => {
+    const next = Math.round(y + height);
+    setHeaderBottom((prev) => (prev === next ? prev : next));
+  }, []);
 
   useEffect(() => {
     if (!canEdit) {
@@ -133,10 +203,11 @@ export default function PlanScheduleScreen() {
   const pickerActivities = useMemo(() => orderByUsage(activities, schedules), [activities, schedules]);
 
   const openTomorrowPrep = () => {
-    // Focus Today first, then open the sheet Today registered.
+    // Today hosts the sheet (the only seal path) and an inactive tab cannot present
+    // a Modal, so focus Today for the sheet; closing it brings the user back to 계획.
     // Do not move the plan tab's selected date, and do not seal from here.
     navigation.navigate('Today' as never);
-    openTomorrow();
+    openTomorrow({ returnTo: 'PlanSchedule' });
   };
 
   const handleDateChange = (direction: 'prev' | 'next') => {
@@ -202,8 +273,16 @@ export default function PlanScheduleScreen() {
         ]
       );
     } else {
-      Alert.alert('안내', isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
+      // Nothing picked yet: open the activity picker at this slot's time (no dead-end alert).
+      const [h, m] = time.split(':').map(Number);
+      setSheetStart(h * 60 + m);
+      setSheetOpen(true);
     }
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setSheetStart(null);
   };
 
   const handleCancelDrag = () => {
@@ -221,7 +300,7 @@ export default function PlanScheduleScreen() {
     ? '원하는 시간을 탭하세요'
     : (isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
 
-  const dateButtonSize = isCompact ? 44 : 56;
+  const dateButtonSize = isCompact ? 44 : 48;
 
   const renderActivityCards = (variant: 'list' | 'chip') => (
     activities.map((activity) => (
@@ -279,6 +358,8 @@ export default function PlanScheduleScreen() {
               if (draggingActivity) {
                 addScheduleItem(selectedDate, draggingActivity, '09:00');
                 setDraggingActivity(null);
+              } else {
+                setSheetOpen(true);
               }
             }}
           >
@@ -292,8 +373,8 @@ export default function PlanScheduleScreen() {
               draggingActivity && styles.dropZoneTextActive
             ]}>
               {draggingActivity
-                ? `${draggingActivity.name}을(를) 추가하려면 여기를 탭하세요`
-                : '활동을 길게 누른 뒤 여기를 탭하세요'
+                ? `「${draggingActivity.name}」 넣으려면 여기를 탭하세요`
+                : '+ 활동 추가'
               }
             </Text>
           </Pressable>
@@ -302,7 +383,7 @@ export default function PlanScheduleScreen() {
             style={styles.scheduleItemsList}
             contentContainerStyle={[
               styles.scheduleItemsListContent,
-              { paddingBottom: scrollEndPadding },
+              { paddingBottom: space },
             ]}
             showsVerticalScrollIndicator={false}
           >
@@ -324,7 +405,7 @@ export default function PlanScheduleScreen() {
         onRemoveItem={removeItem}
         readOnly={!canEdit}
         draggingActivity={draggingActivity}
-        contentPaddingBottom={scrollEndPadding}
+        contentPaddingBottom={space}
         showNowLine={isToday(toLocalDateString(selectedDate))}
         initialScrollTime={isToday(toLocalDateString(selectedDate)) ? undefined : '07:00'}
       />
@@ -337,13 +418,13 @@ export default function PlanScheduleScreen() {
         <View style={[
           styles.draggingIndicator,
           {
-            top: isCompact ? 72 : 120,
+            top: planDragToastTop(headerBottom || headerMetrics.insetTop + headerMetrics.expandedHeight),
             left: Math.max(20, (width - Math.min(width - 40, 400)) / 2),
             width: Math.min(width - 40, 400),
           }
         ]}>
           <Text style={styles.draggingText}>
-            {draggingActivity.name}을(를) 타임라인에서 탭하세요
+            「{draggingActivity.name}」 넣을 시간을 탭하세요
           </Text>
           <Pressable
             style={({ pressed }) => [
@@ -361,24 +442,32 @@ export default function PlanScheduleScreen() {
         </View>
       )}
 
-      <View style={[
-        styles.header,
-        clayShadow,
-        {
-          padding: space,
-          paddingBottom: isCompact ? 12 : 20,
-          marginHorizontal: space,
-          marginTop: space,
-          borderRadius: cardRadius,
-        },
-      ]}>
-        <Text style={[
-          styles.title,
-          { fontSize: titleSize, lineHeight: titleSize + 8 },
-        ]}>
-          일정 만들기
-        </Text>
-        <View style={styles.dateSelector}>
+      {isCompact ? (
+        <View style={styles.phoneHeaderHost} pointerEvents="box-none">
+        <CollapsingHeaderBar
+          testID="plan-header"
+          metrics={headerMetrics}
+          expandedHeight={headerMetrics.expandedHeight}
+          accessoryHeight={headerMetrics.accessoryHeight}
+          shadow={clayShadow}
+          heightProgress={collapse.heightProgress}
+          motionProgress={collapse.motionProgress}
+          compactActive={collapse.compactActive}
+          faded={collapse.faded}
+          onBarLayout={(height) => onHeaderLayout(height)}
+          large={(
+            <Text
+              testID="plan-header-title"
+              accessibilityRole={collapse.compactActive ? undefined : 'header'}
+              numberOfLines={1}
+              style={[styles.title, styles.titleInline, { fontSize: titleSize, lineHeight: planTitleLine(titleSize) }]}
+            >
+              {PLAN_LARGE_TITLE}
+            </Text>
+          )}
+          body={(
+            <>
+            <View style={styles.dateSelector}>
           <Pressable
             style={({ pressed }) => [
               styles.dateButton,
@@ -395,22 +484,13 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
           <View style={styles.dateLabel}>
-            <Text style={[styles.dateText, isCompact && styles.dateTextCompact]}>
+            <Text numberOfLines={1} style={[styles.dateText, isCompact && styles.dateTextCompact]}>
               {selectedDate.toLocaleDateString('ko-KR', {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
               })}
             </Text>
-            <Pressable
-              testID="plan-tomorrow-chip"
-              onPress={openTomorrowPrep}
-              accessibilityRole="button"
-              accessibilityLabel="내일"
-              style={({ pressed }) => [styles.tomorrowChip, pressed && styles.dateButtonPressed]}
-            >
-              <Text style={styles.tomorrowChipText}>내일</Text>
-            </Pressable>
           </View>
           <Pressable
             style={({ pressed }) => [
@@ -428,10 +508,100 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
         </View>
-      </View>
+        <PlanTomorrowPrepButton onPress={openTomorrowPrep} />
+          </>
+          )}
+          accessory={showPastNotice ? (
+            <View style={styles.pastNotice}>
+              <MaterialIcons name="lock-outline" size={18} color={SoftPopColors.textSecondary} />
+              <Text style={styles.pastNoticeText} numberOfLines={1}>{PAST_DAY_NOTICE}</Text>
+              {scheduleItems.length > 0 ? (
+                <Pressable
+                  style={({ pressed }) => [styles.pastNoticeAction, pressed && styles.dateButtonPressed]}
+                  onPress={handleCopyToToday}
+                  accessibilityLabel="이 일정을 오늘로 복사"
+                >
+                  <MaterialIcons name="content-copy" size={16} color={SoftPopColors.primary} />
+                  <Text style={styles.pastNoticeActionText}>오늘로 복사</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [styles.pastNoticeAction, pressed && styles.dateButtonPressed]}
+                  onPress={() => setSelectedDate(new Date())}
+                  accessibilityLabel="오늘로 이동"
+                >
+                  <Text style={styles.pastNoticeActionText}>오늘로 가기</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : undefined}
+        />
+        </View>
+      ) : (
+        // Full width on purpose: this row spans the two panels, not the 720pt column.
+        <View
+          testID="plan-header"
+          onLayout={(event) => onHeaderLayout(event.nativeEvent.layout.height, event.nativeEvent.layout.y)}
+          style={[
+            styles.header,
+            styles.headerInline,
+            clayShadow,
+            {
+              marginHorizontal: space,
+              marginTop: space,
+              paddingHorizontal: space,
+              borderRadius: cardRadius,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[styles.title, styles.titleInline, { flex: 1, fontSize: titleSize, lineHeight: planTitleLine(titleSize) }]}
+          >
+            {PLAN_LARGE_TITLE}
+          </Text>
+          <View style={styles.tabletDateColumn}>
+          <View style={styles.dateSelector}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.dateButton,
+                { width: dateButtonSize, height: dateButtonSize, borderRadius: dateButtonSize / 2 },
+                pressed && styles.dateButtonPressed,
+              ]}
+              onPress={() => handleDateChange('prev')}
+              accessibilityLabel="이전 날짜"
+            >
+              <MaterialIcons name="chevron-left" size={24} color={SoftPopColors.text} />
+            </Pressable>
+            <View style={styles.dateLabel}>
+              <Text numberOfLines={1} style={[styles.dateText, isCompact && styles.dateTextCompact]}>
+                {selectedDate.toLocaleDateString('ko-KR', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </Text>
+            </View>
+            <Pressable
+              style={({ pressed }) => [
+                styles.dateButton,
+                { width: dateButtonSize, height: dateButtonSize, borderRadius: dateButtonSize / 2 },
+                pressed && styles.dateButtonPressed,
+              ]}
+              onPress={() => handleDateChange('next')}
+              accessibilityLabel="다음 날짜"
+            >
+              <MaterialIcons name="chevron-right" size={24} color={SoftPopColors.text} />
+            </Pressable>
+          </View>
+          <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="inline" />
+          </View>
+        </View>
+      )}
 
-      {!canEdit && (
-        <View style={[styles.pastNotice, { marginHorizontal: space, marginTop: isCompact ? 8 : space }]}>
+      {!isCompact && !canEdit && (
+        <View style={[styles.pastNotice, { marginHorizontal: space, marginTop: space }]}>
           <MaterialIcons name="lock-outline" size={18} color={SoftPopColors.textSecondary} />
           <Text style={styles.pastNoticeText} numberOfLines={1}>{PAST_DAY_NOTICE}</Text>
           {scheduleItems.length > 0 ? (
@@ -458,7 +628,7 @@ export default function PlanScheduleScreen() {
       {isCompact ? (
         // Phones: time-ordered list + "+ 추가" sheet (no slot grid, so no partly covered dead slots).
         // Header with '+ 추가' is pinned above the scroll so it stays reachable with many items.
-        <View style={{ flex: 1 }}>
+        <Animated.View style={{ flex: 1, marginTop: headerOffset }}>
             <View style={[styles.panelHeader, styles.phonePinnedHeader, { marginHorizontal: space }]}>
               <Text style={styles.panelTitle}>
                 {scheduleItems.length > 0 ? `일정 ${scheduleItems.length}개, ${totalMinutes}분` : '일정표'}
@@ -488,12 +658,17 @@ export default function PlanScheduleScreen() {
                 </View>
               )}
             </View>
-        <ScrollView
+        <Animated.ScrollView
+          ref={collapse.scrollRef}
           style={styles.contentCompact}
           contentContainerStyle={[
             styles.contentCompactInner,
             { paddingHorizontal: space, gap: 12, paddingBottom: scrollEndPadding },
           ]}
+          onScroll={collapse.onScroll}
+          onScrollEndDrag={collapse.onScrollEndDrag}
+          onMomentumScrollEnd={collapse.onMomentumScrollEnd}
+          scrollEventThrottle={collapse.scrollEventThrottle}
         >
           <View style={[styles.schedulePanel, styles.schedulePanelCompact, { padding: space }]}>
             {scheduleItems.length === 0 && !canEdit ? (
@@ -531,19 +706,11 @@ export default function PlanScheduleScreen() {
               </View>
             )}
           </View>
-          <AddActivitySheet
-            visible={sheetOpen}
-            activities={pickerActivities}
-            items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
-            nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
-            onClose={() => setSheetOpen(false)}
-            onSave={saveFromSheet}
-            onManageActivities={() => { setSheetOpen(false); navigation.navigate('Activities' as never); }}
-          />
-        </ScrollView>
-        </View>
+        </Animated.ScrollView>
+        </Animated.View>
       ) : (
-        <View style={[styles.content, { padding: space, gap: space }]}>
+        // Bottom padding keeps both panels above the floating tab bar.
+        <View style={[styles.content, { padding: space, gap: space, paddingBottom: tabBarOffset + 8 }]}>
           <View style={[styles.activityListPanel, { padding: 24 }]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
@@ -555,6 +722,7 @@ export default function PlanScheduleScreen() {
             </View>
             <ScrollView
               style={styles.activityList}
+              contentContainerStyle={{ paddingBottom: space }}
               showsVerticalScrollIndicator={false}
             >
               {activities.length === 0 ? (
@@ -672,11 +840,27 @@ export default function PlanScheduleScreen() {
           </View>
         </View>
       )}
+      <AddActivitySheet
+        visible={sheetOpen}
+        activities={pickerActivities}
+        items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
+        nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
+        startSeed={sheetStart}
+        onClose={closeSheet}
+        onSave={saveFromSheet}
+        onManageActivities={() => { closeSheet(); navigation.navigate('Activities' as never); }}
+      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
+  // In-flow, zero height: the absolute bar then starts below the safe-area padding.
+  phoneHeaderHost: {
+    height: 0,
+    zIndex: 2,
+    elevation: HEADER_ELEVATION,
+  },
   container: {
     flex: 1,
     backgroundColor: SoftPopColors.background,
@@ -710,6 +894,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
     gap: 12,
   },
   dateButton: {
@@ -733,20 +918,52 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   dateLabel: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  tomorrowChip: {
-    minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: BrandAccent.soft,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    flexShrink: 1,
   },
-  tomorrowChipText: {
-    fontSize: 14,
-    color: SoftPopColors.text,
+  // Tablet header is one row: title · ‹ date › · 내일 준비.
+  tabletDateColumn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  headerInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 0,
+    paddingVertical: 12,
+  },
+  titleInline: {
+    flexShrink: 1,
+    marginBottom: 0,
+  },
+  tomorrowPrepRow: {
+    alignItems: 'center',
+    marginTop: PLAN_TOMORROW_PREP_GAP,
+  },
+  tomorrowPrepRowEnd: {
+    alignItems: 'flex-end',
+  },
+  tomorrowPrepRowInline: {
+    marginTop: 0,
+  },
+  tomorrowPrepButton: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: BrandAccent.soft,
+  },
+  tomorrowPrepText: {
+    fontSize: 15,
+    color: BrandAccent.text,
     fontFamily: 'BMJUA',
   },
   dateText: {
@@ -926,7 +1143,6 @@ const styles = StyleSheet.create({
   },
   activityListContent: {
     paddingVertical: 8,
-    paddingBottom: 60,
   },
   activityCardsWrapper: {
     gap: 12,
@@ -1231,7 +1447,6 @@ const styles = StyleSheet.create({
   },
   draggingIndicator: {
     position: 'absolute',
-    top: 120,
     backgroundColor: SoftPopColors.primary,
     borderRadius: 24,
     padding: 20,

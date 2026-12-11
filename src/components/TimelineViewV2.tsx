@@ -13,13 +13,15 @@ import IconTile from './IconTile';
 import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
 import { uiGlyph } from '../constants/activityIcons';
-import { layoutTimelineItems, minuteToY, slotOverlapsSpan, toMinutes } from '../utils/timelineLayout';
+import { layoutTimelineItems, minuteToY, slotOverlapsSpan, timelineHourRange, toMinutes } from '../utils/timelineLayout';
 
 // Gap between a block and the slot grid lines, and the smallest block we still draw (10-min items).
 const BLOCK_INSET = 4;
 const MIN_BLOCK_HEIGHT = 22;
 // timeLabel (80) + timelineContainer (32) + contentArea paddingLeft (12)
 const BLOCK_LAYER_LEFT = 124;
+// Blocks shorter than this (about 45 min) use the one-row layout so icon and text never overflow.
+const FULL_BLOCK_MIN_HEIGHT = 88;
 
 interface TimelineViewV2Props {
   scheduleItems: ScheduleItem[];
@@ -51,9 +53,23 @@ export default function TimelineViewV2({
     const tick = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(tick);
   }, [showNowLine]);
-  // 30분 단위로 타임라인 슬롯 생성 (00:00 ~ 23:30)
+  // 06:00~22:00 by default, widened to whole hours that cover every item.
+  const itemSpans = scheduleItems.map(item => ({
+    id: item.id,
+    startTime: item.startTime,
+    endTime: item.endTime,
+    durationMinutes: item.activity?.durationMinutes,
+  }));
+  const range = timelineHourRange(
+    itemSpans,
+    TIMELINE_CONFIG.DEFAULT_START_HOUR,
+    TIMELINE_CONFIG.DEFAULT_END_HOUR,
+    TIMELINE_CONFIG.START_HOUR,
+    TIMELINE_CONFIG.END_HOUR,
+  );
+  // 30분 단위로 타임라인 슬롯 생성
   const timeSlots: string[] = [];
-  for (let hour = TIMELINE_CONFIG.START_HOUR; hour < TIMELINE_CONFIG.END_HOUR; hour++) {
+  for (let hour = range.startHour; hour < range.endHour; hour++) {
     for (let minute = 0; minute < 60; minute += TIMELINE_CONFIG.INTERVAL_MINUTES) {
       const timeString = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
       timeSlots.push(timeString);
@@ -92,24 +108,16 @@ export default function TimelineViewV2({
   };
 
   const grid = {
-    startHour: TIMELINE_CONFIG.START_HOUR,
-    endHour: TIMELINE_CONFIG.END_HOUR,
+    startHour: range.startHour,
+    endHour: range.endHour,
     slotMinutes: TIMELINE_CONFIG.INTERVAL_MINUTES,
     slotHeight: TIMELINE_CONFIG.SLOT_HEIGHT,
   };
 
   // Items sit at their true minute offset (e.g. 15:50), not only on 30-minute slots.
   const blocks = useMemo(
-    () => layoutTimelineItems(
-      scheduleItems.map(item => ({
-        id: item.id,
-        startTime: item.startTime,
-        endTime: item.endTime,
-        durationMinutes: item.activity?.durationMinutes,
-      })),
-      grid,
-    ),
-    [scheduleItems],
+    () => layoutTimelineItems(itemSpans, grid),
+    [scheduleItems, range.startHour, range.endHour],
   );
   const itemById = new Map(scheduleItems.map(item => [item.id, item]));
 
@@ -123,13 +131,17 @@ export default function TimelineViewV2({
     return timeSlots.findIndex(slot => slot === time);
   };
 
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  // Outside the shown hours there is no line to draw (e.g. 23:00 on a 06~22 grid).
+  const nowVisible = showNowLine
+    && nowMinute >= range.startHour * 60 && nowMinute <= range.endHour * 60;
   const nowLineOffset = useMemo(() => {
-    if (!showNowLine) return 0;
-    return Math.max(0, minuteToY(now.getHours() * 60 + now.getMinutes(), grid));
-  }, [showNowLine, now]);
+    if (!nowVisible) return 0;
+    return Math.max(0, minuteToY(nowMinute, grid));
+  }, [nowVisible, nowMinute, range.startHour]);
 
   useEffect(() => {
-    const targetY = showNowLine
+    const targetY = nowVisible
       ? nowLineOffset - 160
       : Math.max(0, getTimeIndex(initialScrollTime) * TIMELINE_CONFIG.SLOT_HEIGHT - 160);
     const timer = setTimeout(() => {
@@ -139,7 +151,7 @@ export default function TimelineViewV2({
       });
     }, 100);
     return () => clearTimeout(timer);
-  }, [initialScrollTime, showNowLine, scheduleItems.length]);
+  }, [initialScrollTime, nowVisible, scheduleItems.length, range.startHour]);
 
   return (
     <ScrollView
@@ -152,7 +164,7 @@ export default function TimelineViewV2({
       showsVerticalScrollIndicator={true}
     >
       <View>
-      {showNowLine && (
+      {nowVisible && (
         <View pointerEvents="none" style={[styles.nowLine, { top: nowLineOffset }]}>
           <View style={styles.nowDot} />
           <View style={styles.nowHair} />
@@ -229,7 +241,7 @@ export default function TimelineViewV2({
           if (!scheduleItem) return null;
           const colorScheme = ActivityMaterialColors[scheduleItem.activity?.colorKey || 'blue'];
           const blockHeight = block.height;
-          const isShort = blockHeight < TIMELINE_CONFIG.SLOT_HEIGHT;
+          const isShort = blockHeight < FULL_BLOCK_MIN_HEIGHT;
           return (
             <View
               key={block.id}
@@ -257,14 +269,14 @@ export default function TimelineViewV2({
                   <View style={styles.scheduleEmojiWrapper}>
                     <ActivityIcon
                       activity={scheduleItem.activity}
-                      size={isShort ? 22 : 40}
+                      size={isShort ? 22 : 36}
                     />
                   </View>
                   <View style={[styles.scheduleInfo, isShort && styles.scheduleInfoShort]}>
                     <Text
                       style={[styles.scheduleName, isShort && styles.scheduleNameShort]}
                       // A block of one slot (30 min) or less only has room for one line.
-                      numberOfLines={blockHeight > TIMELINE_CONFIG.SLOT_HEIGHT ? 2 : 1}
+                      numberOfLines={blockHeight > TIMELINE_CONFIG.SLOT_HEIGHT * 2 ? 2 : 1}
                       ellipsizeMode="tail"
                       lineBreakStrategyIOS="hangul-word"
                     >
@@ -313,7 +325,7 @@ const styles = StyleSheet.create({
   nowLine: {
     position: 'absolute',
     left: 72,
-    right: 8,
+    right: 28,
     height: 2,
     backgroundColor: SoftPopColors.now,
     zIndex: 8,
@@ -335,7 +347,7 @@ const styles = StyleSheet.create({
   },
   nowLabel: {
     marginLeft: 6,
-    fontSize: 11,
+    fontSize: 13,
     color: SoftPopColors.now,
     fontFamily: 'BMJUA',
     marginTop: -8,
@@ -343,7 +355,7 @@ const styles = StyleSheet.create({
   timeSlot: {
     flexDirection: 'row',
     minHeight: TIMELINE_CONFIG.SLOT_HEIGHT,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   timeLabel: {
     width: 80,
@@ -363,10 +375,11 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   timelineDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: SoftPopColors.textSecondary,
+    opacity: 0.5,
     marginTop: 8,
     marginBottom: 4,
     // Soft shadow
@@ -377,6 +390,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   timelineDotActive: {
+    opacity: 1,
     backgroundColor: SoftPopColors.primary,
     width: 20,
     height: 20,
@@ -402,13 +416,14 @@ const styles = StyleSheet.create({
   contentArea: {
     flex: 1,
     paddingLeft: 12,
-    paddingTop: 4,
-    paddingBottom: 4,
+    paddingTop: 0,
+    paddingBottom: 0,
     justifyContent: 'flex-start',
   },
   scheduleBlock: {
     borderRadius: 24, // rounded-3xl
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderLeftWidth: 6,
     backgroundColor: SoftPopColors.white,
     borderWidth: 2,
@@ -502,35 +517,25 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
+  // Empty slot: a thin line with a quiet label. Still the whole row is a tap target.
   dropZone: {
     flex: 1,
-    borderWidth: 3,
-    borderColor: SoftPopColors.textSecondary,
-    borderStyle: 'dashed',
-    borderRadius: 24, // rounded-3xl
-    padding: 16,
+    borderTopWidth: 1,
+    borderColor: 'rgba(0, 0, 0, 0.08)',
+    borderRadius: 12,
+    paddingHorizontal: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: TIMELINE_CONFIG.SLOT_HEIGHT - 8,
-    backgroundColor: SoftPopColors.white,
-    // Soft floating effect
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    minHeight: TIMELINE_CONFIG.SLOT_HEIGHT - 4,
+    backgroundColor: 'transparent',
   },
   dropZonePressed: {
-    transform: [{ scale: 0.98 }],
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
-    elevation: 2,
+    backgroundColor: '#FFF3EE',
   },
   dropZoneActive: {
     backgroundColor: '#FFF0F0',
     borderColor: SoftPopColors.primary,
-    borderWidth: 4,
+    borderWidth: 2,
     borderStyle: 'solid',
     // Stronger shadow when active
     shadowColor: SoftPopColors.primary,
@@ -540,13 +545,15 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   dropZoneText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
     color: SoftPopColors.textSecondary,
+    opacity: 0.6,
     textAlign: 'center',
     fontFamily: 'BMJUA',
   },
   dropZoneTextActive: {
+    opacity: 1,
     color: SoftPopColors.primary,
     fontWeight: '700',
     fontSize: 16,
@@ -555,11 +562,12 @@ const styles = StyleSheet.create({
   dropZoneConflict: {
     backgroundColor: '#FFF0F0',
     borderColor: SoftPopColors.error,
-    borderWidth: 4,
+    borderWidth: 2,
     borderStyle: 'solid',
     opacity: 0.8,
   },
   dropZoneTextConflict: {
+    opacity: 1,
     color: SoftPopColors.error,
     fontWeight: '700',
     fontFamily: 'BMJUA',

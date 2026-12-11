@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toLocalDateString } from './dateUtils';
 import { tomorrowKeyFrom } from './planAhead';
-import { openTomorrow, registerOpenTomorrow, resetOpenTomorrowForTests } from './openTomorrow';
+import { openTomorrow, registerOpenTomorrow, resetOpenTomorrowForTests, takeTomorrowReturn } from './openTomorrow';
 import {
   DATE_ROLLED_TOAST,
   guardPlanClock,
@@ -114,11 +114,24 @@ test('the plan tab chip opens the shared tomorrow sheet and does not seal', () =
   const today = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
   const start = plan.indexOf('const openTomorrowPrep');
   const body = plan.slice(start, plan.indexOf('const handleDateChange'));
-  assert.ok(body.includes('openTomorrow()'));
+  assert.ok(body.includes("openTomorrow({ returnTo: 'PlanSchedule' })"));
+  assert.ok(today.includes('takeTomorrowReturn()'));
   assert.equal(body.includes('setSelectedDate'), false);
   assert.equal(plan.includes('seal('), false);
   assert.equal(today.match(/seal\(/g)?.length, 1);
   assert.ok(today.includes('registerOpenTomorrow'));
   assert.ok(today.includes('tomorrowKeyFrom(todayKey)'));
   assert.ok(plan.includes('testID="plan-tomorrow-chip"'));
+});
+
+test('the plan tab gets the user back after the tomorrow sheet closes', () => {
+  resetOpenTomorrowForTests();
+  const stop = registerOpenTomorrow(() => {});
+  assert.equal(openTomorrow({ returnTo: 'PlanSchedule' }), true);
+  assert.equal(takeTomorrowReturn(), 'PlanSchedule');
+  assert.equal(takeTomorrowReturn(), null);
+  openTomorrow();
+  assert.equal(takeTomorrowReturn(), null);
+  stop();
+  resetOpenTomorrowForTests();
 });

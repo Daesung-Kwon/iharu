@@ -36,7 +36,8 @@ import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
-import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { contentColumnStyle, getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
@@ -55,6 +56,7 @@ import {
   todayListPadding,
   todayScrollContentMinHeight,
   todayShowsCompletion,
+  todayUsesWideAccessory,
 } from './todayHeader';
 import {
   getNotificationPermissionStatus,
@@ -69,7 +71,9 @@ import {
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
 import { isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
-import { registerOpenTomorrow } from '../utils/openTomorrow';
+import { registerOpenTomorrow, takeTomorrowReturn } from '../utils/openTomorrow';
+import { remainingFirst } from '../utils/todayOrder';
+import { todayWideColumnStyle } from './todayHeader';
 import {
   guardPlanClock,
   prepSheetHost,
@@ -175,6 +179,16 @@ export default function TodayScreen() {
   const tomorrowLiveRef = useRef<{ activityId?: string; activity?: { id?: string } }[]>([]);
   const openTomorrowRef = useRef<() => void>(() => {});
   useEffect(() => registerOpenTomorrow(() => openTomorrowRef.current()), []);
+  // Opened from 계획: closing the sheet takes the user straight back there.
+  const prevSheetRef = useRef(sheet);
+  useEffect(() => {
+    const was = prevSheetRef.current;
+    prevSheetRef.current = sheet;
+    if (was && !sheet) {
+      const back = takeTomorrowReturn();
+      if (back) navigation.navigate(back);
+    }
+  }, [sheet]);
   const tomorrowOpen = sheet?.kind === 'tomorrow';
   const timeOpen = sheet?.kind === 'time';
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -671,21 +685,29 @@ export default function TodayScreen() {
   };
   const showPastBadge = !isPhone && isViewingPast;
   const showTodayButton = !isViewingToday;
+  const wideAccessory = todayUsesWideAccessory({ isPhone, isLandscape });
+  // Landscape tablet: two columns, and what is still to do leads the list.
+  const listItems = wideAccessory && !isViewingPast ? remainingFirst(sortedItems) : sortedItems;
+  const bodyColumn = wideAccessory ? todayWideColumnStyle() : contentColumnStyle(width);
+  // Landscape tablet: the balance moves to the left column so the header stays short
+  // and at least three upcoming items fit on an iPad mini.
+  const headerBalance = showBalance && !wideAccessory;
   const headerMetrics = todayCollapsingMetrics({
     isPhone,
     isSmallPhone,
     isCompact,
+    isLandscape,
     space,
     cardPad,
     cardRadius,
     titleSize,
     showPromise,
-    showBalance,
+    showBalance: headerBalance,
     showDatePicker,
     showPastBadge,
     showTodayButton,
   });
-  const accessoryKey = `${showPromise}:${showBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}`;
+  const accessoryKey = `${showPromise}:${headerBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}:${wideAccessory}`;
   const [measuredAccessory, setMeasuredAccessory] = useState<{ key: string; height: number } | null>(null);
   const measuredMatch = measuredAccessory?.key === accessoryKey ? measuredAccessory.height : null;
   // Prefer the laid-out stack when it differs from the style minimums, so the
@@ -746,6 +768,7 @@ export default function TodayScreen() {
             scrollEndPadding,
           }),
           { minHeight: contentMinHeight },
+          bodyColumn,
         ]}
         contentInsetAdjustmentBehavior="never"
         onLayout={(event) => {
@@ -759,6 +782,19 @@ export default function TodayScreen() {
         showsVerticalScrollIndicator={false}
       >
 
+        <View style={wideAccessory ? styles.wideBody : undefined}>
+        <View style={wideAccessory ? styles.wideSide : undefined}>
+        {wideAccessory && showBalance ? (
+          <Pressable
+            testID="today-balance-line"
+            onPress={openHistory}
+            accessibilityRole="button"
+            accessibilityLabel={balanceLabel}
+            style={[styles.balanceLine, styles.wideBalance]}
+          >
+            <Text style={styles.balanceText}>{balanceLabel}</Text>
+          </Pressable>
+        ) : null}
         {tomorrowPrep === 'line' && (
           <Pressable
             testID="today-tomorrow-sealed-line"
@@ -779,6 +815,7 @@ export default function TodayScreen() {
             accessibilityLabel={REWARD_COPY.tomorrowLink}
             style={[styles.tomorrowLink, isPhone && { marginBottom: space }]}
           >
+            <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
             <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
           </Pressable>
         )}
@@ -1042,14 +1079,16 @@ export default function TodayScreen() {
           </View>
         )}
 
+        </View>
+        <View style={wideAccessory ? styles.wideMain : undefined}>
         {scheduleItems.length === 0 ? (
           <View style={[
-            styles.emptyState,
+            wideAccessory ? styles.emptyStateLandscape : styles.emptyState,
             clayShadow,
             {
               borderRadius: cardRadius,
-              paddingVertical: isSmallPhone ? 40 : isCompact ? 32 : 56,
-              paddingHorizontal: isSmallPhone ? 24 : 0,
+              paddingVertical: wideAccessory ? 16 : isSmallPhone ? 40 : isCompact ? 32 : 56,
+              paddingHorizontal: isSmallPhone ? 24 : wideAccessory ? 24 : 0,
             },
           ]}>
             <MaterialIcons
@@ -1094,13 +1133,14 @@ export default function TodayScreen() {
               )}
             </View>
 
-            {!isViewingPast && (
+            {/* Landscape tablet: each row already shows its circle and bell, so the swipe hint goes. */}
+            {!isViewingPast && !wideAccessory && (
               <Text style={[styles.swipeHint, isPhone && styles.swipeHintPhone]}>
                 오른쪽으로 밀면 완료, 왼쪽으로 밀면 알림
               </Text>
             )}
 
-            {sortedItems.map((item) => {
+            {listItems.map((item) => {
               const itemStatus = isViewingToday
                 ? getItemStatus(item, currentTime, selectedDate)
                 : isViewingFuture
@@ -1138,13 +1178,15 @@ export default function TodayScreen() {
             })}
           </View>
         )}
+        </View>
+        </View>
       </Animated.ScrollView>
 
       <TodayCollapsingHeader
         largeTitle={largeTitle}
         compactTitle={compactTitle}
-        dateLabel={isPhone ? shortDate : longDate}
-        stackedDate={!isPhone}
+        dateLabel={isPhone || wideAccessory ? shortDate : longDate}
+        stackedDate={!isPhone && !wideAccessory}
         largeFontSize={titleSize}
         compactFontSize={todayCompactTitleSize(titleSize)}
         metrics={headerMetrics}
@@ -1160,6 +1202,7 @@ export default function TodayScreen() {
         completionLabel={completionLabel}
         completionColor={todayCompletionColor(dayStats.completionRate)}
         onAccessoryLayout={handleAccessoryLayout}
+        columnMaxWidth={bodyColumn?.maxWidth}
         accessory={(
           <>
             {showPastBadge && (
@@ -1167,24 +1210,35 @@ export default function TodayScreen() {
                 <Text style={styles.pastBadgeText}>과거</Text>
               </View>
             )}
-            {showDatePicker && (
-              <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
-                <HorizontalDatePicker
+            {wideAccessory ? (
+              <WeekStrip
+                selectedDate={selectedDate}
+                schedules={schedules}
+                onDateSelect={handleDateSelect}
+                variant="full"
+              />
+            ) : (
+              <>
+                {showDatePicker && (
+                  <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
+                    <HorizontalDatePicker
+                      selectedDate={selectedDate}
+                      onDateSelect={handleDateSelect}
+                      schedules={schedules}
+                      cardWidth={dateCardWidth}
+                    />
+                  </View>
+                )}
+                <WeekStrip
                   selectedDate={selectedDate}
-                  onDateSelect={handleDateSelect}
                   schedules={schedules}
-                  cardWidth={dateCardWidth}
+                  onDateSelect={handleDateSelect}
+                  variant={showDatePicker ? 'summary' : 'full'}
+                  dense={isSmallPhone}
                 />
-              </View>
+              </>
             )}
-            <WeekStrip
-              selectedDate={selectedDate}
-              schedules={schedules}
-              onDateSelect={handleDateSelect}
-              variant={showDatePicker ? 'summary' : 'full'}
-              dense={isSmallPhone}
-            />
-            {showBalance ? (
+            {headerBalance ? (
               <Pressable
                 testID="today-balance-line"
                 onPress={openHistory}
@@ -1214,6 +1268,7 @@ export default function TodayScreen() {
       )}
 
       <Modal
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         visible={prepSheetHost(sheet).visible}
         transparent
         animationType={reduceMotion ? 'fade' : 'slide'}
@@ -1355,6 +1410,24 @@ const styles = StyleSheet.create({
   },
   mainColumn: {
     flex: 1,
+  },
+  wideBody: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  wideBalance: {
+    marginTop: 0,
+    marginBottom: 4,
+    paddingHorizontal: 4,
+  },
+  wideSide: {
+    width: '40%',
+    maxWidth: 440,
+  },
+  wideMain: {
+    flex: 1,
+    minWidth: 0,
   },
   scrollView: {
     flex: 1,
@@ -1529,8 +1602,37 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  emptyStateLandscape: {
+    alignSelf: 'stretch',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingVertical: 16,
+    backgroundColor: SoftPopColors.white,
+    borderRadius: 24,
+    borderWidth: 3,
+    borderColor: SoftPopColors.textSecondary,
+    borderStyle: 'dashed',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
   containerLandscape: {
     flexDirection: 'row',
+  },
+  wideAccessoryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  wideAccessoryPicker: {
+    flex: 1.4,
+    minWidth: 0,
+  },
+  wideAccessoryWeek: {
+    flex: 1,
+    minWidth: 0,
   },
   emptyEmoji: {
     fontSize: 64,
@@ -1844,19 +1946,24 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingHorizontal: 4,
   },
+  // A real button (same look as 계획's 내일 준비), not quiet underlined text.
   tomorrowLink: {
     minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
     alignSelf: 'flex-start',
-    marginBottom: 8,
-    paddingHorizontal: 4,
+    marginBottom: 12,
+    paddingHorizontal: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: BrandAccent.soft,
   },
   tomorrowLinkText: {
     fontFamily: 'BMJUA',
     fontSize: 15,
     lineHeight: 22,
-    color: SoftPopColors.textSecondary,
-    textDecorationLine: 'underline',
+    color: BrandAccent.text,
   },
   tomorrowSealedLineText: {
     fontFamily: 'BMJUA',

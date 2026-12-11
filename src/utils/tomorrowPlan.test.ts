@@ -153,7 +153,7 @@ describe('won copy', () => {
   });
 
   it('keeps the phase-1 strings short and exact', () => {
-    assert.equal(REWARD_COPY.tomorrowCard, '내일 준비하기');
+    assert.equal(REWARD_COPY.tomorrowCard, '내일 준비');
     assert.equal(REWARD_COPY.seal, '내일 준비 끝');
     assert.equal(REWARD_COPY.changeTime, '시간 바꾸기');
     assert.equal(REWARD_COPY.createActivity, '활동 만들기');

@@ -12,7 +12,7 @@ import { CELEBRATION_COPY, CELEBRATION_MASCOT_SIZE } from '../constants/celebrat
 import { Fonts } from '../constants/fonts';
 import { HaruSun } from './icons/HaruSun';
 import ModalBackdrop from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 
 interface CelebrationModalProps {
@@ -64,6 +64,7 @@ export default function CelebrationModal({ visible, onClose }: CelebrationModalP
 
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       transparent={true}
       animationType="fade"

@@ -83,6 +83,7 @@ describe('TabBarColors', () => {
     assert.equal(TabBarColors.inactive, '#636E72');
     assert.equal(TabBarColors.inactive, SoftPopColors.textSecondary);
     assert.equal(TabBarColors.bar, 'rgba(255, 255, 255, 0.75)');
+    assert.equal(TabBarColors.barAndroid, 'rgba(255, 255, 255, 0.96)');
 
     assert.notEqual(TabBarColors.activePill, '#FF6B6B');
     assert.notEqual(TabBarColors.activePill, SoftPopColors.primary);

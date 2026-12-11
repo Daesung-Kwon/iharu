@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { EXPANSION_COPY as C, showRestore } from '../utils/rewardExpansion';
 import { useRewardExpansion } from '../contexts/RewardExpansionContext';
 
@@ -51,7 +51,7 @@ export default function RewardExpansionSheet({ visible, onClose, onMessage }: Pr
   const unlocked = expansion.unlocked;
   const restoreShown = showRestore({ unlocked, store: storeAvailability });
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       <View style={modalStyles.sheetOverlay}>
         <ModalBackdrop onPress={onClose} />
         <View style={sheetFrameStyle(insets.bottom)}>

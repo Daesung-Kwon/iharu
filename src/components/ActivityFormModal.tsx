@@ -26,7 +26,7 @@ import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
 import IconTile from './IconTile';
 import ModalBackdrop from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { useLayout } from '../hooks/useLayout';
 
 interface ActivityFormModalProps {
@@ -119,6 +119,7 @@ export default function ActivityFormModal({
 
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       transparent={true}

@@ -86,6 +86,11 @@ export type TodayHeaderInput = {
   isPhone: boolean;
   isSmallPhone: boolean;
   isCompact: boolean;
+  /**
+   * Tablet landscape puts the date picker and week summary on one row.
+   * Omitted means the portrait stack.
+   */
+  isLandscape?: boolean;
   space: number;
   cardPad: number;
   cardRadius: number;
@@ -97,6 +102,39 @@ export type TodayHeaderInput = {
   showPastBadge: boolean;
   showTodayButton: boolean;
 };
+
+/**
+ * Tablet landscape only. A portrait tablet keeps the stacked accessory,
+ * and a phone has no date picker beside the week strip.
+ */
+export function todayUsesWideAccessory(input: { isPhone: boolean; isLandscape?: boolean }): boolean {
+  return !input.isPhone && input.isLandscape === true;
+}
+
+/**
+ * Landscape tablet: the full week strip (‹ week › and all 7 days, evenly sized).
+ * It replaces the scrolling date picker there, so no date card is ever clipped.
+ */
+export function todayWideAccessoryRowHeight(): number {
+  return weekStripBlock(true, false);
+}
+
+/** Landscape tablet body: two columns (summary | list) instead of the 720pt column. */
+export const TODAY_WIDE_COLUMN_MAX = 1120;
+
+export function todayWideColumnStyle(): { maxWidth: number; width: '100%'; alignSelf: 'center' } {
+  return { maxWidth: TODAY_WIDE_COLUMN_MAX, width: '100%', alignSelf: 'center' };
+}
+
+const WIDE_PADDING_TOP = 12;
+const WIDE_PADDING_BOTTOM = 8;
+
+/**
+ * Top-aligned empty state on a landscape tablet: padding, icon, two text
+ * lines, and the 일정 만들기 button. The block is not vertically centered,
+ * so the button is not pushed behind the tab bar.
+ */
+export const TODAY_LANDSCAPE_EMPTY_BLOCK = 16 + 48 + 12 + 28 + 8 + 24 + 12 + 52 + 16;
 
 export type TodayHeaderMetrics = CollapsingHeaderMetrics & {
   accessoryHeight: number;
@@ -195,6 +233,13 @@ export function todayListGap(isPhone: boolean, space: number): number {
 }
 
 function headerPadding(input: TodayHeaderInput): { top: number; bottom: number; horizontal: number } {
+  if (todayUsesWideAccessory(input)) {
+    return {
+      top: WIDE_PADDING_TOP,
+      bottom: WIDE_PADDING_BOTTOM,
+      horizontal: input.space,
+    };
+  }
   if (input.isPhone) {
     return {
       top: input.cardPad,
@@ -211,7 +256,8 @@ function headerPadding(input: TodayHeaderInput): { top: number; bottom: number; 
 
 export function todayTitleBlockHeight(input: TodayHeaderInput): number {
   const line = todayTitleLine(input.titleSize);
-  if (input.isPhone) {
+  // Landscape keeps the date in the picker, so the title is one line.
+  if (input.isPhone || todayUsesWideAccessory(input)) {
     return input.showTodayButton ? Math.max(line, MIN_TOUCH_TARGET) : line;
   }
   const text = line + TABLET_TITLE_GAP + TABLET_DATE_LINE;
@@ -229,11 +275,35 @@ export function balanceLineBlock(): number {
 export function todayAccessoryHeight(input: TodayHeaderInput): number {
   let height = 0;
   if (input.showPastBadge) height += PAST_BADGE_BLOCK;
-  if (input.showDatePicker) height += TODAY_DATE_PICKER_MARGIN_TOP + horizontalDatePickerHeight();
-  height += weekStripBlock(input.isPhone, input.isSmallPhone);
+  if (todayUsesWideAccessory(input)) {
+    height += todayWideAccessoryRowHeight();
+  } else {
+    if (input.showDatePicker) height += TODAY_DATE_PICKER_MARGIN_TOP + horizontalDatePickerHeight();
+    height += weekStripBlock(input.isPhone, input.isSmallPhone);
+  }
   if (input.showPromise) height += promiseBlock(input.isSmallPhone);
   if (input.showBalance) height += balanceLineBlock();
   return height;
+}
+
+/**
+ * Room under the resting header, above the tab bar, on the first screen.
+ * `topInset` is the safe area ScreenContainer already consumed.
+ */
+export function todayFirstScreenRemainder(options: {
+  windowHeight: number;
+  topInset: number;
+  bottomChrome: number;
+  space: number;
+  expandedHeight: number;
+  listGap: number;
+}): number {
+  const windowHeight = Number.isFinite(options.windowHeight) ? options.windowHeight : 0;
+  const topInset = Number.isFinite(options.topInset) ? Math.max(0, options.topInset) : 0;
+  const bottom = Number.isFinite(options.bottomChrome) ? Math.max(0, options.bottomChrome) : 0;
+  const viewport = Math.max(0, windowHeight - topInset);
+  const contentTop = todayRestingContentTop(options.space, options.expandedHeight, options.listGap);
+  return viewport - contentTop - bottom;
 }
 
 export function todayCollapsingMetrics(input: TodayHeaderInput): TodayHeaderMetrics {

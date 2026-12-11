@@ -128,7 +128,9 @@ describe('empty tomorrow sheet', () => {
       reedit: false,
     }), 'read');
     assert.equal(REWARD_COPY.emptyActivities, '아직 활동이 없어요');
-    assert.equal(REWARD_COPY.tomorrowLink, '내일 미리 준비하기');
+    // One name everywhere: Today button, 계획 button and the sheet title.
+    assert.equal(REWARD_COPY.tomorrowLink, '내일 준비');
+    assert.equal(REWARD_COPY.tomorrowLink, REWARD_COPY.tomorrowCard);
   });
 });
 

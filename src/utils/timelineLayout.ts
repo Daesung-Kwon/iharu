@@ -105,3 +105,27 @@ export const layoutTimelineItems = (
 /** Slot index (0-based) whose time range overlaps [startMin, endMin). */
 export const slotOverlapsSpan = (slotStartMin: number, slotMinutes: number, startMin: number, endMin: number) =>
   slotStartMin < endMin && slotStartMin + slotMinutes > startMin;
+
+/**
+ * Whole hours the grid shows: [defaultStart, defaultEnd) widened so every item fits,
+ * clamped to [minHour, maxHour]. Keeps empty early-morning and late-night slots out of the way.
+ */
+export const timelineHourRange = (
+  items: TimelineItemInput[],
+  defaultStart: number,
+  defaultEnd: number,
+  minHour = 0,
+  maxHour = 24,
+): { startHour: number; endHour: number } => {
+  let start = defaultStart;
+  let end = defaultEnd;
+  for (const item of items) {
+    const s = toMinutes(item.startTime);
+    let e = item.endTime ? toMinutes(item.endTime) : NaN;
+    if (!(e > s)) e = s + (item.durationMinutes ?? 0);
+    start = Math.min(start, Math.floor(s / 60));
+    end = Math.max(end, Math.ceil(e / 60));
+  }
+  const startHour = Math.max(minHour, start);
+  return { startHour, endHour: Math.min(maxHour, Math.max(end, startHour + 1)) };
+};

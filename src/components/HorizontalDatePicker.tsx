@@ -3,7 +3,7 @@
  * 가로 스크롤 날짜 선택 UI (Material Design)
  */
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { MaterialColors, Typography, Spacing, Elevation, Shape } from '../constants/materialDesign';
 import { uiGlyph } from '../constants/activityIcons';
@@ -29,6 +29,8 @@ export default function HorizontalDatePicker({
 }: HorizontalDatePickerProps) {
   const scrollViewRef = useRef<ScrollView>(null);
   const { width: screenWidth } = useWindowDimensions();
+  // The picker can sit in a column narrower than the screen (tablet landscape).
+  const [viewportWidth, setViewportWidth] = useState<number | null>(null);
   const today = new Date();
   
   // 과거 30일 + 오늘 + 미래 90일 (총 121일)
@@ -57,7 +59,7 @@ export default function HorizontalDatePicker({
   const SLOT_GAP = 16;
   const SLOT_WIDTH = CARD_WIDTH + SLOT_GAP;
   const isCompact = CARD_WIDTH <= 64;
-  const sidePad = Math.max(Spacing.md, (screenWidth - CARD_WIDTH) / 2);
+  const sidePad = Math.max(Spacing.md, ((viewportWidth ?? screenWidth) - CARD_WIDTH) / 2);
 
   // 선택된 날짜로 자동 스크롤 — 슬롯 너비와 snap 간격을 같게 둬 카드가 반만 잘리지 않게
   useEffect(() => {
@@ -70,7 +72,7 @@ export default function HorizontalDatePicker({
         });
       }, 100);
     }
-  }, [selectedDate, SLOT_WIDTH, selectedIndex]);
+  }, [selectedDate, SLOT_WIDTH, selectedIndex, viewportWidth]);
 
   const isToday = (date: Date): boolean => {
     return toLocalDateString(date) === toLocalDateString(today);
@@ -194,6 +196,10 @@ export default function HorizontalDatePicker({
         snapToAlignment="start"
         decelerationRate="fast"
         disableIntervalMomentum
+        onLayout={(event) => {
+          const next = Math.round(event.nativeEvent.layout.width);
+          setViewportWidth((prev) => (next > 0 && prev !== next ? next : prev));
+        }}
         contentContainerStyle={[styles.scrollContent, { paddingHorizontal: sidePad }]}
         style={styles.scrollView}
       >

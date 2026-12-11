@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import {
   DEFAULT_GOAL_PERCENT, GOAL_OPTIONS, normalizeReward, pendingChange, REWARD_MAX_LENGTH,
   shortDate, termsForWeek, weekOf, WeeklyPromise, TermsInput, addDays,
@@ -88,7 +88,7 @@ export default function WeeklyPromiseSheet(props: Props) {
   const canAdd = promises.length < limit;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       <KeyboardAvoidingView style={modalStyles.sheetOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ModalBackdrop onPress={onClose} />
         <View style={[sheetFrameStyle(insets.bottom), keyboardInset > 0 && { marginBottom: keyboardInset }]}>

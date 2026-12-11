@@ -17,7 +17,7 @@ import ActivitiesScreen from '../screens/ActivitiesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { SoftPopColors, TabBarColors } from '../constants/theme';
 import { useLayout } from '../hooks/useLayout';
-import { MIN_TOUCH_TARGET, TAB_BAR_HIT_SLOP, TAB_ICON_PILL } from '../hooks/layoutMetrics';
+import { MIN_TOUCH_TARGET, TAB_BAR_HIT_SLOP, TAB_ICON_PILL, tabBarMaxWidth } from '../hooks/layoutMetrics';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -69,11 +69,20 @@ const CustomTabBarButton = ({
 };
 
 /** Floating tab bar. The app has no ads, so nothing sits above it. */
-const FloatingTabBar = (props: BottomTabBarProps) => (
-  <View style={tabBarStyles.bottomStack} pointerEvents="box-none">
-    <BottomTabBar {...props} />
-  </View>
-);
+const FloatingTabBar = (props: BottomTabBarProps) => {
+  const { tier } = useLayout();
+  const maxWidth = tabBarMaxWidth(tier);
+  return (
+    <View style={tabBarStyles.bottomStack} pointerEvents="box-none">
+      <View
+        style={[tabBarStyles.barSlot, maxWidth != null && { maxWidth }]}
+        pointerEvents="box-none"
+      >
+        <BottomTabBar {...props} />
+      </View>
+    </View>
+  );
+};
 
 // Soft pill when selected. The pill stays the same size; only the fill,
 // the icon (outline vs filled), and the tint change, so the bar does not grow.
@@ -221,6 +230,10 @@ const tabBarStyles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    alignItems: 'center',
+  },
+  barSlot: {
+    width: '100%',
   },
   iconPill: {
     width: TAB_ICON_PILL.width,
@@ -236,7 +249,7 @@ const tabBarStyles = StyleSheet.create({
     flex: 1,
     marginHorizontal: 16,
     borderRadius: 24, // 둥근 모서리 (rounded-3xl)
-    backgroundColor: TabBarColors.bar,
+    backgroundColor: Platform.OS === 'android' ? TabBarColors.barAndroid : TabBarColors.bar,
     // Strong floating shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },

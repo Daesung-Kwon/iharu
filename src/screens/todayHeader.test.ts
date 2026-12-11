@@ -13,6 +13,7 @@ import {
   TODAY_BUTTON_ICON,
   TODAY_COMPACT_TITLE,
   TODAY_HISTORY_TITLE,
+  TODAY_LANDSCAPE_EMPTY_BLOCK,
   TODAY_LARGE_TITLE,
   TODAY_SCROLLS_AWAY,
   TODAY_STICKY,
@@ -26,6 +27,7 @@ import {
   todayCompactTitle,
   todayCompletionColor,
   todayCompletionLabel,
+  todayFirstScreenRemainder,
   todayHeaderContentGap,
   todayHeaderPresentation,
   todayLargeTitle,
@@ -33,6 +35,8 @@ import {
   todayRestingContentTop,
   todayScrollContentMinHeight,
   todayShowsCompletion,
+  todayUsesWideAccessory,
+  todayWideAccessoryRowHeight,
   weekStripBlock,
   type TodayHeaderInput,
 } from './todayHeader';
@@ -156,6 +160,34 @@ describe('today header stack stays the height it is now', () => {
     assert.equal(horizontalDatePickerHeight(), 112);
     const tablet = todayCollapsingMetrics(inputFor(820, 1180, { showPromise: false }));
     assert.equal(tablet.accessoryHeight, 20 + 112 + weekStripBlock(false, false));
+  });
+
+  it('lays the iPad landscape accessory on one row so the list fits the first screen', () => {
+    const portrait = todayCollapsingMetrics(inputFor(1180, 820, { showPromise: false, showBalance: true }));
+    const landscape = inputFor(1180, 820, { isLandscape: true, showPromise: false, showBalance: true, showPastBadge: true });
+    assert.equal(todayUsesWideAccessory(landscape), true);
+    assert.equal(todayUsesWideAccessory(inputFor(820, 1180)), false);
+    assert.equal(todayUsesWideAccessory(inputFor(402, 874, { isLandscape: true })), false);
+    const metrics = todayCollapsingMetrics(landscape);
+    assert.equal(
+      metrics.accessoryHeight,
+      (12 + 12 + 16) + todayWideAccessoryRowHeight() + balanceLineBlock(),
+    );
+    assert.ok(metrics.expandedHeight < portrait.expandedHeight);
+    assert.ok(metrics.expandedHeight < 820 * 0.4, `header ${metrics.expandedHeight} is still half the window`);
+    const chrome = getTabBarChrome('tablet', 20, 'ios');
+    const remainder = todayFirstScreenRemainder({
+      windowHeight: 820,
+      topInset: 24,
+      bottomChrome: getBottomChrome(chrome.offset, 0),
+      space: landscape.space,
+      expandedHeight: metrics.expandedHeight,
+      listGap: metrics.listGap,
+    });
+    assert.ok(
+      remainder >= TODAY_LANDSCAPE_EMPTY_BLOCK,
+      `remainder ${remainder} < empty block ${TODAY_LANDSCAPE_EMPTY_BLOCK}`,
+    );
   });
 });
 
@@ -410,6 +442,7 @@ describe('today header wiring', () => {
   it('the screen uses the collapsing hook and Activity does not', () => {
     const screen = read('src/screens/TodayScreen.tsx');
     const header = read('src/components/TodayCollapsingHeader.tsx');
+    const bar = read('src/components/CollapsingHeaderBar.tsx');
     const hook = read('src/hooks/useCollapsingHeader.ts');
     const activity = read('src/screens/ActivitiesScreen.tsx');
     for (const token of [
@@ -425,6 +458,9 @@ describe('today header wiring', () => {
       'scrollEndPadding',
       'contentInsetAdjustmentBehavior="never"',
       'TodayCollapsingHeader',
+      'columnMaxWidth={bodyColumn?.maxWidth}',
+      'todayWideColumnStyle()',
+      'remainingFirst(sortedItems)',
       'todayCompletionColor',
       'BrandAccent.text',
     ]) {
@@ -440,8 +476,14 @@ describe('today header wiring', () => {
     for (const token of [
       'stopRanges(LARGE_TITLE_OPACITY_STOPS)',
       'stopRanges(COMPACT_TITLE_OPACITY_STOPS)',
-      'stopRanges(TODAY_ACCESSORY_OPACITY_STOPS)',
       'LARGE_TITLE_SCALE_END',
+      'accessibilityElementsHidden',
+    ]) {
+      assert.ok(bar.includes(token), token);
+    }
+    assert.ok(header.includes('TODAY_ACCESSORY_OPACITY_STOPS'), 'today accessory stops');
+    assert.ok(bar.includes('accessoryStops'), 'bar fades the accessory from the stops it is given');
+    for (const token of [
       'accessibilityRole="header"',
       'accessibilityElementsHidden',
       'today-header-today',
@@ -458,7 +500,7 @@ describe('today header wiring', () => {
     assert.match(hook, /fadeAt/);
     assert.match(hook, /collapseProgress/);
     const nowElevation = Number(read('src/screens/TodayScreen.tsx').match(/currentActivityCard:[\s\S]*?elevation:\s*(\d+)/)?.[1]);
-    const headerElevation = Number(header.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
+    const headerElevation = Number(bar.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
     assert.equal(nowElevation, 8);
     assert.ok(headerElevation > nowElevation);
   });

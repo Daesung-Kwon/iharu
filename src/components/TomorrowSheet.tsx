@@ -24,7 +24,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -523,6 +523,7 @@ export default function TomorrowSheet({
   if (embedded) return frame;
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}

@@ -1,33 +1,41 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  androidShouldLockPortrait,
   computeTabBarOffset,
+  contentColumnStyle,
+  CONTENT_COLUMN_MAX_WIDTH,
   getClayShadow,
   getLayoutMetrics,
   getLayoutTier,
   getTabBarChrome,
+  isTabletWindow,
   MIN_TOUCH_TARGET,
+  tabBarMaxWidth,
   TAB_BAR_HEIGHT,
   TAB_BAR_HEIGHT_SMALL,
   TAB_BAR_HIT_SLOP,
+  TAB_BAR_MAX_WIDTH,
   TAB_ICON_PILL,
+  TABLET_MIN_WINDOW_WIDTH,
   TOAST_CHROME_GAP,
 } from './layoutMetrics';
-import { BREAKPOINTS } from '../constants/config';
 
 describe('getLayoutTier', () => {
-  it('iPhone SE 375x667 is phoneSmall (portrait and landscape)', () => {
+  it('iPhone SE 375x667 portrait is phoneSmall', () => {
     assert.equal(getLayoutTier(375, 667), 'phoneSmall');
-    assert.equal(getLayoutTier(667, 375), 'phoneSmall');
+  });
+
+  it('SE landscape width is a tablet window (phones are portrait-locked)', () => {
+    assert.equal(getLayoutTier(667, 375), 'tablet');
   });
 
   it('iPhone 13 mini 375x812 is phoneRegular despite SE width', () => {
     assert.equal(getLayoutTier(375, 812), 'phoneRegular');
   });
 
-  it('iPhone 17 402x874 and its landscape are phoneRegular', () => {
+  it('iPhone 17 402x874 portrait is phoneRegular', () => {
     assert.equal(getLayoutTier(402, 874), 'phoneRegular');
-    assert.equal(getLayoutTier(874, 402), 'phoneRegular');
   });
 
   it('iPad Air 11 820x1180 is tablet in both orientations', () => {
@@ -35,9 +43,64 @@ describe('getLayoutTier', () => {
     assert.equal(getLayoutTier(1180, 820), 'tablet');
   });
 
-  it('uses the 768 short-side breakpoint for tablets', () => {
-    assert.equal(getLayoutTier(767, 1024), 'phoneRegular');
-    assert.equal(getLayoutTier(BREAKPOINTS.tablet, 1024), 'tablet');
+  it('classifies by window width, including mini, split view, and ~740dp tablets', () => {
+    assert.equal(TABLET_MIN_WINDOW_WIDTH, 560);
+    assert.equal(isTabletWindow(559), false);
+    assert.equal(isTabletWindow(560), true);
+    // iPad mini landscape half-pane (~567) and iPad Air 11 half (~590).
+    assert.equal(getLayoutTier(567, 744), 'tablet');
+    assert.equal(getLayoutTier(590, 820), 'tablet');
+    // iPad mini portrait. The old 768 short-side rule called this a phone.
+    assert.equal(getLayoutTier(744, 1133), 'tablet');
+    assert.equal(getLayoutTier(743, 1133), 'tablet');
+    // Small Android tablet window (~740dp), including the landscape case
+    // whose height is 740 and whose width is still wide.
+    assert.equal(getLayoutTier(740, 1200), 'tablet');
+    assert.equal(getLayoutTier(1280, 740), 'tablet');
+    // A 1/3 pane stays a phone column.
+    assert.equal(getLayoutTier(414, 820), 'phoneRegular');
+    assert.equal(getLayoutTier(559, 1024), 'phoneRegular');
+    assert.equal(getLayoutTier(TABLET_MIN_WINDOW_WIDTH, 900), 'tablet');
+  });
+});
+
+describe('android portrait lock', () => {
+  it('locks a phone even when the current window is landscape', () => {
+    assert.equal(androidShouldLockPortrait(412, 915), true);
+    assert.equal(androidShouldLockPortrait(915, 412), true);
+    assert.equal(androidShouldLockPortrait(360, 800), true);
+  });
+
+  it('leaves a tablet free, including a ~740dp window', () => {
+    assert.equal(androidShouldLockPortrait(800, 1280), false);
+    assert.equal(androidShouldLockPortrait(1280, 800), false);
+    assert.equal(androidShouldLockPortrait(740, 1200), false);
+    assert.equal(androidShouldLockPortrait(1280, 740), false);
+  });
+
+  it('treats a non-numeric size as a phone', () => {
+    assert.equal(androidShouldLockPortrait(Number.NaN, 800), true);
+  });
+});
+
+describe('wide-screen column and tab bar', () => {
+  it('keeps phone rows full width and centers a tablet column', () => {
+    assert.equal(contentColumnStyle(402), null);
+    assert.equal(contentColumnStyle(559), null);
+    const column = contentColumnStyle(1180);
+    assert.deepEqual(column, {
+      maxWidth: CONTENT_COLUMN_MAX_WIDTH,
+      width: '100%',
+      alignSelf: 'center',
+    });
+    assert.equal(CONTENT_COLUMN_MAX_WIDTH, 720);
+  });
+
+  it('caps the tablet tab bar and leaves phones full width', () => {
+    assert.equal(tabBarMaxWidth('phoneSmall'), undefined);
+    assert.equal(tabBarMaxWidth('phoneRegular'), undefined);
+    assert.equal(tabBarMaxWidth('tablet'), TAB_BAR_MAX_WIDTH);
+    assert.equal(TAB_BAR_MAX_WIDTH, 560);
   });
 });
 
@@ -102,18 +165,19 @@ describe('getLayoutMetrics', () => {
     assert.equal(layout.activityColumns, 6);
   });
 
-  it('SE landscape 667x375 stays phoneSmall with three columns', () => {
+  it('a 667pt-wide window is tablet (phones are not left in landscape)', () => {
     const layout = getLayoutMetrics(667, 375);
-    assert.equal(layout.tier, 'phoneSmall');
+    assert.equal(layout.tier, 'tablet');
     assert.equal(layout.isLandscape, true);
-    assert.equal(layout.activityColumns, 3);
+    assert.equal(layout.isCompact, false);
   });
 
-  it('keeps tablet portrait (768x1024) on the regular breakpoint', () => {
-    const layout = getLayoutMetrics(BREAKPOINTS.tablet, 1024);
+  it('keeps a 560pt-wide window on the tablet tokens', () => {
+    const layout = getLayoutMetrics(TABLET_MIN_WINDOW_WIDTH, 900);
+    assert.equal(layout.tier, 'tablet');
     assert.equal(layout.isCompact, false);
     assert.equal(layout.space, 32);
-    assert.equal(layout.activityColumns, 4);
+    assert.equal(layout.showDatePicker, true);
   });
 
   it('uses six activity columns on regular landscape', () => {
@@ -123,22 +187,26 @@ describe('getLayoutMetrics', () => {
     assert.equal(layout.activityColumns, 6);
   });
 
-  it('treats 767 as compact and 769 as regular', () => {
-    const compact = getLayoutMetrics(767, 1024);
-    const regular = getLayoutMetrics(769, 1024);
-    assert.equal(compact.isCompact, true);
-    assert.equal(compact.activityColumns, 2);
-    assert.equal(regular.isCompact, false);
-    assert.equal(regular.activityColumns, 4);
+  it('treats a 559pt window as a phone and 560pt as a tablet', () => {
+    const phone = getLayoutMetrics(559, 1024);
+    const tablet = getLayoutMetrics(560, 1024);
+    assert.equal(phone.isCompact, true);
+    assert.equal(phone.tier, 'phoneRegular');
+    assert.equal(phone.activityColumns, 2);
+    assert.equal(tablet.isCompact, false);
+    assert.equal(tablet.tier, 'tablet');
+    // 560pt fits three 140pt cards, not four. iPad mini portrait still fits four.
+    assert.equal(tablet.activityColumns, 3);
+    assert.equal(getLayoutMetrics(744, 1133).activityColumns, 4);
   });
 
-  it('keeps phone landscape compact so 844x390 stays phone', () => {
+  it('a wide short window uses tablet tokens (width, not the short side)', () => {
     const layout = getLayoutMetrics(844, 390);
-    assert.equal(layout.isCompact, true);
-    assert.equal(layout.tier, 'phoneRegular');
+    assert.equal(layout.isCompact, false);
+    assert.equal(layout.tier, 'tablet');
     assert.equal(layout.isLandscape, true);
-    assert.equal(layout.space, 16);
-    assert.equal(layout.activityColumns, 3);
+    assert.equal(layout.space, 32);
+    assert.equal(layout.showDatePicker, true);
   });
 
   it('does not claim six columns when 140px cards cannot fit', () => {

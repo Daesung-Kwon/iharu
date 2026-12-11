@@ -1,8 +1,8 @@
 /**
- * In-repo privacy copy and version sources. Marketing version is 1.2.1 on iOS
- * and Android. The build number stays 8 in the repo: EAS production uses
- * appVersionSource remote + autoIncrement, so the uploaded build number is the
- * next remote value, not this checked-in 8.
+ * In-repo privacy copy and version sources. Marketing version is 1.2.2 on
+ * iOS and Android. The build number stays 8: EAS production uses
+ * appVersionSource remote + autoIncrement, so the uploaded build number is
+ * the next remote value, not this checked-in 8.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,24 +52,24 @@ test('canonical public privacy page matches the no-ads in-app policy', async () 
   assert.doesNotMatch(html, AD_SDK);
 });
 
-test('ios and android version settings match app.json 1.2.1 (8)', () => {
+test('ios and android version settings match app.json 1.2.2 (8)', () => {
   const app = JSON.parse(read('app.json'));
-  assert.equal(app.expo.version, '1.2.1');
+  assert.equal(app.expo.version, '1.2.2');
   assert.equal(app.expo.ios.buildNumber, '8');
   const plist = read('ios/i/Info.plist');
-  assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.2\.1<\/string>/);
+  assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.2\.2<\/string>/);
   assert.match(plist, /<key>CFBundleVersion<\/key>\s*<string>8<\/string>/);
   const pbx = read('ios/i.xcodeproj/project.pbxproj');
   assert.deepEqual(pbx.match(/MARKETING_VERSION = [^;]+;/g), [
-    'MARKETING_VERSION = 1.2.1;',
-    'MARKETING_VERSION = 1.2.1;',
+    'MARKETING_VERSION = 1.2.2;',
+    'MARKETING_VERSION = 1.2.2;',
   ]);
   assert.deepEqual(pbx.match(/CURRENT_PROJECT_VERSION = [^;]+;/g), [
     'CURRENT_PROJECT_VERSION = 8;',
     'CURRENT_PROJECT_VERSION = 8;',
   ]);
-  assert.equal(JSON.parse(read('package.json')).version, '1.2.1');
-  assert.match(read('android/app/build.gradle'), /versionName "1\.2\.1"/);
+  assert.equal(JSON.parse(read('package.json')).version, '1.2.2');
+  assert.match(read('android/app/build.gradle'), /versionName "1\.2\.2"/);
 });
 
 test('checked-in Info.plist matches app.json ITSAppUsesNonExemptEncryption', () => {

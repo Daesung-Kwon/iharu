@@ -8,9 +8,21 @@
  * No drag handle: none of the sheets can be dragged, so a handle would promise a
  * gesture that does nothing.
  */
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type ModalProps } from 'react-native';
 import { SheetChrome, SoftPopColors } from './theme';
 import { SHEET_MAX_WIDTH } from '../utils/safeArea';
+
+/**
+ * iPad modals otherwise default to portrait and rotate the window.
+ * Phones are already portrait-only; these match the iPad orientations.
+ */
+export const MODAL_SUPPORTED_ORIENTATIONS: NonNullable<ModalProps['supportedOrientations']> = [
+  'portrait',
+  'portrait-upside-down',
+  'landscape',
+  'landscape-left',
+  'landscape-right',
+];
 
 export const MODAL_BACKDROP_COLOR = SheetChrome.backdrop;
 export const MODAL_RADIUS = SheetChrome.radius;
