@@ -8,7 +8,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -61,6 +61,7 @@ export default function PayoutSheet({ visible, onClose, onSave }: Props) {
 
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}

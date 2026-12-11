@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, Pressable, StyleSheet } from 'react-native';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import NumericKeypad from './NumericKeypad';
 import { normalizePin, PIN_LENGTH } from '../utils/pinFlow';
 
@@ -66,7 +66,7 @@ export default function PinLockModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onCancel}>
       <View style={modalStyles.dialogOverlay}>
         <ModalBackdrop />
         <View style={modalStyles.dialog}>

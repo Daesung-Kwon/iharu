@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { OPEN_SOURCE_LICENSES, FONT_LICENSES } from '../data/licenses';
 import { SoftPopColors } from '../constants/theme';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 
 interface LicenseModalProps {
   visible: boolean;
@@ -27,6 +28,7 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
 
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"

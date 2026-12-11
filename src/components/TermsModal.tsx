@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { TERMS_OF_SERVICE } from '../data/terms';
 import { SoftPopColors } from '../constants/theme';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 
 interface TermsModalProps {
   visible: boolean;
@@ -18,6 +19,7 @@ interface TermsModalProps {
 export default function TermsModal({ visible, onClose }: TermsModalProps) {
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"

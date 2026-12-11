@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { PRIVACY_POLICY } from '../data/privacy';
 import { SoftPopColors } from '../constants/theme';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 
 interface PrivacyModalProps {
   visible: boolean;
@@ -18,6 +19,7 @@ interface PrivacyModalProps {
 export default function PrivacyModal({ visible, onClose }: PrivacyModalProps) {
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"

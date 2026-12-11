@@ -22,7 +22,7 @@ import ActivityIcon from './ActivityIcon';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { MIN_TOUCH_TARGET } from '../hooks/useLayout';
 import {
   DAY_END_MIN, MAX_DURATION, MIN_DURATION, SpanItem, TIME_STEP_MIN,
@@ -299,7 +299,7 @@ export default function AddActivitySheet({
 
   if (embedded) return frame;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       {frame}
     </Modal>
   );

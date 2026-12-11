@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, Modal, Pressable, Platform } from 'react-native
 import { MaterialIcons } from '@expo/vector-icons';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { WeeklyResult } from '../utils/weeklyPromise';
 import { weekResultCopy } from '../utils/weeklyPromises';
 
@@ -12,7 +12,7 @@ export default function WeeklyResultModal({ results, onClose }: { results: Weekl
   const copy = weekResultCopy(results);
   const result = copy;
   return (
-    <Modal visible={!!copy} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={!!copy} transparent animationType="fade" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       <View style={modalStyles.dialogOverlay}>
         <ModalBackdrop onPress={onClose} />
         {result && copy && (
