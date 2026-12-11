@@ -22,9 +22,23 @@ public class AppDelegate: ExpoAppDelegate {
     reactNativeFactory = factory
     bindReactNativeFactory(factory)
 
-    // iOS 27 SDK: UIKit refuses to launch without the UIScene life cycle, so the
-    // window is created and React Native is started in SceneDelegate instead.
+    // iOS 27 SDK: UIKit refuses to launch without the UIScene life cycle.
+    // Release creates the window in SceneDelegate. Debug cannot wait for that:
+    // expo-dev-launcher 6.0.20 reads delegate.window / the key window inside
+    // super.application, and autoSetupStart requires startReactNative
+    // (autoSetupPrepare) to have run first. The scene connects only after
+    // this method returns.
     self.launchOptions = launchOptions
+
+#if DEBUG
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    self.window = window
+    window.makeKeyAndVisible()
+    factory.startReactNative(
+      withModuleName: "main",
+      in: window,
+      launchOptions: launchOptions)
+#endif
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -49,9 +63,10 @@ public class AppDelegate: ExpoAppDelegate {
   }
 }
 
-/// Single-window scene for the iOS 27 SDK scene requirement. It builds the window
-/// from the scene, starts React Native in it, and forwards links and lifecycle
-/// events that UIKit now sends to the scene instead of the app delegate.
+/// Single-window scene for the iOS 27 SDK scene requirement. Release builds the
+/// window from the scene and starts React Native there. Debug adopts the window
+/// AppDelegate already made key for expo-dev-launcher. Either way, links and
+/// lifecycle events that UIKit now sends to the scene are forwarded to the app delegate.
 @objc(SceneDelegate)
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
@@ -66,6 +81,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       let appDelegate = UIApplication.shared.delegate as? AppDelegate,
       let factory = appDelegate.reactNativeFactory
     else { return }
+
+#if DEBUG
+    // Dev launcher already started React Native on this window before
+    // super.application. Hand that same window to the scene; starting
+    // again would build a second bridge.
+    if let window = appDelegate.window {
+      window.windowScene = windowScene
+      self.window = window
+      window.makeKeyAndVisible()
+      return
+    }
+#endif
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
