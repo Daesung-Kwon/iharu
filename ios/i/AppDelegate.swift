@@ -85,11 +85,27 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 #if DEBUG
     // Dev launcher already started React Native on this window before
     // super.application. Hand that same window to the scene; starting
-    // again would build a second bridge.
+    // again would build a second bridge. Cold-start links arrive in
+    // connectionOptions, after that start, so forward them through the
+    // same open/continue methods the scene uses later. That reaches
+    // RCTLinkingManager and expo-dev-launcher onDeepLink.
     if let window = appDelegate.window {
       window.windowScene = windowScene
       self.window = window
       window.makeKeyAndVisible()
+      for context in connectionOptions.urlContexts {
+        var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+        if let source = context.options.sourceApplication {
+          options[.sourceApplication] = source
+        }
+        _ = appDelegate.application(UIApplication.shared, open: context.url, options: options)
+      }
+      for activity in connectionOptions.userActivities {
+        _ = appDelegate.application(
+          UIApplication.shared,
+          continue: activity,
+          restorationHandler: { _ in })
+      }
       return
     }
 #endif
