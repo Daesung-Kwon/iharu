@@ -36,7 +36,8 @@ import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
-import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { contentColumnStyle, getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
@@ -55,6 +56,7 @@ import {
   todayListPadding,
   todayScrollContentMinHeight,
   todayShowsCompletion,
+  todayUsesWideAccessory,
 } from './todayHeader';
 import {
   getNotificationPermissionStatus,
@@ -671,10 +673,12 @@ export default function TodayScreen() {
   };
   const showPastBadge = !isPhone && isViewingPast;
   const showTodayButton = !isViewingToday;
+  const wideAccessory = todayUsesWideAccessory({ isPhone, isLandscape });
   const headerMetrics = todayCollapsingMetrics({
     isPhone,
     isSmallPhone,
     isCompact,
+    isLandscape,
     space,
     cardPad,
     cardRadius,
@@ -685,7 +689,7 @@ export default function TodayScreen() {
     showPastBadge,
     showTodayButton,
   });
-  const accessoryKey = `${showPromise}:${showBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}`;
+  const accessoryKey = `${showPromise}:${showBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}:${wideAccessory}`;
   const [measuredAccessory, setMeasuredAccessory] = useState<{ key: string; height: number } | null>(null);
   const measuredMatch = measuredAccessory?.key === accessoryKey ? measuredAccessory.height : null;
   // Prefer the laid-out stack when it differs from the style minimums, so the
@@ -746,6 +750,7 @@ export default function TodayScreen() {
             scrollEndPadding,
           }),
           { minHeight: contentMinHeight },
+          contentColumnStyle(width),
         ]}
         contentInsetAdjustmentBehavior="never"
         onLayout={(event) => {
@@ -1044,12 +1049,12 @@ export default function TodayScreen() {
 
         {scheduleItems.length === 0 ? (
           <View style={[
-            styles.emptyState,
+            wideAccessory ? styles.emptyStateLandscape : styles.emptyState,
             clayShadow,
             {
               borderRadius: cardRadius,
-              paddingVertical: isSmallPhone ? 40 : isCompact ? 32 : 56,
-              paddingHorizontal: isSmallPhone ? 24 : 0,
+              paddingVertical: wideAccessory ? 16 : isSmallPhone ? 40 : isCompact ? 32 : 56,
+              paddingHorizontal: isSmallPhone ? 24 : wideAccessory ? 24 : 0,
             },
           ]}>
             <MaterialIcons
@@ -1143,8 +1148,8 @@ export default function TodayScreen() {
       <TodayCollapsingHeader
         largeTitle={largeTitle}
         compactTitle={compactTitle}
-        dateLabel={isPhone ? shortDate : longDate}
-        stackedDate={!isPhone}
+        dateLabel={isPhone || wideAccessory ? shortDate : longDate}
+        stackedDate={!isPhone && !wideAccessory}
         largeFontSize={titleSize}
         compactFontSize={todayCompactTitleSize(titleSize)}
         metrics={headerMetrics}
@@ -1167,23 +1172,47 @@ export default function TodayScreen() {
                 <Text style={styles.pastBadgeText}>과거</Text>
               </View>
             )}
-            {showDatePicker && (
-              <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
-                <HorizontalDatePicker
-                  selectedDate={selectedDate}
-                  onDateSelect={handleDateSelect}
-                  schedules={schedules}
-                  cardWidth={dateCardWidth}
-                />
+            {wideAccessory ? (
+              <View style={styles.wideAccessoryRow}>
+                <View style={styles.wideAccessoryPicker}>
+                  <HorizontalDatePicker
+                    selectedDate={selectedDate}
+                    onDateSelect={handleDateSelect}
+                    schedules={schedules}
+                    cardWidth={dateCardWidth}
+                  />
+                </View>
+                <View style={styles.wideAccessoryWeek}>
+                  <WeekStrip
+                    selectedDate={selectedDate}
+                    schedules={schedules}
+                    onDateSelect={handleDateSelect}
+                    variant="summary"
+                    dense={isSmallPhone}
+                  />
+                </View>
               </View>
+            ) : (
+              <>
+                {showDatePicker && (
+                  <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
+                    <HorizontalDatePicker
+                      selectedDate={selectedDate}
+                      onDateSelect={handleDateSelect}
+                      schedules={schedules}
+                      cardWidth={dateCardWidth}
+                    />
+                  </View>
+                )}
+                <WeekStrip
+                  selectedDate={selectedDate}
+                  schedules={schedules}
+                  onDateSelect={handleDateSelect}
+                  variant={showDatePicker ? 'summary' : 'full'}
+                  dense={isSmallPhone}
+                />
+              </>
             )}
-            <WeekStrip
-              selectedDate={selectedDate}
-              schedules={schedules}
-              onDateSelect={handleDateSelect}
-              variant={showDatePicker ? 'summary' : 'full'}
-              dense={isSmallPhone}
-            />
             {showBalance ? (
               <Pressable
                 testID="today-balance-line"
@@ -1214,6 +1243,7 @@ export default function TodayScreen() {
       )}
 
       <Modal
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         visible={prepSheetHost(sheet).visible}
         transparent
         animationType={reduceMotion ? 'fade' : 'slide'}
@@ -1529,8 +1559,37 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  emptyStateLandscape: {
+    alignSelf: 'stretch',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingVertical: 16,
+    backgroundColor: SoftPopColors.white,
+    borderRadius: 24,
+    borderWidth: 3,
+    borderColor: SoftPopColors.textSecondary,
+    borderStyle: 'dashed',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
   containerLandscape: {
     flexDirection: 'row',
+  },
+  wideAccessoryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  wideAccessoryPicker: {
+    flex: 1.4,
+    minWidth: 0,
+  },
+  wideAccessoryWeek: {
+    flex: 1,
+    minWidth: 0,
   },
   emptyEmoji: {
     fontSize: 64,
