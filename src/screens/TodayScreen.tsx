@@ -1165,6 +1165,7 @@ export default function TodayScreen() {
         completionLabel={completionLabel}
         completionColor={todayCompletionColor(dayStats.completionRate)}
         onAccessoryLayout={handleAccessoryLayout}
+        columnMaxWidth={contentColumnStyle(width)?.maxWidth}
         accessory={(
           <>
             {showPastBadge && (

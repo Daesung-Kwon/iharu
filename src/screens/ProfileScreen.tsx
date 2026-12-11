@@ -694,6 +694,7 @@ export default function ProfileScreen() {
           compactActive={false}
           faded={false}
           pinTitle
+          columnMaxWidth={contentColumnStyle(width)?.maxWidth}
           large={(
             <Text
               accessibilityRole="header"

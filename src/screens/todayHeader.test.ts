@@ -458,6 +458,7 @@ describe('today header wiring', () => {
       'scrollEndPadding',
       'contentInsetAdjustmentBehavior="never"',
       'TodayCollapsingHeader',
+      'columnMaxWidth={contentColumnStyle(width)?.maxWidth}',
       'todayCompletionColor',
       'BrandAccent.text',
     ]) {

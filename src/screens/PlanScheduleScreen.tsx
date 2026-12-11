@@ -506,6 +506,7 @@ export default function PlanScheduleScreen() {
           ) : undefined}
         />
       ) : (
+        // Full width on purpose: this row spans the two panels, not the 720pt column.
         <View
           testID="plan-header"
           onLayout={(event) => onHeaderLayout(event.nativeEvent.layout.height, event.nativeEvent.layout.y)}

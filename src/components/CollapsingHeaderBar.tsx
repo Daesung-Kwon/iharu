@@ -48,6 +48,11 @@ type CollapsingHeaderBarProps = {
   accessoryStops?: readonly CollapseStop[];
   onAccessoryLayout?: (height: number) => void;
   onBarLayout?: (height: number) => void;
+  /**
+   * Centers the card in a column of this width. The bar background stays
+   * full bleed. Used when the screen body is the 720pt column.
+   */
+  columnMaxWidth?: number;
   testID?: string;
 };
 
@@ -79,6 +84,7 @@ export default function CollapsingHeaderBar({
   accessoryStops = SUBTITLE_OPACITY_STOPS,
   onAccessoryLayout,
   onBarLayout,
+  columnMaxWidth,
   testID = 'collapsing-header',
 }: CollapsingHeaderBarProps) {
   const cardHeight = useMemo(
@@ -165,6 +171,9 @@ export default function CollapsingHeaderBar({
         },
       ]}
     >
+      <View
+        style={columnMaxWidth != null ? [styles.columnSlot, { maxWidth: columnMaxWidth }] : undefined}
+      >
       <Animated.View
         style={[
           styles.card,
@@ -222,6 +231,7 @@ export default function CollapsingHeaderBar({
           ) : null}
         </View>
       </Animated.View>
+      </View>
     </Animated.View>
   );
 }
@@ -232,6 +242,10 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+  },
+  columnSlot: {
+    width: '100%',
+    alignSelf: 'center',
   },
   card: {
     backgroundColor: SoftPopColors.white,

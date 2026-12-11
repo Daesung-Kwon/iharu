@@ -47,6 +47,8 @@ type TodayCollapsingHeaderProps = {
   completionColor: string;
   accessory: React.ReactNode;
   onAccessoryLayout?: (height: number) => void;
+  /** Centers the card with the 720pt body column. Omitted on phones. */
+  columnMaxWidth?: number;
   testID?: string;
 };
 
@@ -87,6 +89,7 @@ export default function TodayCollapsingHeader({
   completionColor,
   accessory,
   onAccessoryLayout,
+  columnMaxWidth,
   testID = 'today-header',
 }: TodayCollapsingHeaderProps) {
   const titleLine = largeFontSize + 8;
@@ -105,6 +108,7 @@ export default function TodayCollapsingHeader({
       faded={faded}
       accessoryStops={TODAY_ACCESSORY_OPACITY_STOPS}
       onAccessoryLayout={onAccessoryLayout}
+      columnMaxWidth={columnMaxWidth}
       accessory={accessory}
       large={stackedDate ? (
         <View>
