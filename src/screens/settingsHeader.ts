@@ -4,7 +4,9 @@
  * The screen has no title bar at rest. Once the app-info card scrolls away,
  * a one-line "설정" bar fades in. The lock gate does not show it.
  * Travel is the card's bottom minus the bar, so the next section settles
- * just under the bar. Snap is skipped when that travel is under 40pt.
+ * just under the bar. useCollapsingHeader always snaps the scroll offset
+ * when the finger settles. settingsShouldSnap only chooses snapLayout:
+ * under 40pt the bar height does not also snap while Reduce Motion is on.
  */
 
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -59,6 +61,10 @@ export function settingsStickyDistance(
   return Math.max(1, y + height + gap - bar);
 }
 
+/**
+ * Whether Reduce Motion should snap the bar height. The scroll-end snap in
+ * useCollapsingHeader always runs, including when this returns false.
+ */
 export function settingsShouldSnap(distance: number): boolean {
   return Number.isFinite(distance) && distance >= SETTINGS_SNAP_MIN_DISTANCE;
 }
