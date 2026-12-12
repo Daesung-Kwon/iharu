@@ -1,7 +1,7 @@
 /**
  * One look for every modal, sheet and dialog.
- * Reference: ActivityFormModal (활동 추가/수정) — 32pt corners, white rim,
- * soft floating shadow, 24pt BMJUA title, round close button.
+ * Reference: ActivityFormModal (활동 추가/수정). 20pt corners, white face,
+ * 1px border, system title, round close button. No card shadow.
  *
  * - Sheets (bottom, slide):  ModalBackdrop + modalStyles.sheetOverlay + modalStyles.sheet
  * - Dialogs (centred, fade): ModalBackdrop + modalStyles.dialogOverlay + modalStyles.dialog
@@ -9,6 +9,7 @@
  * gesture that does nothing.
  */
 import { Platform, StyleSheet } from 'react-native';
+import { Fonts } from './fonts';
 import { SheetChrome, SoftPopColors } from './theme';
 import { SHEET_MAX_WIDTH } from '../utils/safeArea';
 
@@ -17,12 +18,12 @@ export const MODAL_RADIUS = SheetChrome.radius;
 export const DIALOG_MAX_WIDTH = 420;
 export const MODAL_ANIMATION = { sheet: 'slide', dialog: 'fade' } as const;
 
-const shadow = (dy: number) => ({
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: dy },
-  shadowOpacity: 0.3,
-  shadowRadius: 16,
-  elevation: 12,
+const shadow = (_dy: number) => ({
+  shadowColor: 'transparent',
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0,
+  shadowRadius: 0,
+  elevation: 0,
 });
 
 export const modalStyles = StyleSheet.create({
@@ -43,9 +44,9 @@ export const modalStyles = StyleSheet.create({
     backgroundColor: SoftPopColors.white,
     borderTopLeftRadius: MODAL_RADIUS,
     borderTopRightRadius: MODAL_RADIUS,
-    borderWidth: 2,
-    borderColor: SoftPopColors.white,
-    ...shadow(-4),
+    borderWidth: 1,
+    borderColor: '#EBEBEB',
+    ...shadow(0),
   },
   /** Horizontal and top inset shared by the three bottom sheets. */
   sheetInset: {
@@ -57,15 +58,15 @@ export const modalStyles = StyleSheet.create({
     maxWidth: DIALOG_MAX_WIDTH,
     backgroundColor: SoftPopColors.white,
     borderRadius: MODAL_RADIUS,
-    borderWidth: 2,
-    borderColor: SoftPopColors.white,
+    borderWidth: 1,
+    borderColor: '#EBEBEB',
     padding: 24,
     ...shadow(8),
   },
   title: {
     fontSize: 24,
     lineHeight: 32,
-    fontFamily: 'BMJUA',
+    fontFamily: Fonts.system,
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
     color: SoftPopColors.text,
   },
@@ -76,15 +77,12 @@ export const modalStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: SoftPopColors.background,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   closeButtonPressed: {
-    transform: [{ scale: 0.95 }],
-    shadowOpacity: 0.08,
-    elevation: 1,
+    opacity: 0.72,
+    shadowOpacity: 0,
+    elevation: 0,
   },
 });

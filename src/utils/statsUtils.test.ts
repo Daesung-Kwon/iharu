@@ -20,7 +20,7 @@ test('day dot: every planned day that is not fully done is partial blue, 0% incl
   assert.equal(colorFor(0, 4), SoftPopColors.partial); // planned, nothing done yet (was red)
   assert.equal(colorFor(1, 4), SoftPopColors.partial); // 25% (was light orange)
   assert.equal(colorFor(3, 4), SoftPopColors.partial); // 75% (was orange)
-  assert.equal(SoftPopColors.partial, '#5B8DEF');
+  assert.equal(SoftPopColors.partial, '#536471');
 });
 
 test('day dot: fully done is theme complete green, no schedule draws no dot colour', () => {

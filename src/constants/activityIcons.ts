@@ -12,7 +12,7 @@
 import { ActivityEmojis } from './emojis';
 
 /** Matches SoftPopColors.text so the outline stroke does not vary by screen. */
-export const ACTIVITY_ICON_INK = '#2D3436';
+export const ACTIVITY_ICON_INK = '#0F1419';
 
 /** Glyph size as a fraction of the tile, so the stroke weight stays proportional. */
 export const ICON_GLYPH_RATIO = 0.58;

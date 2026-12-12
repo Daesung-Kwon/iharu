@@ -6,6 +6,7 @@
 
 import React, { useId } from 'react';
 import Svg, { Circle, G, Mask, Path, Rect } from 'react-native-svg';
+import { viewBoxStrokeWidth } from '../../constants/designTokens';
 import {
   IH_ICON_INK,
   IH_ICONS,
@@ -29,23 +30,33 @@ function paint(value: string | undefined, color: string): string | undefined {
   return value;
 }
 
-function painted(attrs: IhAttrs, color: string): IhAttrs {
-  return {
+function painted(attrs: IhAttrs, color: string, size: number): IhAttrs | null {
+  const fillOpacity = attrs.fillOpacity;
+  const duotone = fillOpacity != null && fillOpacity < 1;
+  const stroke = paint(attrs.stroke, color);
+  const hasStroke = Boolean(stroke && stroke !== 'none');
+  if (duotone && !hasStroke) return null;
+  const next: IhAttrs = {
     ...attrs,
-    fill: paint(attrs.fill, color),
-    stroke: paint(attrs.stroke, color),
+    fill: duotone ? 'none' : paint(attrs.fill, color),
+    stroke,
   };
+  if (duotone) delete next.fillOpacity;
+  if (hasStroke) next.strokeWidth = viewBoxStrokeWidth(size);
+  return next;
 }
 
 function renderNode(
   node: IhIconNode,
   color: string,
+  size: number,
   idPrefix: string,
   key: string,
 ): React.ReactNode {
-  const attrs = painted(node.attrs, color);
+  const attrs = painted(node.attrs, color, size);
+  if (!attrs) return null;
   const children = node.children?.map((child, index) =>
-    renderNode(child, color, idPrefix, `${key}-${index}`),
+    renderNode(child, color, size, idPrefix, `${key}-${index}`),
   );
 
   switch (node.tag) {
@@ -98,7 +109,7 @@ export function IhIcon({ name, size = 24, color = IH_ICON_INK }: IhIconProps) {
       accessible={false}
       pointerEvents="none"
     >
-      {IH_ICONS[resolved].map((node, index) => renderNode(node, color, rawId, String(index)))}
+      {IH_ICONS[resolved].map((node, index) => renderNode(node, color, size, rawId, String(index)))}
     </Svg>
   );
 }

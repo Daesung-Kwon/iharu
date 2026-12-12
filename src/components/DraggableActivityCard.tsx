@@ -6,7 +6,7 @@
 
 import React, { useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, Animated, Pressable } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import { ActivityMaterialColors } from '../constants/materialDesign';
@@ -49,44 +49,29 @@ export default function DraggableActivityCard({
     const handleLongPress = () => {
         console.log('Card long pressed:', activity.name);
         onDragStart?.();
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: 1.1,
-                useNativeDriver: true,
-            }),
-            Animated.timing(opacityAnim, {
-                toValue: 0.7,
-                duration: 200,
-                useNativeDriver: true,
-            }),
-        ]).start();
+        scaleAnim.setValue(1);
+        Animated.timing(opacityAnim, {
+            toValue: 1,
+            duration: 180,
+            useNativeDriver: true,
+        }).start();
     };
 
     useEffect(() => {
         if (isDragging) {
-            Animated.parallel([
-                Animated.spring(scaleAnim, {
-                    toValue: 1.1,
-                    useNativeDriver: true,
-                }),
-                Animated.timing(opacityAnim, {
-                    toValue: 0.7,
-                    duration: 200,
-                    useNativeDriver: true,
-                }),
-            ]).start();
+            scaleAnim.setValue(1);
+            Animated.timing(opacityAnim, {
+                toValue: 1,
+                duration: 180,
+                useNativeDriver: true,
+            }).start();
         } else {
-            Animated.parallel([
-                Animated.spring(scaleAnim, {
-                    toValue: 1,
-                    useNativeDriver: true,
-                }),
-                Animated.timing(opacityAnim, {
-                    toValue: 1,
-                    duration: 200,
-                    useNativeDriver: true,
-                }),
-            ]).start();
+            scaleAnim.setValue(1);
+            Animated.timing(opacityAnim, {
+                toValue: 1,
+                duration: 180,
+                useNativeDriver: true,
+            }).start();
             onDragEnd?.();
         }
     }, [isDragging]);
@@ -123,7 +108,7 @@ export default function DraggableActivityCard({
                     <View style={[styles.leftGroup, isChip && styles.chipIconGroup]}>
                         {!isChip && (
                             <View style={styles.dragHandle}>
-                                <MaterialIcons
+                                <UiIcon
                                     name="drag-handle"
                                     size={22}
                                     color={isDragging ? SoftPopColors.primary : SoftPopColors.textSecondary}
@@ -147,7 +132,7 @@ export default function DraggableActivityCard({
                             {activity.name}
                         </Text>
                         <View style={styles.durationContainer}>
-                            <MaterialIcons
+                            <UiIcon
                                 name="schedule"
                                 size={isChip ? 12 : 16}
                                 color={SoftPopColors.textSecondary}
@@ -176,7 +161,7 @@ const styles = StyleSheet.create({
         // Soft floating effect
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
+        shadowOpacity: 0,
         shadowRadius: 8,
         elevation: 5,
         minHeight: 88,
@@ -184,7 +169,7 @@ const styles = StyleSheet.create({
     cardPressed: {
         transform: [{ translateY: 2 }],
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
+        shadowOpacity: 0,
         shadowRadius: 4,
         elevation: 3,
     },
@@ -211,8 +196,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: SoftPopColors.text,
         lineHeight: 22,
-        fontFamily: 'BMJUA',
-        flexShrink: 1,
+                flexShrink: 1,
         width: '100%',
     },
     durationContainer: {
@@ -224,8 +208,7 @@ const styles = StyleSheet.create({
         fontSize: 14,
         color: SoftPopColors.textSecondary,
         lineHeight: 20,
-        fontFamily: 'BMJUA',
-    },
+            },
     cardDragging: {
         borderWidth: 4,
         borderColor: SoftPopColors.primary,
@@ -233,7 +216,7 @@ const styles = StyleSheet.create({
         // Strong shadow for dragging
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.3,
+        shadowOpacity: 0,
         shadowRadius: 12,
         elevation: 10,
     },
@@ -248,7 +231,7 @@ const styles = StyleSheet.create({
         // 3D effect
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.2,
+        shadowOpacity: 0,
         shadowRadius: 4,
         elevation: 4,
     },
@@ -256,8 +239,7 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: SoftPopColors.white,
         fontWeight: '700',
-        fontFamily: 'BMJUA',
-    },
+            },
     chipDraggingBadge: {
         top: 4,
         right: 4,

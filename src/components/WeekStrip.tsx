@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { Schedule } from '../types';
 import { SoftPopColors } from '../constants/theme';
 import {
@@ -68,7 +68,7 @@ export default function WeekStrip({
             accessibilityLabel="지난 주"
             accessibilityState={{ disabled: !prevDate }}
           >
-            <MaterialIcons name="chevron-left" size={28} color={SoftPopColors.text} />
+            <UiIcon name="chevron-left" size={28} color={SoftPopColors.text} />
           </Pressable>
           <View style={styles.navCenter} accessible accessibilityLabel={`${formatWeekRangeKo(weekDates)}, ${summaryText}`}>
             <Text style={styles.rangeText} numberOfLines={1}>
@@ -90,7 +90,7 @@ export default function WeekStrip({
             accessibilityLabel="다음 주"
             accessibilityState={{ disabled: !nextDate }}
           >
-            <MaterialIcons name="chevron-right" size={28} color={SoftPopColors.text} />
+            <UiIcon name="chevron-right" size={28} color={SoftPopColors.text} />
           </Pressable>
         </View>
       ) : (
@@ -184,13 +184,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 14,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   summary: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -219,14 +217,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   summaryFull: {
     fontSize: 13,
     lineHeight: 17,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   days: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -262,8 +258,7 @@ const styles = StyleSheet.create({
   weekday: {
     fontSize: 12,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   weekdaySelected: {
     color: SoftPopColors.today,
   },
@@ -271,8 +266,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   dayNumberToday: {
     color: SoftPopColors.today,
   },

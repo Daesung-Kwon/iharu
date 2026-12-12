@@ -65,8 +65,8 @@ describe('getLayoutMetrics', () => {
     assert.equal(layout.showDatePicker, false);
     assert.equal(layout.space, 16);
     assert.equal(layout.titleSize, 22);
-    assert.equal(layout.cardPad, 14);
-    assert.equal(layout.cardRadius, 18);
+    assert.equal(layout.cardPad, 16);
+    assert.equal(layout.cardRadius, 16);
     assert.equal(layout.tabBarHeight, TAB_BAR_HEIGHT);
     assert.equal(layout.dateCardWidth, 64);
     assert.equal(layout.activityColumns, 2);
@@ -89,7 +89,7 @@ describe('getLayoutMetrics', () => {
     assert.equal(layout.space, 32);
     assert.equal(layout.titleSize, 28);
     assert.equal(layout.cardPad, 24);
-    assert.equal(layout.cardRadius, 24);
+    assert.equal(layout.cardRadius, 16);
     assert.equal(layout.dateCardWidth, 80);
     assert.equal(layout.tabBarHeight, TAB_BAR_HEIGHT);
     assert.equal(layout.activityColumns, 4);
@@ -148,13 +148,13 @@ describe('getLayoutMetrics', () => {
     assert.equal(layout.activityColumns, 4);
   });
 
-  it('uses a quieter clay shadow on compact layouts', () => {
+  it('draws cards without a shadow', () => {
     const compact = getClayShadow(true);
     const regular = getClayShadow(false);
-    assert.equal(compact.shadowOpacity, 0.08);
-    assert.equal(compact.elevation, 3);
-    assert.equal(regular.shadowOpacity, 0.15);
-    assert.equal(regular.elevation, 5);
+    assert.equal(compact.shadowOpacity, 0);
+    assert.equal(compact.elevation, 0);
+    assert.equal(regular.shadowOpacity, 0);
+    assert.equal(regular.elevation, 0);
   });
 });
 

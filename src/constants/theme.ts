@@ -1,29 +1,27 @@
 /**
- * Soft Pop 3D (Claymorphism) palette shared across screens and components.
- *
- * Role colors so a child can read status without reading labels:
- * today = orange, now = teal, complete = green, partial = soft blue,
- * alert/primary = coral.
+ * Default-theme aliases. Screens that have not read the theme hook yet
+ * still paint the v1.2.1 Option B palette. Kids Color overrides at render.
  */
+import { DEFAULT_THEME } from './designTokens';
+
 export const SoftPopColors = {
-  background: '#FFF9F0', // Cream
-  primary: '#FF6B6B', // Soft Red — alerts, progress, large surfaces. Not the tab pill.
-  secondary: '#FFD93D', // Banana Yellow
-  text: '#2D3436', // Soft Black
-  textSecondary: '#636E72', // Soft Gray
-  white: '#FFFFFF',
-  success: '#6BCB77',
-  error: '#FF6B6B',
-  link: '#2196F3',
-  today: '#FF9800',
-  todaySurface: '#FFF3E0',
-  now: '#2EC4B6',
-  nowSurface: '#E6FAF8',
-  complete: '#6BCB77',
-  completeSurface: '#F0FFF4',
-  // Partly done day (WeekStrip dot). Must not reuse today's orange, or a
-  // child reads "partly done" as "today".
-  partial: '#5B8DEF',
+  background: DEFAULT_THEME.bg.canvas,
+  primary: DEFAULT_THEME.action.primary,
+  secondary: DEFAULT_THEME.text.secondary,
+  text: DEFAULT_THEME.text.primary,
+  textSecondary: DEFAULT_THEME.text.secondary,
+  white: DEFAULT_THEME.text.inverse,
+  success: DEFAULT_THEME.status.success,
+  error: DEFAULT_THEME.status.error,
+  link: DEFAULT_THEME.text.primary,
+  today: DEFAULT_THEME.text.primary,
+  todaySurface: DEFAULT_THEME.bg.surface,
+  now: DEFAULT_THEME.text.primary,
+  nowSurface: DEFAULT_THEME.bg.surface,
+  complete: DEFAULT_THEME.status.success,
+  completeSurface: DEFAULT_THEME.bg.surface,
+  // Partly done day. A neutral mark, not the primary ink and not success.
+  partial: DEFAULT_THEME.text.secondary,
 };
 
 /**
@@ -32,9 +30,9 @@ export const SoftPopColors = {
  * Coral and red are not used here.
  */
 export const LateStatus = {
-  text: '#A35C22',
-  icon: '#B86A26',
-  soft: '#FFF3E3',
+  text: DEFAULT_THEME.status.warning,
+  icon: DEFAULT_THEME.status.warning,
+  soft: DEFAULT_THEME.bg.surface,
 } as const;
 
 /**
@@ -42,12 +40,12 @@ export const LateStatus = {
  * The tab pill and the celebration button use these instead.
  */
 export const BrandAccent = {
-  /** White-label fill buttons (15pt+ bold). */
-  strong: '#F0565A',
-  /** Coral type and the active tab icon. */
-  text: '#D6393E',
-  /** Selected chip and the active tab pill. */
-  soft: '#FFEDEA',
+  /** Primary fill. White label, one per screen. */
+  strong: DEFAULT_THEME.action.primary,
+  /** Primary ink for numbers and active labels. */
+  text: DEFAULT_THEME.text.primary,
+  /** Progress track and other quiet fills. */
+  soft: DEFAULT_THEME.progress.track,
 } as const;
 
 /**
@@ -58,22 +56,19 @@ export const BrandAccent = {
 export const SealButtonColors = {
   fill: BrandAccent.strong,
   label: SoftPopColors.white,
-  disabledFill: BrandAccent.soft,
-  disabledLabel: SoftPopColors.text,
+  disabledFill: DEFAULT_THEME.bg.surface,
+  disabledLabel: DEFAULT_THEME.text.primary,
 } as const;
 
 /**
- * Floating tab bar. The bar stays a translucent white clay. The selected
- * tab is a soft pill (`accentSoft`) with a filled ih-* icon and label in
- * `accentText`. Inactive tabs are outline icons and labels in ink2.
- * The solid #FF6B6B pill is retired: that coral is 2.45:1 on the soft pill.
+ * Opaque docked tab bar. Active is a filled icon, a 2px accent, and a 700 label.
  */
 export const TabBarColors = {
-  bar: 'rgba(255, 255, 255, 0.75)',
-  activePill: BrandAccent.soft,
-  activeIcon: BrandAccent.text,
-  activeLabel: BrandAccent.text,
-  inactive: SoftPopColors.textSecondary,
+  bar: DEFAULT_THEME.tab.bar,
+  activePill: 'transparent',
+  activeIcon: DEFAULT_THEME.tab.accent,
+  activeLabel: DEFAULT_THEME.tab.labelActive,
+  inactive: DEFAULT_THEME.tab.labelInactive,
 } as const;
 
 /**
@@ -84,8 +79,8 @@ export const TabBarColors = {
  * sheets do not each invent a blur.
  */
 export const SheetChrome = {
-  radius: 32,
+  radius: 20,
   backdrop: 'rgba(0, 0, 0, 0.5)',
-  paddingHorizontal: 20,
-  paddingTop: 20,
+  paddingHorizontal: 16,
+  paddingTop: 16,
 } as const;

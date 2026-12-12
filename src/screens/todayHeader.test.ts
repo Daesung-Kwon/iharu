@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { BrandAccent } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { Spacing, Typography } from '../constants/materialDesign';
 import { compactTitleIsPrimary, compactTitleOpacity, LARGE_TITLE_SCALE_END } from '../hooks/collapsingHeader';
@@ -375,7 +375,7 @@ describe('today header render states', () => {
     assert.equal(todayCompletionLabel(72.4), '72%');
     assert.equal(todayCompletionLabel(Number.NaN), '0%');
     assert.equal(todayCompletionColor(72), BrandAccent.text);
-    assert.equal(todayCompletionColor(100), SoftPopColors.complete);
+    assert.equal(todayCompletionColor(100), BrandAccent.text);
     assert.equal(todayCompletionColor(Number.NaN), BrandAccent.text);
   });
 
@@ -459,8 +459,8 @@ describe('today header wiring', () => {
     assert.match(hook, /collapseProgress/);
     const nowElevation = Number(read('src/screens/TodayScreen.tsx').match(/currentActivityCard:[\s\S]*?elevation:\s*(\d+)/)?.[1]);
     const headerElevation = Number(header.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
-    assert.equal(nowElevation, 8);
-    assert.ok(headerElevation > nowElevation);
+    assert.equal(nowElevation, 0);
+    assert.equal(headerElevation, 0);
   });
 
   it('locks the week strip and promise heights the stack is measured from', () => {

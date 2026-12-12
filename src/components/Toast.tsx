@@ -125,12 +125,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-    flexShrink: 1,
+        flexShrink: 1,
   },
   action: {
     color: SoftPopColors.secondary,
     fontSize: 15,
-    fontFamily: 'BMJUA',
-  },
+      },
 });

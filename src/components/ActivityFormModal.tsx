@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSheetBottomPadding } from '../utils/safeArea';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { Activity, ActivityColor, ActivityCategory } from '../types';
 import { EmojiList } from '../constants/emojis';
 import { resolveActivityIcon } from '../constants/activityIcons';
@@ -140,7 +140,7 @@ export default function ActivityFormModal({
               onPress={onClose}
               accessibilityLabel="닫기"
             >
-              <MaterialIcons
+              <UiIcon
                 name="close"
                 size={24}
                 color={SoftPopColors.text}
@@ -218,7 +218,7 @@ export default function ActivityFormModal({
                       onPress={() => setSelectedColor(color)}
                     >
                       {selectedColor === color && (
-                        <MaterialIcons
+                        <UiIcon
                           name="check"
                           size={20}
                           color={SoftPopColors.white}
@@ -244,8 +244,8 @@ export default function ActivityFormModal({
                     ]}
                     onPress={() => setSelectedCategory(key)}
                   >
-                    <MaterialIcons
-                      name={icon as React.ComponentProps<typeof MaterialIcons>['name']}
+                    <UiIcon
+                      name={icon}
                       size={20}
                       color={selectedCategory === key ? SoftPopColors.white : SoftPopColors.textSecondary}
                     />
@@ -295,7 +295,7 @@ export default function ActivityFormModal({
                 accessibilityRole="button"
                 accessibilityLabel="이 활동 삭제"
               >
-                <MaterialIcons name="delete-outline" size={20} color={SoftPopColors.error} />
+                <UiIcon name="delete-outline" size={20} color={SoftPopColors.error} />
                 <Text style={styles.deleteRowText}>이 활동 삭제</Text>
               </Pressable>
             )}
@@ -349,8 +349,7 @@ const styles = StyleSheet.create({
   deleteRowText: {
     color: SoftPopColors.error,
     fontSize: 16,
-    fontFamily: 'BMJUA',
-  },
+      },
   modalContainer: {
     maxHeight: '90%',
   },
@@ -377,8 +376,7 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     marginBottom: 16,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   textInput: {
     fontSize: 18,
     fontWeight: Platform.OS === 'android' ? 'normal' : '500',
@@ -386,8 +384,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-    // iOS는 기존 테두리 유지, Android는 테두리 제거
+        // iOS는 기존 테두리 유지, Android는 테두리 제거
     ...(Platform.OS === 'ios'
       ? {
         borderWidth: 2,
@@ -401,7 +398,7 @@ const styles = StyleSheet.create({
     // 그림자는 공통
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 2,
   },
@@ -451,7 +448,7 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -459,7 +456,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.text,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0,
     shadowRadius: 6,
     elevation: 5,
   },
@@ -485,7 +482,7 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 2,
   },
@@ -494,7 +491,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.primary,
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 5,
     elevation: 4,
   },
@@ -505,13 +502,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   categoryTextSelected: {
     color: SoftPopColors.white,
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   durationGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -530,7 +525,7 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 2,
   },
@@ -539,7 +534,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.primary,
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 5,
     elevation: 4,
   },
@@ -550,13 +545,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   durationTextSelected: {
     color: SoftPopColors.white,
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   footer: {
     flexDirection: 'row',
     padding: 32,
@@ -573,14 +566,14 @@ const styles = StyleSheet.create({
     // 3D pressable effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 6,
     elevation: 5,
   },
   buttonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -592,8 +585,7 @@ const styles = StyleSheet.create({
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
     color: SoftPopColors.text,
     letterSpacing: 0.5,
-    fontFamily: 'BMJUA',
-  },
+      },
   submitButton: {
     backgroundColor: SoftPopColors.primary,
   },
@@ -602,8 +594,7 @@ const styles = StyleSheet.create({
     fontWeight: Platform.OS === 'android' ? 'normal' : '700',
     color: SoftPopColors.white,
     letterSpacing: 0.5,
-    fontFamily: 'BMJUA',
-  },
+      },
 });
 
 

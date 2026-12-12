@@ -17,7 +17,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import ActivityIcon from './ActivityIcon';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
@@ -123,7 +123,7 @@ export default function AddActivitySheet({
       accessibilityLabel={label}
       style={({ pressed }) => [styles.step, disabled && styles.disabled, pressed && styles.pressed]}
     >
-      <MaterialIcons name={icon} size={22} color={SoftPopColors.text} />
+      <UiIcon name={icon} size={22} color={SoftPopColors.text} />
     </Pressable>
   );
 
@@ -140,7 +140,7 @@ export default function AddActivitySheet({
               accessibilityLabel="뒤로"
               style={styles.back}
             >
-              <MaterialIcons name="chevron-left" size={28} color={SoftPopColors.text} />
+              <UiIcon name="chevron-left" size={28} color={SoftPopColors.text} />
             </Pressable>
           ) : null}
           <Text
@@ -158,7 +158,7 @@ export default function AddActivitySheet({
               accessibilityRole="button"
               accessibilityLabel="닫기"
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           )}
         </View>
@@ -176,7 +176,7 @@ export default function AddActivitySheet({
           <>
             {shouldShowSearch(activities.length) && (
               <View style={styles.search}>
-                <MaterialIcons name="search" size={20} color={SoftPopColors.textSecondary} />
+                <UiIcon name="search" size={20} color={SoftPopColors.textSecondary} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -188,7 +188,7 @@ export default function AddActivitySheet({
                 />
                 {query.length > 0 && (
                   <Pressable onPress={() => setQuery('')} style={styles.searchClear} accessibilityLabel="찾기 지우기">
-                    <MaterialIcons name="cancel" size={20} color={SoftPopColors.textSecondary} />
+                    <UiIcon name="cancel" size={20} color={SoftPopColors.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -206,7 +206,7 @@ export default function AddActivitySheet({
                     style={[styles.chip, on && styles.chipOn]}
                   >
                     {on
-                      ? <MaterialIcons name="check-circle" size={20} color={SoftPopColors.white} />
+                      ? <UiIcon name="check-circle" size={20} color={SoftPopColors.white} />
                       : <ActivityIcon activity={a} size={28} />}
                     <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
@@ -263,7 +263,7 @@ export default function AddActivitySheet({
           <Text style={styles.okText}>{formatRange(fromMinutes(start), result.endTime)}에 넣어요</Text>
         ) : (
           <View style={styles.warn}>
-            <MaterialIcons name="error-outline" size={20} color={SoftPopColors.error} />
+            <UiIcon name="error-outline" size={20} color={SoftPopColors.error} />
             <Text style={styles.warnText}>{result.message}</Text>
             {result.suggestion !== null && (
               <Pressable style={styles.fixBtn} onPress={() => setStart(result.suggestion as number)}>
@@ -305,7 +305,7 @@ export default function AddActivitySheet({
   );
 }
 
-const font = { fontFamily: 'BMJUA' } as const;
+const font = { fontFamily: 'System' } as const;
 const styles = StyleSheet.create({
   sheet: { gap: 8 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, minHeight: MIN_TOUCH_TARGET },

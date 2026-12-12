@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FDF7E9"
+      "backgroundColor": "#FFFBF2"
     },
     "fonts": [
       "./assets/fonts/BMJUA_ttf.ttf"
@@ -43,7 +43,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#FFFBF2"
       },
       "package": "com.iharu.app",
       "edgeToEdgeEnabled": true,
@@ -72,7 +72,7 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#FFF8E7",
+          "color": "#FFFBF2",
           "sounds": []
         }
       ],

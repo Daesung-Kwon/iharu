@@ -137,7 +137,7 @@ describe('disabled seal contrast', () => {
     assert.ok(contrastRatio(SealButtonColors.disabledLabel, SealButtonColors.disabledFill) >= 4.5);
     assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
     assert.equal(SealButtonColors.disabledLabel, SoftPopColors.text);
-    assert.equal(SealButtonColors.disabledFill, '#FFEDEA');
+    assert.equal(SealButtonColors.disabledFill, '#F7F9F9');
     const sheet = read('src/components/TomorrowSheet.tsx');
     assert.equal(sheet.includes('opacity: 0.4'), false);
     assert.ok(sheet.includes('SealButtonColors.disabledFill'));

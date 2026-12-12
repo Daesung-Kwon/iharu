@@ -266,8 +266,8 @@ export function cardCopy(status: WeekStatus): { title: string; detail: string } 
 export function resultCopy(r: WeeklyResult): { title: string; body: string; footer: string } {
   const line = `${daysLine(r)} (${Math.round(r.rate)}%)`;
   return r.achieved
-    ? { title: '지난주 약속을 지켰어요!', body: line, footer: `약속한 보상: ${r.reward}` }
-    : { title: '지난주 결과예요', body: line, footer: `목표 ${r.goalPercent}%에는 닿지 못했어요. 이번 주에 다시 해 봐요!` };
+    ? { title: '지난주 약속을 지켰어요', body: line, footer: `약속한 보상: ${r.reward}` }
+    : { title: '지난주 결과예요', body: line, footer: `목표 ${r.goalPercent}%에는 닿지 못했어요. 이번 주에 다시 해 봐요` };
 }
 
 /** Short 'M/D' for parent-facing notes. */

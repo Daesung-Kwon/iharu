@@ -240,11 +240,10 @@ const styles = StyleSheet.create({
   },
   monthLabel: {
     ...Typography.caption,
-    fontSize: 11,
+    fontSize: 12,
     color: MaterialColors.surface.default,
     fontWeight: '600',
-    fontFamily: 'BMJUA',
-  },
+      },
   monthBadge: {
     position: 'absolute',
     top: -8,
@@ -261,8 +260,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: MaterialColors.surface.default,
     fontWeight: 'bold',
-    fontFamily: 'BMJUA',
-  },
+      },
   dateCard: {
     width: 80,
     paddingVertical: Spacing.md,
@@ -298,37 +296,30 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     color: MaterialColors.text.secondary,
     textTransform: 'uppercase',
-    fontFamily: 'BMJUA',
-    fontSize: 12,
+        fontSize: 12,
   },
   dayTextSelected: {
     color: MaterialColors.surface.default,
     fontWeight: '600',
-    fontFamily: 'BMJUA',
-  },
+      },
   dateText: {
     ...Typography.h5,
     color: MaterialColors.text.primary,
     fontWeight: '600',
-    fontFamily: 'BMJUA',
-    fontSize: 20,
+        fontSize: 20,
   },
   dateTextSelected: {
     color: MaterialColors.surface.default,
-    fontFamily: 'BMJUA',
-  },
+      },
   dateTextToday: {
     color: MaterialColors.primary[500],
-    fontFamily: 'BMJUA',
-  },
+      },
   dateTextSaturday: {
     color: '#1976D2', // 파란색 (토요일)
-    fontFamily: 'BMJUA',
-  },
+      },
   dateTextSunday: {
     color: '#D32F2F', // 빨간색 (일요일)
-    fontFamily: 'BMJUA',
-  },
+      },
   dayTextSaturday: {
     color: '#1976D2',
   },

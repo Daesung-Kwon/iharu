@@ -116,7 +116,7 @@ export default function AppUpdatePrompt() {
       >
         <View style={styles.titleRow}>
           <View style={styles.iconCircle}>
-            <IhIcon name="ih-sparkle" size={28} color={BrandAccent.text} />
+            <IhIcon name="ih-sparkle" size={24} color={BrandAccent.text} />
           </View>
           <Text style={styles.title}>새 버전이 있어요</Text>
         </View>

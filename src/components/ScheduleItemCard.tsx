@@ -6,10 +6,11 @@
 
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon as MaterialIcons } from './icons/UiIcon';
 import { ScheduleItem } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { ActivityMaterialColors } from '../constants/materialDesign';
+import { activityCardFill, activityIconColor, activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 
 interface ScheduleItemCardProps {
@@ -25,10 +26,11 @@ export default function ScheduleItemCard({
   onPress,
   compact = false 
 }: ScheduleItemCardProps) {
+  const { tokens } = useDesignTheme();
   const activity = scheduleItem.activity;
   if (!activity) return null;
 
-  const colorScheme = ActivityMaterialColors[activity.colorKey];
+  const marker = activityMarker(activity.category, tokens);
   const [isPressed, setIsPressed] = useState(false);
 
   const formatTime = (time: string) => {
@@ -40,20 +42,26 @@ export default function ScheduleItemCard({
     <Pressable
       style={({ pressed }) => [
         styles.card,
-        { backgroundColor: colorScheme.surface || SoftPopColors.white },
+        {
+          backgroundColor: activityCardFill(activity.category, tokens),
+          borderColor: tokens.border.subtle,
+          borderWidth: 1,
+        },
         compact && styles.cardCompact,
-        pressed && styles.cardPressed,
+        pressed && { opacity: 0.92 },
       ]}
       onPress={onPress}
       onPressIn={() => setIsPressed(true)}
       onPressOut={() => setIsPressed(false)}
     >
+      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
       <View style={styles.content}>
-        {/* Left: Emoji/Icon */}
         <View style={styles.emojiContainer}>
           <ActivityIcon
             activity={activity}
-            size={compact ? 40 : 48}
+            size={24}
+            flat
+            color={activityIconColor(activity.category, tokens)}
           />
         </View>
 
@@ -73,7 +81,7 @@ export default function ScheduleItemCard({
               size={16} 
               color={SoftPopColors.textSecondary} 
             />
-            <Text style={styles.time}>
+            <Text style={[styles.time, { fontVariant: ['tabular-nums'], fontWeight: '700', color: tokens.text.secondary }]}>
               {formatTime(scheduleItem.startTime)} - {formatTime(scheduleItem.endTime)}
             </Text>
           </View>
@@ -120,18 +128,24 @@ export default function ScheduleItemCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 24, // rounded-3xl (24px)
-    padding: 24, // p-6 (generous padding)
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 12,
     backgroundColor: SoftPopColors.white,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: SoftPopColors.white,
-    // Soft floating effect (shadow-lg)
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
+    overflow: 'hidden',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  categoryBar: {
+    position: 'absolute',
+    left: 0,
+    top: 12,
+    bottom: 12,
+    width: 4,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
   },
   cardCompact: {
     padding: 20,
@@ -139,7 +153,7 @@ const styles = StyleSheet.create({
   cardPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -161,8 +175,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   timeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -172,14 +185,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
-    fontFamily: 'BMJUA',
-  },
+      },
   duration: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
     lineHeight: 18,
-    fontFamily: 'BMJUA',
-  },
+      },
   rightContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -203,14 +214,14 @@ const styles = StyleSheet.create({
     // 3D pressable effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
   removeButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
     elevation: 2,
   },

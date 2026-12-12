@@ -8,11 +8,13 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, Animated, Easing } from 'react-native';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { Swipeable } from 'react-native-gesture-handler';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon as MaterialIcons } from './icons/UiIcon';
 import { ScheduleItem } from '../types';
 import ActivityIcon from './ActivityIcon';
 import { ActivityMaterialColors } from '../constants/materialDesign';
+import { activityCardFill, activityIconColor, activityMarker } from '../constants/designTokens';
 import { SoftPopColors } from '../constants/theme';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { overdueScheduleAppearance } from '../utils/overdueCard';
 import { getClayShadow, useLayout } from '../hooks/useLayout';
 import { useMinuteClock } from '../hooks/useMinuteClock';
@@ -43,6 +45,7 @@ export default function TodayScheduleItem({
   onDisabledPress,
 }: TodayScheduleItemProps) {
   const { isCompact, cardRadius } = useLayout();
+  const { tokens } = useDesignTheme();
   const swipeRef = useRef<Swipeable>(null);
   const handlingRef = useRef(false);
   const reduceMotion = useReduceMotion();
@@ -61,21 +64,13 @@ export default function TodayScheduleItem({
       tick.setValue(isCompleted ? 1 : 0);
       return;
     }
-    const anim = isCompleted
-      ? Animated.parallel([
-        Animated.sequence([
-          Animated.timing(pop, { toValue: 0.82, duration: 70, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.spring(pop, { toValue: 1, friction: 4, tension: 220, useNativeDriver: true }),
-        ]),
-        Animated.spring(tick, { toValue: 1, friction: 5, tension: 200, useNativeDriver: true }),
-      ])
-      : Animated.parallel([
-        Animated.timing(tick, { toValue: 0, duration: 140, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-        Animated.sequence([
-          Animated.timing(pop, { toValue: 0.92, duration: 80, useNativeDriver: true }),
-          Animated.timing(pop, { toValue: 1, duration: 120, useNativeDriver: true }),
-        ]),
-      ]);
+    pop.setValue(1);
+    const anim = Animated.timing(tick, {
+      toValue: isCompleted ? 1 : 0,
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
     anim.start();
     return () => anim.stop();
   }, [isCompleted, reduceMotion, pop, tick]);
@@ -100,38 +95,33 @@ export default function TodayScheduleItem({
     return `${hours}:${minutes}`;
   };
 
+  const marker = activityMarker(activity?.category, tokens);
+  const cardFill = activityCardFill(activity?.category, tokens);
+  const iconColor = activityIconColor(activity?.category, tokens);
   const getStatusStyle = () => {
+    const flat = {
+      backgroundColor: cardFill,
+      borderColor: tokens.border.subtle,
+      borderWidth: 1,
+      opacity: 1,
+    };
     switch (itemStatus) {
       case 'current':
-        return {
-          backgroundColor: SoftPopColors.nowSurface,
-          borderColor: SoftPopColors.now,
-          borderWidth: 4,
-        };
+        return flat;
       case 'completed':
         return {
-          backgroundColor: SoftPopColors.completeSurface,
-          borderColor: SoftPopColors.complete,
-          opacity: 0.9,
+          ...flat,
+          backgroundColor: tokens.tintCards ? cardFill : SoftPopColors.completeSurface,
         };
       case 'missed': {
         // Same card as any other item. Lateness is only the amber tag.
-        const look = overdueScheduleAppearance(colorScheme.surface || SoftPopColors.white);
-        return {
-          backgroundColor: look.card.backgroundColor,
-          borderColor: look.card.borderColor,
-        };
+        overdueScheduleAppearance(colorScheme.surface || SoftPopColors.white);
+        return flat;
       }
       case 'future':
-        return {
-          backgroundColor: SoftPopColors.background,
-          borderColor: SoftPopColors.textSecondary,
-          opacity: 0.7,
-        };
+        return flat;
       default:
-        return {
-          backgroundColor: colorScheme.surface || SoftPopColors.white,
-        };
+        return flat;
     }
   };
 
@@ -222,6 +212,7 @@ export default function TodayScheduleItem({
     );
   };
 
+  const showComplete = itemStatus === 'current';
   const card = (
     <View
       style={[
@@ -229,9 +220,12 @@ export default function TodayScheduleItem({
         getStatusStyle(),
         getClayShadow(isCompact),
         isCompact && styles.cardCompact,
-        { borderRadius: cardRadius },
+        { borderRadius: cardRadius, overflow: 'hidden' },
+        showComplete && styles.cardWithAction,
       ]}
     >
+      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
+      <View style={styles.cardRow}>
       <Pressable
         style={({ pressed }) => [
           styles.checkboxContainer,
@@ -248,16 +242,20 @@ export default function TodayScheduleItem({
         <Animated.View
           style={[
             styles.checkbox,
-            isCompleted && styles.checkboxChecked,
             isDisabled && styles.checkboxDisabled,
-            { transform: [{ scale: pop }] },
+            {
+              borderWidth: 2,
+              borderColor: isCompleted ? tokens.status.success : tokens.control.ring,
+              backgroundColor: isCompleted ? tokens.status.success : 'transparent',
+              transform: [{ scale: pop }],
+            },
           ]}
         >
           <Animated.View style={{ opacity: tick, transform: [{ scale: tick }] }}>
             <MaterialIcons
               name="check"
               size={20}
-              color={SoftPopColors.white}
+              color={tokens.status.onSuccess}
             />
           </Animated.View>
         </Animated.View>
@@ -271,6 +269,8 @@ export default function TodayScheduleItem({
             <ActivityIcon
               activity={activity}
               size={scheduleLeadingIconSize(isCompact)}
+              flat
+              color={iconColor}
             />
           )}
         </View>
@@ -280,7 +280,7 @@ export default function TodayScheduleItem({
             style={[
               styles.name,
               isCompact && styles.nameCompact,
-              scheduleItem.status === 'completed' && styles.nameCompleted,
+              { color: tokens.text.primary, opacity: 1 },
             ]}
             numberOfLines={2}
             ellipsizeMode="tail"
@@ -295,7 +295,7 @@ export default function TodayScheduleItem({
               size={16}
               color={SoftPopColors.textSecondary}
             />
-            <Text style={styles.time}>
+            <Text style={[styles.time, styles.tabular, { color: tokens.text.secondary }]}>
               {formatTime(scheduleItem.startTime)} - {formatTime(scheduleItem.endTime)}
             </Text>
             <Text style={styles.duration}>
@@ -305,7 +305,7 @@ export default function TodayScheduleItem({
 
           {statusBadge && (
             <View style={[styles.statusBadge, {
-              backgroundColor: statusBadge.backgroundColor ?? `${statusBadge.color}20`,
+              backgroundColor: statusBadge.backgroundColor ?? tokens.bg.canvas,
             }]}>
               <MaterialIcons
                 name={statusBadge.icon}
@@ -336,6 +336,21 @@ export default function TodayScheduleItem({
           />
         </Pressable>
       )}
+      </View>
+      {showComplete ? (
+        <Pressable
+          style={({ pressed }) => [
+            styles.completeButton,
+            { backgroundColor: tokens.action.primary },
+            pressed && { opacity: 0.85 },
+          ]}
+          onPress={onToggleComplete}
+          accessibilityRole="button"
+          accessibilityLabel="지금 활동 완료"
+        >
+          <Text style={[styles.completeButtonText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -374,9 +389,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 24,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    borderRadius: 16,
     padding: 20,
     gap: 16,
     backgroundColor: SoftPopColors.white,
@@ -406,8 +421,7 @@ const styles = StyleSheet.create({
   actionText: {
     color: SoftPopColors.white,
     fontSize: 13,
-    fontFamily: 'BMJUA',
-  },
+      },
   checkboxContainer: {
     padding: 8,
   },
@@ -428,7 +442,7 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
@@ -437,7 +451,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.complete,
     shadowColor: SoftPopColors.complete,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0,
     shadowRadius: 5,
     elevation: 4,
   },
@@ -463,16 +477,48 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   nameCompact: {
     fontSize: 16,
     lineHeight: 22,
   },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  cardWithAction: {
+    paddingBottom: 12,
+  },
+  categoryBar: {
+    position: 'absolute',
+    left: 0,
+    top: 12,
+    bottom: 12,
+    width: 4,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  completeButton: {
+    minHeight: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  completeButtonText: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+  },
   nameCompleted: {
-    textDecorationLine: 'line-through',
-    color: SoftPopColors.textSecondary,
-    opacity: 0.7,
+    textDecorationLine: 'none',
+    color: SoftPopColors.text,
+    opacity: 1,
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
   },
   timeContainer: {
     flexDirection: 'row',
@@ -483,14 +529,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
-    fontFamily: 'BMJUA',
-  },
+      },
   duration: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
     lineHeight: 18,
-    fontFamily: 'BMJUA',
-  },
+      },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -501,7 +545,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     ...(Platform.OS !== 'android' && {
       elevation: 2,
@@ -510,8 +554,7 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 12,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   notificationButton: {
     width: 48,
     height: 48,
@@ -521,14 +564,14 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
   notificationButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
     elevation: 2,
   },

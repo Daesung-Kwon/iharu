@@ -29,8 +29,8 @@ const systemFont = Platform.select({
   default: 'System',
 });
 
-/** Above the current-activity card (elevation 8) and below the toast (20). */
-const HEADER_ELEVATION = 12;
+/** Docked header. No card shadow. */
+const HEADER_ELEVATION = 0;
 
 type TodayCollapsingHeaderProps = {
   largeTitle: string;

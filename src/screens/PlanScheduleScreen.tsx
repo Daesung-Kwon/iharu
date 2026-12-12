@@ -7,7 +7,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon as MaterialIcons } from '../components/icons/UiIcon';
+import NowMarker from '../components/NowMarker';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { useActivity } from '../contexts/ActivityContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import DraggableActivityCard from '../components/DraggableActivityCard';
@@ -47,7 +49,7 @@ function PhoneEmpty({
   isSmallPhone,
   children,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   title: string;
   message: string;
   isSmallPhone: boolean;
@@ -83,6 +85,7 @@ export default function PlanScheduleScreen() {
     cardRadius,
     isSmallPhone,
   } = useLayout();
+  const { tokens } = useDesignTheme();
   const clayShadow = getClayShadow(isCompact);
   const { activities } = useActivity();
   const {
@@ -478,7 +481,7 @@ export default function PlanScheduleScreen() {
                   <Text style={styles.deleteAllText}>모두 삭제</Text>
                 </Pressable>
                 <Pressable
-                  style={({ pressed }) => [styles.phoneHeaderAdd, pressed && styles.dateButtonPressed]}
+                  style={({ pressed }) => [styles.phoneHeaderAdd, { backgroundColor: tokens.action.primary }, pressed && { opacity: 0.85 }]}
                   onPress={() => setSheetOpen(true)}
                   accessibilityLabel="활동 추가"
                 >
@@ -495,7 +498,7 @@ export default function PlanScheduleScreen() {
             { paddingHorizontal: space, gap: 12, paddingBottom: scrollEndPadding },
           ]}
         >
-          <View style={[styles.schedulePanel, styles.schedulePanelCompact, { padding: space }]}>
+          <View style={[styles.schedulePanel, styles.schedulePanelCompact, { padding: 0, backgroundColor: 'transparent', borderWidth: 0, elevation: 0, shadowOpacity: 0 }]}>
             {scheduleItems.length === 0 && !canEdit ? (
               <PhoneEmpty
                 icon="event-busy"
@@ -511,7 +514,7 @@ export default function PlanScheduleScreen() {
                 isSmallPhone={isSmallPhone}
               >
                 <Pressable
-                  style={({ pressed }) => [styles.phoneAddButton, pressed && styles.dateButtonPressed]}
+                  style={({ pressed }) => [styles.phoneAddButton, { backgroundColor: tokens.action.primary, borderRadius: 12 }, pressed && { opacity: 0.85 }]}
                   onPress={() => setSheetOpen(true)}
                   accessibilityLabel="첫 활동 추가"
                 >
@@ -521,13 +524,29 @@ export default function PlanScheduleScreen() {
               </PhoneEmpty>
             ) : (
               <View style={styles.phoneList}>
-                {sortByStart(scheduleItems).map((item) => (
-                  <ScheduleItemCard
-                    key={item.id}
-                    scheduleItem={item}
-                    onRemove={removeItem && (() => removeItem(item.id))}
-                  />
-                ))}
+                {(() => {
+                  const ordered = sortByStart(scheduleItems);
+                  const nowMin = isToday(toLocalDateString(selectedDate))
+                    ? new Date().getHours() * 60 + new Date().getMinutes()
+                    : null;
+                  let placed = nowMin == null;
+                  return ordered.flatMap((item) => {
+                    const start = Number(item.startTime.slice(0, 2)) * 60 + Number(item.startTime.slice(3, 5));
+                    const nodes = [];
+                    if (!placed && nowMin != null && start > nowMin) {
+                      placed = true;
+                      nodes.push(<NowMarker key="now-marker" minutes={nowMin} />);
+                    }
+                    nodes.push(
+                      <ScheduleItemCard
+                        key={item.id}
+                        scheduleItem={item}
+                        onRemove={removeItem && (() => removeItem(item.id))}
+                      />,
+                    );
+                    return nodes;
+                  }).concat(!placed && nowMin != null ? [<NowMarker key="now-marker-end" minutes={nowMin} />] : []);
+                })()}
               </View>
             )}
           </View>
@@ -587,7 +606,7 @@ export default function PlanScheduleScreen() {
                       {!canEdit
                         ? PAST_DAY_NOTICE
                         : draggingActivity
-                        ? '타임라인에서 원하는 시간을 탭하세요!'
+                        ? '타임라인에서 시간을 탭하세요'
                         : SELECT_INSTRUCTION}
                     </Text>
                   </View>
@@ -694,7 +713,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 5,
   },
@@ -704,8 +723,7 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 40,
-    fontFamily: 'BMJUA',
-  },
+      },
   dateSelector: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -721,14 +739,14 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
   dateButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
     elevation: 2,
   },
@@ -747,15 +765,13 @@ const styles = StyleSheet.create({
   tomorrowChipText: {
     fontSize: 14,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   dateText: {
     fontSize: 18,
     fontWeight: '600',
     color: SoftPopColors.text,
     paddingHorizontal: 12,
-    fontFamily: 'BMJUA',
-    flexShrink: 1,
+        flexShrink: 1,
     textAlign: 'center',
   },
   dateTextCompact: {
@@ -786,7 +802,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 5,
   },
@@ -798,7 +814,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 5,
   },
@@ -810,8 +826,7 @@ const styles = StyleSheet.create({
   emptyChipsText: {
     fontSize: 14,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-    paddingVertical: 8,
+        paddingVertical: 8,
   },
   selectedChipBar: {
     flexDirection: 'row',
@@ -827,16 +842,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   selectedChipLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: SoftPopColors.white,
     opacity: 0.85,
-    fontFamily: 'BMJUA',
-  },
+      },
   selectedChipName: {
     fontSize: 16,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   schedulePanel: {
     flex: 2,
     backgroundColor: SoftPopColors.white,
@@ -846,7 +859,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 5,
     minHeight: 0,
@@ -868,8 +881,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     flex: 1,
-    fontFamily: 'BMJUA',
-  },
+      },
   viewModeButtons: {
     flexDirection: 'row',
     gap: 8,
@@ -887,7 +899,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'ios' && {
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
+      shadowOpacity: 0,
       shadowRadius: 2,
     }),
   },
@@ -899,14 +911,14 @@ const styles = StyleSheet.create({
   viewModeButtonActive: {
     backgroundColor: SoftPopColors.secondary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
   viewModeButtonPressed: {
     transform: [{ translateY: 1 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 1,
     elevation: 1,
   },
@@ -914,13 +926,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   viewModeButtonTextActive: {
     color: SoftPopColors.text,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   activityList: {
     flex: 1,
   },
@@ -944,7 +954,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -958,8 +968,7 @@ const styles = StyleSheet.create({
     color: SoftPopColors.primary,
     flex: 1,
     lineHeight: 20,
-    fontFamily: 'BMJUA',
-  },
+      },
   instructionTextCompact: {
     fontSize: 13,
     lineHeight: 18,
@@ -976,8 +985,7 @@ const styles = StyleSheet.create({
   },
   pastNoticeText: {
     flex: 1,
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     color: SoftPopColors.textSecondary,
   },
   pastNoticeAction: {
@@ -990,8 +998,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF0F0',
   },
   pastNoticeActionText: {
-    fontFamily: 'BMJUA',
-    fontSize: 14,
+        fontSize: 14,
     color: SoftPopColors.primary,
   },
   deleteAllButton: {
@@ -1005,7 +1012,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF0F0',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
     elevation: 3,
   },
@@ -1019,7 +1026,7 @@ const styles = StyleSheet.create({
   deleteAllButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
     elevation: 2,
   },
@@ -1027,8 +1034,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: SoftPopColors.error,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyListState: {
     flex: 1,
     justifyContent: 'center',
@@ -1040,15 +1046,13 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     textAlign: 'center',
     marginTop: 16,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyListText: {
     fontSize: 15,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   summaryView: {
     flex: 1,
     minHeight: 0,
@@ -1069,7 +1073,7 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
     elevation: 5,
   },
@@ -1082,8 +1086,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: SoftPopColors.secondary,
     marginBottom: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   statNumberCompact: {
     fontSize: 28,
     marginBottom: 4,
@@ -1092,8 +1095,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: SoftPopColors.textSecondary,
     fontWeight: '500',
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZone: {
     flex: 1,
     justifyContent: 'center',
@@ -1106,7 +1108,7 @@ const styles = StyleSheet.create({
     padding: 56,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -1120,23 +1122,20 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: SoftPopColors.text,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneHint: {
     fontSize: 16,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneText: {
     fontSize: 18,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 20,
     fontWeight: '500',
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneActive: {
     backgroundColor: '#FFF0F0',
     borderColor: SoftPopColors.primary,
@@ -1146,8 +1145,7 @@ const styles = StyleSheet.create({
   dropZoneTextActive: {
     color: SoftPopColors.primary,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   phonePinnedHeader: {
     marginTop: 8,
     marginBottom: 8,
@@ -1170,8 +1168,7 @@ const styles = StyleSheet.create({
   phoneHeaderAddText: {
     fontSize: 16,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneList: {
     gap: 12,
   },
@@ -1189,8 +1186,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: SoftPopColors.text,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneEmptyTitleSmall: {
     fontSize: 18,
   },
@@ -1199,8 +1195,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneEmptyMessageSmall: {
     fontSize: 15,
     lineHeight: 20,
@@ -1219,8 +1214,7 @@ const styles = StyleSheet.create({
   phoneAddText: {
     fontSize: 18,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   scheduleItemsList: {
     flex: 1,
   },
@@ -1237,7 +1231,7 @@ const styles = StyleSheet.create({
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0,
     shadowRadius: 12,
     elevation: 20,
     zIndex: 1000,
@@ -1252,8 +1246,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   cancelDragButton: {
     width: 40,
     height: 40,

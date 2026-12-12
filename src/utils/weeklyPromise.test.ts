@@ -70,7 +70,7 @@ test('a week is judged only after it ends: achieved at exactly the goal', () => 
   const [r] = judgeEndedWeeks(p, [], schedules, { today: '2026-10-19', nowIso: 'n' });
   assert.equal(r.id, 'promise-1:2026-10-12');
   assert.deepEqual([r.doneDays, r.countedDays, r.rate, r.achieved], [4, 5, 80, true]);
-  assert.deepEqual(resultCopy(r), { title: '지난주 약속을 지켰어요!', body: '5일 중 4일 다 끝냈어요 (80%)', footer: '약속한 보상: 게임 재화' });
+  assert.deepEqual(resultCopy(r), { title: '지난주 약속을 지켰어요', body: '5일 중 4일 다 끝냈어요 (80%)', footer: '약속한 보상: 게임 재화' });
   // Already judged → not judged again.
   assert.deepEqual(judgeEndedWeeks(p, [r], schedules, { today: '2026-10-20', nowIso: 'n' }), []);
 });

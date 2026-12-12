@@ -12,7 +12,7 @@
  * still until the bar is compact. Further scrolling passes behind the bar.
  */
 
-import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { BrandAccent } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
 import {
@@ -127,9 +127,8 @@ export function todayCompletionLabel(rate: number): string {
   return `${Math.round(safe)}%`;
 }
 
-/** In-progress percent is coral type. A finished day keeps the complete green. */
-export function todayCompletionColor(rate: number): string {
-  if (Number.isFinite(rate) && rate >= 100) return SoftPopColors.complete;
+/** Progress numbers stay primary ink. Completion itself is the green check. */
+export function todayCompletionColor(_rate: number): string {
   return BrandAccent.text;
 }
 

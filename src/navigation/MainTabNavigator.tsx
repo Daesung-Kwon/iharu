@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { BottomTabBar, BottomTabBarProps, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Platform, Pressable, View, StyleSheet } from 'react-native';
+import { Platform, Pressable, Text, View, StyleSheet } from 'react-native';
 import { MainTabParamList } from '../types';
 import { IhIcon } from '../components/icons/IhIcon';
 import { TabIconId, TabIcons } from '../constants/systemIcons';
@@ -15,9 +15,9 @@ import TodayScreen from '../screens/TodayScreen';
 import PlanScheduleScreen from '../screens/PlanScheduleScreen';
 import ActivitiesScreen from '../screens/ActivitiesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
-import { SoftPopColors, TabBarColors } from '../constants/theme';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { useLayout } from '../hooks/useLayout';
-import { MIN_TOUCH_TARGET, TAB_BAR_HIT_SLOP, TAB_ICON_PILL } from '../hooks/layoutMetrics';
+import { MIN_TOUCH_TARGET, TAB_BAR_HIT_SLOP } from '../hooks/layoutMetrics';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -58,7 +58,7 @@ const CustomTabBarButton = ({
           justifyContent: 'center',
         },
         isSelected && tabBarStyles.tabButtonActive,
-        pressed && tabBarStyles.tabButtonPressed,
+        pressed && { opacity: 0.72 },
       ]}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -68,21 +68,30 @@ const CustomTabBarButton = ({
   );
 };
 
-/** Floating tab bar. The app has no ads, so nothing sits above it. */
-const FloatingTabBar = (props: BottomTabBarProps) => (
+/** Full-width opaque bar, docked to the bottom. No pill, blur, or shadow. */
+const DockedTabBar = (props: BottomTabBarProps) => (
   <View style={tabBarStyles.bottomStack} pointerEvents="box-none">
     <BottomTabBar {...props} />
   </View>
 );
 
-// Soft pill when selected. The pill stays the same size; only the fill,
-// the icon (outline vs filled), and the tint change, so the bar does not grow.
-const TabIcon = ({ name, color, focused }: { name: TabIconId; color: string; focused: boolean }) => (
-  <View style={[tabBarStyles.iconPill, focused && tabBarStyles.iconPillActive]}>
+const TabIcon = ({
+  name,
+  focused,
+  accent,
+  inactive,
+}: {
+  name: TabIconId;
+  focused: boolean;
+  accent: string;
+  inactive: string;
+}) => (
+  <View style={tabBarStyles.iconSlot}>
+    <View style={[tabBarStyles.accentBar, { backgroundColor: focused ? accent : 'transparent' }]} />
     <IhIcon
       name={focused ? TabIcons[name].fill : TabIcons[name].outline}
       size={24}
-      color={focused ? TabBarColors.activeIcon : color}
+      color={focused ? accent : inactive}
     />
   </View>
 );
@@ -99,27 +108,45 @@ const MainTabs: React.FC = () => {
   // Tier + safe-area aware geometry (SE/home-button: tighter bar with an 8pt
   // floor; notched phones and iPad unchanged). See getTabBarChrome.
   const { tabBarChrome } = useLayout();
+  const { tokens } = useDesignTheme();
+  const tabLabel = (text: string) =>
+    ({ focused }: { focused: boolean }) => (
+      <Text
+        style={{
+          color: focused ? tokens.tab.labelActive : tokens.tab.labelInactive,
+          fontSize: 12,
+          lineHeight: 16,
+          fontWeight: focused ? '700' : '600',
+          marginTop: 2,
+          textAlign: 'center',
+          fontFamily: tabLabelFont,
+        }}
+      >
+        {text}
+      </Text>
+    );
 
   return (
     <Tab.Navigator
-      tabBar={(props) => <FloatingTabBar {...props} />}
+      tabBar={(props) => <DockedTabBar {...props} />}
       screenOptions={{
-        headerShown: false, // 각 화면에서 자체 헤더 사용
-        tabBarActiveTintColor: TabBarColors.activeLabel,
-        tabBarInactiveTintColor: TabBarColors.inactive,
+        headerShown: false,
+        tabBarActiveTintColor: tokens.tab.labelActive,
+        tabBarInactiveTintColor: tokens.tab.labelInactive,
         // 실제 탭 컨텐츠는 투명/플랫하게 두고, 배경은 tabBarBackground에서만 처리
         // The wrapper in FloatingTabBar floats; the bar itself stays in its flow.
         tabBarStyle: {
           paddingBottom: tabBarChrome.paddingBottom,
           paddingTop: 0,
           height: tabBarChrome.barHeight,
-          backgroundColor: 'transparent', // 뒤 배경이 비치도록 투명 처리
-          borderTopWidth: 0,
+          backgroundColor: tokens.tab.bar,
+          borderTopWidth: 1,
+          borderTopColor: tokens.border.subtle,
           elevation: 0,
           shadowOpacity: 0,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: '600',
           marginTop: 4,
           marginBottom: 0,
@@ -154,10 +181,7 @@ const MainTabs: React.FC = () => {
           <View
             style={[
               tabBarStyles.tabBarBackground,
-              {
-                marginHorizontal: tabBarChrome.pillMarginHorizontal,
-                marginBottom: tabBarChrome.pillMarginBottom,
-              },
+              { backgroundColor: tokens.tab.bar, borderTopColor: tokens.border.subtle },
             ]}
           />
         ),
@@ -168,10 +192,10 @@ const MainTabs: React.FC = () => {
         component={TodayScreen}
         options={{
           title: '오늘의 일정',
-          tabBarLabel: '오늘',
+          tabBarLabel: tabLabel('오늘'),
           tabBarAccessibilityLabel: '오늘의 일정',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="today" color={color} focused={focused} />
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="today" focused={focused} accent={tokens.tab.accent} inactive={tokens.tab.labelInactive} />
           ),
         }}
       />
@@ -180,10 +204,10 @@ const MainTabs: React.FC = () => {
         component={PlanScheduleScreen}
         options={{
           title: '일정 만들기',
-          tabBarLabel: '계획',
+          tabBarLabel: tabLabel('계획'),
           tabBarAccessibilityLabel: '일정 만들기',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="plan" color={color} focused={focused} />
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="plan" focused={focused} accent={tokens.tab.accent} inactive={tokens.tab.labelInactive} />
           ),
         }}
       />
@@ -192,10 +216,10 @@ const MainTabs: React.FC = () => {
         component={ActivitiesScreen}
         options={{
           title: '활동 관리',
-          tabBarLabel: '활동',
+          tabBarLabel: tabLabel('활동'),
           tabBarAccessibilityLabel: '활동 관리',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="activity" color={color} focused={focused} />
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="activity" focused={focused} accent={tokens.tab.accent} inactive={tokens.tab.labelInactive} />
           ),
         }}
       />
@@ -204,10 +228,10 @@ const MainTabs: React.FC = () => {
         component={ProfileScreen}
         options={{
           title: '설정',
-          tabBarLabel: '설정',
+          tabBarLabel: tabLabel('설정'),
           tabBarAccessibilityLabel: '설정',
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="settings" color={color} focused={focused} />
+          tabBarIcon: ({ focused }) => (
+            <TabIcon name="settings" focused={focused} accent={tokens.tab.accent} inactive={tokens.tab.labelInactive} />
           ),
         }}
       />
@@ -222,27 +246,22 @@ const tabBarStyles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  iconPill: {
-    width: TAB_ICON_PILL.width,
-    height: TAB_ICON_PILL.height,
-    borderRadius: TAB_ICON_PILL.height / 2,
+  iconSlot: {
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    minWidth: 32,
   },
-  iconPillActive: {
-    backgroundColor: TabBarColors.activePill,
+  accentBar: {
+    width: 32,
+    height: 2,
+    borderRadius: 1,
+    marginBottom: 4,
   },
   tabBarBackground: {
     flex: 1,
-    marginHorizontal: 16,
-    borderRadius: 24, // 둥근 모서리 (rounded-3xl)
-    backgroundColor: TabBarColors.bar,
-    // Strong floating shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: Platform.OS === 'android' ? 0 : 12,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#EBEBEB',
   },
   tabButton: {
     alignItems: 'center',
@@ -255,34 +274,9 @@ const tabBarStyles = StyleSheet.create({
     // after React Navigation's style, so this cannot force 56 into the 52pt SE band.
     minHeight: MIN_TOUCH_TARGET,
     minWidth: MIN_TOUCH_TARGET,
-    // iOS 전용 shadow (Android에서는 elevation 제거)
-    ...(Platform.OS === 'ios' && {
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.05,
-      shadowRadius: 4,
-    }),
   },
   tabButtonActive: {
-    // 배경색 제거 - Android에서 네모 박스가 보이지 않도록
     backgroundColor: 'transparent',
-    // iOS 전용 shadow (Android에서는 elevation 제거)
-    ...(Platform.OS === 'ios' && {
-      shadowColor: SoftPopColors.primary,
-      shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.15,
-      shadowRadius: 6,
-    }),
-  },
-  tabButtonPressed: {
-    transform: [{ scale: 0.95 }],
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    // Android: elevation 제거 (투명 배경에서 박스 현상 방지)
-    ...(Platform.OS !== 'android' && {
-      elevation: 2,
-    }),
   },
 });
 

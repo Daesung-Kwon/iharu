@@ -321,24 +321,18 @@ function contrastRatio(foreground: string, background: string): number {
 
 describe('phase-1 label contrast', () => {
   it('keeps the new labels at WCAG AA for normal text', () => {
-    // +100원 and N개 넣음: textSecondary on the cream card.
-    assert.ok(contrastRatio('#636E72', '#FFF9F0') >= 4.5);
-    // 시간 바꾸기 / 활동 만들기: local link ink on the white sheet.
+    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
     assert.ok(contrastRatio('#1565C0', '#FFFFFF') >= 4.5);
-    // Selected 용돈 chip: ink on the coral fill. White on that fill is 2.78:1.
-    assert.ok(contrastRatio('#2D3436', '#FF6B6B') >= 4.5);
+    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) >= 4.5);
     assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
   });
 
-  it('keeps tomorrow-card ink on the coral fill, and rejects white or gray there', () => {
-    // Title, hint, and star use SoftPopColors.text. Gray is 1.89:1 on this fill.
-    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.primary) >= 4.5);
-    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) < 4.5);
-    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.primary) < 4.5);
-    // Quiet sealed line: muted ink on the cream screen.
+  it('keeps tomorrow-card ink readable on the screen, and rejects the old coral fill', () => {
+    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.background) >= 4.5);
+    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) >= 4.5);
     assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
-    // Settings lock row: ink on the white section.
     assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.white) >= 4.5);
+    assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
   });
 });
 

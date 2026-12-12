@@ -5,7 +5,7 @@
 import React from 'react';
 import { StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SoftPopColors } from '../constants/theme';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { useLayout } from '../hooks/useLayout';
 import { getScreenEdges } from '../utils/safeArea';
 
@@ -17,8 +17,9 @@ export default function ScreenContainer({
   style?: StyleProp<ViewStyle>;
 }) {
   const { isLandscape } = useLayout();
+  const { tokens } = useDesignTheme();
   return (
-    <SafeAreaView style={[styles.container, style]} edges={getScreenEdges(isLandscape)}>
+    <SafeAreaView style={[styles.container, { backgroundColor: tokens.bg.canvas }, style]} edges={getScreenEdges(isLandscape)}>
       {children}
     </SafeAreaView>
   );
@@ -27,6 +28,6 @@ export default function ScreenContainer({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: SoftPopColors.background,
+    backgroundColor: '#FFFFFF',
   },
 });
