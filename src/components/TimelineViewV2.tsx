@@ -317,12 +317,12 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.background,
   },
   contentContainer: {
-    paddingBottom: 60,
+    paddingBottom: 48,
   },
   nowLine: {
     position: 'absolute',
     left: 8,
-    right: 56,
+    right: 48,
     height: 24,
     marginTop: -12,
     zIndex: 8,
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: SoftPopColors.text,
-    marginBottom: 6,
+    marginBottom: 8,
     lineHeight: 24,
       },
   scheduleTime: {

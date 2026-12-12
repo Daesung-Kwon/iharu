@@ -276,30 +276,39 @@ export default function TodayScheduleItem({
         </View>
 
         <View style={styles.textInfo}>
-          <Text
-            style={[
-              styles.name,
-              isCompact && styles.nameCompact,
-              { color: tokens.text.primary, opacity: 1 },
-            ]}
-            numberOfLines={2}
-            ellipsizeMode="tail"
-            lineBreakStrategyIOS="hangul-word"
-          >
-            {activity.name}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text
+              style={[
+                styles.name,
+                isCompact && styles.nameCompact,
+                { color: tokens.text.primary, opacity: 1 },
+              ]}
+              numberOfLines={2}
+              ellipsizeMode="tail"
+              lineBreakStrategyIOS="hangul-word"
+            >
+              {activity.name}
+            </Text>
+            {(itemStatus === 'upcoming' || itemStatus === 'future') && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.notificationButton,
+                  pressed && styles.notificationButtonPressed,
+                ]}
+                onPress={onToggleNotification}
+                accessibilityLabel="알림 설정"
+              >
+                <MaterialIcons
+                  name={notificationEnabled ? 'notifications-active' : 'notifications-none'}
+                  size={24}
+                  color={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
+                />
+              </Pressable>
+            )}
+          </View>
 
           <View style={styles.timeContainer}>
-            <MaterialIcons
-              name="access-time"
-              size={16}
-              color={SoftPopColors.textSecondary}
-            />
-            <Text
-              style={[styles.time, styles.tabular, { color: tokens.text.secondary }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
+            <Text style={[styles.time, styles.tabular, { color: tokens.text.secondary }]}>
               {formatTime(scheduleItem.startTime)} - {formatTime(scheduleItem.endTime)}
             </Text>
             <Text style={styles.duration}>
@@ -323,23 +332,6 @@ export default function TodayScheduleItem({
           )}
         </View>
       </View>
-
-      {(itemStatus === 'upcoming' || itemStatus === 'future') && (
-        <Pressable
-          style={({ pressed }) => [
-            styles.notificationButton,
-            pressed && styles.notificationButtonPressed,
-          ]}
-          onPress={onToggleNotification}
-          accessibilityLabel="알림 설정"
-        >
-          <MaterialIcons
-            name={notificationEnabled ? 'notifications-active' : 'notifications-none'}
-            size={24}
-            color={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
-          />
-        </Pressable>
-      )}
       </View>
       {showComplete ? (
         <Pressable
@@ -481,7 +473,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 8,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 0,
+  },
   name: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: 18,
     fontWeight: '600',
     color: SoftPopColors.text,
@@ -533,14 +534,11 @@ const styles = StyleSheet.create({
   timeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 1,
-    minWidth: 0,
+    flexWrap: 'wrap',
     gap: 8,
-    paddingRight: 4,
   },
   time: {
-    flexShrink: 1,
-    minWidth: 0,
+    flexShrink: 0,
     fontSize: 15,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
@@ -554,9 +552,9 @@ const styles = StyleSheet.create({
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 12,
     alignSelf: 'flex-start',
     shadowColor: '#000',

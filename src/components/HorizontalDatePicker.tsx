@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   },
   dateCardCompact: {
     paddingVertical: Spacing.sm,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   dateCardSelected: {
     backgroundColor: MaterialColors.primary[500],

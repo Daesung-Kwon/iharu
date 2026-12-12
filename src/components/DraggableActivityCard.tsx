@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     durationContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: 8,
     },
     duration: {
         fontSize: 14,
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
         backgroundColor: SoftPopColors.primary,
         borderRadius: 12,
         paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingVertical: 8,
         // 3D effect
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
         top: 4,
         right: 4,
         paddingHorizontal: 8,
-        paddingVertical: 3,
+        paddingVertical: 4,
     },
     chipPressable: {
         width: 112,

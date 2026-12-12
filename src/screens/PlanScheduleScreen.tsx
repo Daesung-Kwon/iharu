@@ -831,12 +831,12 @@ const styles = StyleSheet.create({
   selectedChipBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     marginTop: 12,
     backgroundColor: SoftPopColors.primary,
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   selectedChipInfo: {
     flex: 1,
@@ -904,7 +904,7 @@ const styles = StyleSheet.create({
     }),
   },
   viewModeButtonCompact: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     minHeight: MIN_TOUCH_TARGET,
   },
@@ -936,7 +936,7 @@ const styles = StyleSheet.create({
   },
   activityListContent: {
     paddingVertical: 8,
-    paddingBottom: 60,
+    paddingBottom: 48,
   },
   activityCardsWrapper: {
     gap: 12,
@@ -959,7 +959,7 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   instructionBannerCompact: {
-    padding: 10,
+    padding: 8,
     marginBottom: 8,
   },
   instructionText: {
@@ -977,8 +977,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingLeft: 14,
-    paddingRight: 6,
+    paddingLeft: 16,
+    paddingRight: 8,
     minHeight: 48,
     borderRadius: 16,
     backgroundColor: SoftPopColors.white,
@@ -1023,7 +1023,7 @@ const styles = StyleSheet.create({
   deleteAllButtonCompact: {
     minHeight: MIN_TOUCH_TARGET,
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     gap: 4,
   },
@@ -1043,7 +1043,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 56,
+    paddingVertical: 48,
   },
   emptyListTitle: {
     fontSize: 18,
@@ -1109,7 +1109,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
-    padding: 56,
+    padding: 48,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
@@ -1165,7 +1165,7 @@ const styles = StyleSheet.create({
     gap: 4,
     minHeight: 44,
     minWidth: 44,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: 12,
     backgroundColor: SoftPopColors.primary,
   },
@@ -1183,7 +1183,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   phoneEmptySmall: {
-    gap: 6,
+    gap: 8,
     paddingVertical: 24,
   },
   phoneEmptyTitle: {
@@ -1208,7 +1208,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
     minHeight: 52,
     paddingHorizontal: 24,
     borderRadius: 12,
@@ -1224,7 +1224,7 @@ const styles = StyleSheet.create({
   },
   scheduleItemsListContent: {
     paddingVertical: 8,
-    paddingBottom: 60,
+    paddingBottom: 48,
     gap: 12,
   },
   draggingIndicator: {

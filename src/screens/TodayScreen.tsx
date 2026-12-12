@@ -1311,7 +1311,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     backgroundColor: SoftPopColors.textSecondary,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 12,
   },
   pastBadgeText: {
@@ -1324,7 +1324,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 32,
     marginTop: 20,
-    marginBottom: 40,
+    marginBottom: 32,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
   },
@@ -1335,11 +1335,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   progressCardHeaderPhone: {
-    marginBottom: 10,
+    marginBottom: 8,
     gap: 8,
   },
   statsDetailPhone: {
-    gap: 14,
+    gap: 16,
     marginTop: 12,
     paddingTop: 12,
   },
@@ -1454,7 +1454,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 56,
+    paddingVertical: 48,
     backgroundColor: SoftPopColors.white,
     borderRadius: 16, // rounded-3xl
     borderWidth: 3,
@@ -1490,7 +1490,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
-    paddingHorizontal: 40,
+    paddingHorizontal: 32,
     lineHeight: 24,
       },
   emptyMessageSmall: {
@@ -1505,7 +1505,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     backgroundColor: SoftPopColors.primary,
     paddingHorizontal: 24,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -1528,11 +1528,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 16,
     backgroundColor: SoftPopColors.complete,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderRadius: 12,
   },
   completeNowButtonPhone: {
-    marginTop: 10,
+    marginTop: 8,
     paddingVertical: 12,
     minHeight: 48,
     borderRadius: 12,
@@ -1576,7 +1576,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   currentActivityHeaderPhone: {
-    gap: 6,
+    gap: 8,
     marginBottom: 8,
   },
   currentActivityTitlePhone: {
@@ -1708,10 +1708,10 @@ const styles = StyleSheet.create({
   readOnlyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     backgroundColor: SoftPopColors.background,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 12,
   },
   readOnlyText: {

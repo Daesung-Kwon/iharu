@@ -22,15 +22,15 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
+    gap: 8,
+    marginTop: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: SoftPopColors.todaySurface,
   },
   // SE: keep the glyph slightly smaller, but give the line room to breathe.
-  rowSmall: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 },
+  rowSmall: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 16 },
   text: { flex: 1, minWidth: 0 },
   title: {
     fontSize: 15,

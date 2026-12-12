@@ -1256,7 +1256,7 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.primary,
     borderRadius: 12,
     paddingHorizontal: 24,
-    paddingVertical: 14,
+    paddingVertical: 16,
   },
   lockButtonText: {
     color: SoftPopColors.white,
@@ -1276,7 +1276,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   leadChip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
@@ -1298,7 +1298,7 @@ const styles = StyleSheet.create({
   rateChip: {
     minHeight: 44,
     minWidth: 72,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     alignItems: 'center',
@@ -1325,7 +1325,7 @@ const styles = StyleSheet.create({
   appInfoCard: {
     backgroundColor: SoftPopColors.white,
     borderRadius: 16, // rounded-3xl
-    padding: 40,
+    padding: 32,
     alignItems: 'center',
     marginBottom: 32,
     borderWidth: 2,

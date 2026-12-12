@@ -64,4 +64,36 @@ test('the current-time chip does not use the gamepad glyph', () => {
   const item = readFileSync(join(SRC, 'components/TodayScheduleItem.tsx'), 'utf8');
   assert.ok(item.includes('flexShrink: 1'));
   assert.ok(item.includes('minWidth: 0'));
+  assert.equal(item.includes("ellipsizeMode=\"tail\"\n            >\n              {formatTime"), false);
+});
+
+const SCALE = new Set([0, 2, 4, 8, 12, 16, 20, 24, 32, 48]);
+const SPACING = /(?:padding(?:Horizontal|Vertical|Top|Bottom|Left|Right)?|margin(?:Horizontal|Vertical|Top|Bottom|Left|Right)?|gap)\s*:\s*(-?\d+)/g;
+
+test('today, plan, and settings spacing stays on the 4pt scale', () => {
+  const files = [
+    'screens/TodayScreen.tsx',
+    'components/TodayScheduleItem.tsx',
+    'components/TodayCollapsingHeader.tsx',
+    'components/WeekStrip.tsx',
+    'components/WeeklyPromiseCard.tsx',
+    'components/HorizontalDatePicker.tsx',
+    'screens/PlanScheduleScreen.tsx',
+    'components/TimelineViewV2.tsx',
+    'components/ScheduleItemCard.tsx',
+    'components/DraggableActivityCard.tsx',
+    'screens/ProfileScreen.tsx',
+  ];
+  const hits: string[] = [];
+  for (const file of files) {
+    const text = readFileSync(join(SRC, file), 'utf8');
+    for (const match of text.matchAll(SPACING)) {
+      const value = Math.abs(Number(match[1]));
+      if (!SCALE.has(value)) hits.push(`${file}: ${match[0]}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+  const week = readFileSync(join(SRC, 'components/WeekStrip.tsx'), 'utf8');
+  assert.ok(week.includes("backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF'"));
+  assert.ok(week.includes('borderColor: tokens.text.primary'));
 });
