@@ -128,7 +128,7 @@ export default function RewardExpansionSheet({ visible, onClose, onMessage }: Pr
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   intro: { marginTop: 6, marginBottom: 8, fontSize: 14, lineHeight: 20, color: SoftPopColors.textSecondary },

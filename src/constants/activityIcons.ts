@@ -11,8 +11,44 @@
 
 import { ActivityEmojis } from './emojis';
 
-/** Matches SoftPopColors.text so the outline stroke does not vary by screen. */
+/** Matches the default primary ink so the outline stroke does not vary by screen. */
 export const ACTIVITY_ICON_INK = '#0F1419';
+
+/** Korean names for preset icon keys. Icon-only buttons must not speak the English key. */
+export const ACTIVITY_ICON_LABELS: Record<string, string> = {
+  homework: '숙제',
+  reading: '책 읽기',
+  study: '공부',
+  science: '과학',
+  math: '수학',
+  play: '놀이',
+  art: '미술',
+  music: '음악',
+  piano: '피아노',
+  dance: '춤',
+  puzzle: '퍼즐',
+  roleplay: '역할놀이',
+  movie: '영화',
+  exercise: '운동',
+  swim: '수영',
+  bike: '자전거',
+  outside: '바깥 놀이',
+  meal: '식사',
+  snack: '간식',
+  nap: '낮잠',
+  rest: '휴식',
+  friend: '친구',
+  pets: '반려동물',
+  garden: '정원',
+  travel: '여행',
+  computer: '컴퓨터',
+  camera: '카메라',
+  lightbulb: '아이디어',
+};
+
+export function activityIconLabel(key: string): string {
+  return ACTIVITY_ICON_LABELS[key] ?? '활동 아이콘';
+}
 
 /** Glyph size as a fraction of the tile, so the stroke weight stays proportional. */
 export const ICON_GLYPH_RATIO = 0.58;

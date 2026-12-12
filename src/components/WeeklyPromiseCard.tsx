@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     lineHeight: 20,
-        fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+        fontWeight: '700',
     color: SoftPopColors.text,
   },
   detail: {

@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   timelineDotActive: {
     backgroundColor: SoftPopColors.primary,
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   timelineLine: {
     width: 3,
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   scheduleBlock: {
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16,
     padding: 20,
     borderLeftWidth: 6,
     backgroundColor: SoftPopColors.white,
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
     justifyContent: 'center',
   },
   blockLayer: {
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   dropZoneReadOnly: {
     borderColor: 'transparent',
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16,
     padding: 16,
     justifyContent: 'center',
     alignItems: 'center',
@@ -533,17 +533,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   dropZonePressed: {
     transform: [{ scale: 0.98 }],
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   dropZoneActive: {
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderColor: SoftPopColors.primary,
     borderWidth: 4,
     borderStyle: 'solid',
@@ -552,11 +552,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   dropZoneText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
       },
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
       },
   dropZoneConflict: {
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderColor: SoftPopColors.error,
     borderWidth: 4,
     borderStyle: 'solid',

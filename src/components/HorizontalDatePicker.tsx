@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
   },
   monthBadgeText: {
     ...Typography.caption,
-    fontSize: 10,
+    fontSize: 13,
     color: MaterialColors.surface.default,
     fontWeight: 'bold',
       },

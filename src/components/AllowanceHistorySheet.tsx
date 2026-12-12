@@ -91,6 +91,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: SoftPopColors.text,
     minHeight: MIN_TOUCH_TARGET,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '400',
+    fontWeight: '400',
   },
 });

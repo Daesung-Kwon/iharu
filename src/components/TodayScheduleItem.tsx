@@ -295,7 +295,11 @@ export default function TodayScheduleItem({
               size={16}
               color={SoftPopColors.textSecondary}
             />
-            <Text style={[styles.time, styles.tabular, { color: tokens.text.secondary }]}>
+            <Text
+              style={[styles.time, styles.tabular, { color: tokens.text.secondary }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
               {formatTime(scheduleItem.startTime)} - {formatTime(scheduleItem.endTime)}
             </Text>
             <Text style={styles.duration}>
@@ -400,9 +404,9 @@ const styles = StyleSheet.create({
     minHeight: 100,
   },
   cardCompact: {
-    padding: 14,
+    padding: 12,
     minHeight: 80,
-    gap: 10,
+    gap: 8,
   },
   action: {
     width: 96,
@@ -444,7 +448,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   checkboxChecked: {
     backgroundColor: SoftPopColors.complete,
@@ -453,23 +457,28 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   checkboxDisabled: {
     opacity: 0.5,
   },
   infoContainer: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
   },
   emojiWrapper: {
+    flexShrink: 0,
     justifyContent: 'center',
     alignItems: 'center',
   },
   textInfo: {
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     gap: 8,
   },
   name: {
@@ -485,7 +494,8 @@ const styles = StyleSheet.create({
   cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 8,
+    minWidth: 0,
   },
   cardWithAction: {
     paddingBottom: 12,
@@ -523,14 +533,20 @@ const styles = StyleSheet.create({
   timeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
+    gap: 8,
+    paddingRight: 4,
   },
   time: {
-    fontSize: 14,
+    flexShrink: 1,
+    minWidth: 0,
+    fontSize: 15,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
       },
   duration: {
+    flexShrink: 0,
     fontSize: 13,
     color: SoftPopColors.textSecondary,
     lineHeight: 18,
@@ -548,7 +564,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     shadowRadius: 3,
     ...(Platform.OS !== 'android' && {
-      elevation: 2,
+      elevation: 0,
     }),
   },
   statusBadgeText: {
@@ -556,6 +572,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
       },
   notificationButton: {
+    flexShrink: 0,
     width: 48,
     height: 48,
     justifyContent: 'center',
@@ -566,13 +583,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   notificationButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
 });

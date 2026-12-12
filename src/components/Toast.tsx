@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     alignSelf: 'center',
     zIndex: 200,
-    elevation: 20,
+    elevation: 0,
   },
   row: {
     flexDirection: 'row',

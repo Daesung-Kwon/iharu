@@ -80,6 +80,8 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
                     <Pressable
                       onPress={() => handleOpenURL(license.url)}
                       style={styles.linkButton}
+                      accessibilityRole="link"
+                      accessibilityLabel="웹사이트 열기"
                     >
                       <UiIcon
                         name="open-in-new"
@@ -113,6 +115,8 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
                     <Pressable
                       onPress={() => handleOpenURL(font.url)}
                       style={styles.linkButton}
+                      accessibilityRole="link"
+                      accessibilityLabel="웹사이트 열기"
                     >
                       <UiIcon
                         name="open-in-new"
@@ -159,11 +163,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   title: {
     fontSize: 24,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     lineHeight: 32,
       },
@@ -190,7 +194,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 20,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 28,
@@ -206,7 +210,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   licenseHeader: {
     flexDirection: 'row',
@@ -216,14 +220,14 @@ const styles = StyleSheet.create({
   },
   licenseName: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
     flex: 1,
     lineHeight: 24,
       },
   licenseVersion: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     marginLeft: 12,
       },
@@ -241,7 +245,7 @@ const styles = StyleSheet.create({
   },
   licenseTagText: {
     fontSize: 14,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
       },
   linkButton: {
@@ -251,7 +255,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.link,
     textDecorationLine: 'underline',
       },

@@ -21,7 +21,7 @@ import { getSheetBottomPadding } from '../utils/safeArea';
 import { UiIcon } from './icons/UiIcon';
 import { Activity, ActivityColor, ActivityCategory } from '../types';
 import { EmojiList } from '../constants/emojis';
-import { resolveActivityIcon } from '../constants/activityIcons';
+import { activityIconLabel, resolveActivityIcon } from '../constants/activityIcons';
 import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
 import IconTile from './IconTile';
@@ -41,6 +41,17 @@ interface ActivityFormModalProps {
 const COLOR_OPTIONS: ActivityColor[] = [
   'purple', 'blue', 'pink', 'yellow', 'green', 'orange', 'red', 'teal'
 ];
+
+const COLOR_LABELS: Record<ActivityColor, string> = {
+  purple: '보라',
+  blue: '파랑',
+  pink: '분홍',
+  yellow: '노랑',
+  green: '초록',
+  orange: '주황',
+  red: '빨강',
+  teal: '청록',
+};
 
 const CATEGORY_OPTIONS: { key: ActivityCategory; label: string; icon: string }[] = [
   { key: 'study', label: '공부', icon: 'school' },
@@ -178,7 +189,7 @@ export default function ActivityFormModal({
                     <Pressable
                       key={key}
                       accessibilityRole="button"
-                      accessibilityLabel={key}
+                      accessibilityLabel={activityIconLabel(key)}
                       accessibilityState={{ selected }}
                       style={({ pressed }) => [
                         styles.emojiOption,
@@ -208,6 +219,9 @@ export default function ActivityFormModal({
                   return (
                     <Pressable
                       key={color}
+                      accessibilityRole="button"
+                      accessibilityLabel={COLOR_LABELS[color]}
+                      accessibilityState={{ selected: selectedColor === color }}
                       style={({ pressed }) => [
                         styles.colorOption,
                         { backgroundColor: colorScheme.main },
@@ -372,16 +386,16 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
     marginBottom: 16,
     lineHeight: 24,
       },
   textInput: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '500',
+    fontWeight: '600',
     backgroundColor: SoftPopColors.background,
-    borderRadius: 20,
+    borderRadius: 16,
     padding: 20,
     color: SoftPopColors.text,
         // iOS는 기존 테두리 유지, Android는 테두리 제거
@@ -400,7 +414,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   emojiGrid: {
     flexDirection: 'row',
@@ -413,7 +427,7 @@ const styles = StyleSheet.create({
   emojiOption: {
     width: 56,
     height: 56,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
@@ -429,7 +443,7 @@ const styles = StyleSheet.create({
   colorOptionCompact: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 16,
   },
   colorGrid: {
     flexDirection: 'row',
@@ -450,7 +464,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   colorOptionSelected: {
     borderColor: SoftPopColors.text,
@@ -458,7 +472,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   colorOptionPressed: {
     transform: [{ scale: 0.9 }],
@@ -475,7 +489,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 18,
     paddingVertical: 14,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     borderWidth: 3,
     borderColor: 'transparent',
@@ -484,7 +498,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   categoryOptionSelected: {
     backgroundColor: SoftPopColors.primary,
@@ -493,19 +507,19 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   categoryOptionPressed: {
     transform: [{ scale: 0.95 }],
   },
   categoryText: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.text,
       },
   categoryTextSelected: {
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
       },
   durationGrid: {
     flexDirection: 'row',
@@ -517,7 +531,7 @@ const styles = StyleSheet.create({
     minWidth: 70,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     borderWidth: 3,
     borderColor: 'transparent',
@@ -527,7 +541,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   durationOptionSelected: {
     backgroundColor: SoftPopColors.primary,
@@ -536,7 +550,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   durationOptionPressed: {
     transform: [{ scale: 0.95 }],
@@ -548,7 +562,7 @@ const styles = StyleSheet.create({
       },
   durationTextSelected: {
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
       },
   footer: {
     flexDirection: 'row',
@@ -560,7 +574,7 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     minHeight: 56,
-    borderRadius: 28, // rounded-full
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     // 3D pressable effect
@@ -568,21 +582,21 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   buttonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   cancelButton: {
     backgroundColor: SoftPopColors.background,
   },
   cancelButtonText: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     letterSpacing: 0.5,
       },
@@ -591,7 +605,7 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.white,
     letterSpacing: 0.5,
       },

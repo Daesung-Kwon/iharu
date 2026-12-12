@@ -154,7 +154,7 @@ export default function AppUpdatePrompt() {
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 
 const styles = StyleSheet.create({
   host: {
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     zIndex: 20,
-    elevation: 8,
+    elevation: 0,
   },
   titleRow: {
     flexDirection: 'row',

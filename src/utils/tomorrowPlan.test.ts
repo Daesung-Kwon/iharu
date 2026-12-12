@@ -362,7 +362,7 @@ describe('phase-1 UI wiring', () => {
     assert.ok(sheet.includes('onSeal()'));
     assert.match(sheet, /cardCount:[\s\S]*?fontSize:\s*14/);
     assert.match(sheet, /rate:[\s\S]*?fontSize:\s*14/);
-    assert.match(sheet, /fontWeight: Platform\.OS === 'android' \? 'normal' : '600'/);
+    assert.match(sheet, /fontWeight:\s*'600'/);
     assert.ok(sheet.includes("const SHEET_LINK = '#1565C0'"));
     assert.equal(sheet.includes('fontSize: 11'), false);
     assert.equal(sheet.includes('fontSize: 12'), false);

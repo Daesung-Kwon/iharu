@@ -6,7 +6,7 @@
 
 import React, { useId } from 'react';
 import Svg, { Circle, G, Mask, Path, Rect } from 'react-native-svg';
-import { viewBoxStrokeWidth } from '../../constants/designTokens';
+import { snapIconSize, viewBoxStrokeWidth } from '../../constants/designTokens';
 import {
   IH_ICON_INK,
   IH_ICONS,
@@ -100,16 +100,17 @@ function renderNode(
 export function IhIcon({ name, size = 24, color = IH_ICON_INK }: IhIconProps) {
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const resolved = resolveIhIconName(name) ?? 'ih-pin';
+  const snapped = snapIconSize(size);
 
   return (
     <Svg
-      width={size}
-      height={size}
+      width={snapped}
+      height={snapped}
       viewBox="0 0 24 24"
       accessible={false}
       pointerEvents="none"
     >
-      {IH_ICONS[resolved].map((node, index) => renderNode(node, color, size, rawId, String(index)))}
+      {IH_ICONS[resolved].map((node, index) => renderNode(node, color, snapped, rawId, String(index)))}
     </Svg>
   );
 }

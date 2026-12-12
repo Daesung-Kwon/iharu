@@ -578,7 +578,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   cardNameOff: {
     color: SoftPopColors.textSecondary,
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   chipRemove: {
     flexShrink: 0,
@@ -632,7 +632,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: SoftPopColors.textSecondary,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
   },
   other: {
     minHeight: MIN_TOUCH_TARGET,
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: SHEET_LINK,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   list: {
     flexGrow: 0,
@@ -678,7 +678,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   hint: {
     fontFamily: Fonts.jua,
@@ -735,7 +735,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SealButtonColors.label,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   sealTextDisabled: {
     color: SealButtonColors.disabledLabel,

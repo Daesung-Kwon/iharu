@@ -67,7 +67,7 @@ export const modalStyles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 32,
     fontFamily: Fonts.system,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
   },
   closeButton: {

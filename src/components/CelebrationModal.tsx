@@ -136,13 +136,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 16,
-    elevation: 2,
+    elevation: 0,
   },
   buttonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0,
-    elevation: 1,
+    elevation: 0,
   },
   buttonText: {
     fontSize: 17,

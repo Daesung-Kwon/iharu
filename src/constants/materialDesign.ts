@@ -137,19 +137,19 @@ export const Typography = {
   },
   h4: {
     fontSize: 20,
-    fontWeight: '500' as const,
+    fontWeight: '600' as const,
     lineHeight: 28,
     letterSpacing: 0.15,
   },
   h5: {
     fontSize: 18,
-    fontWeight: '500' as const,
+    fontWeight: '600' as const,
     lineHeight: 24,
     letterSpacing: 0.15,
   },
   h6: {
     fontSize: 16,
-    fontWeight: '500' as const,
+    fontWeight: '600' as const,
     lineHeight: 24,
     letterSpacing: 0.15,
   },
@@ -167,7 +167,7 @@ export const Typography = {
   },
   button: {
     fontSize: 14,
-    fontWeight: '500' as const,
+    fontWeight: '600' as const,
     lineHeight: 20,
     letterSpacing: 1.25,
     textTransform: 'uppercase' as const,
@@ -179,7 +179,7 @@ export const Typography = {
     letterSpacing: 0.4,
   },
   overline: {
-    fontSize: 10,
+    fontSize: 13,
     fontWeight: '400' as const,
     lineHeight: 16,
     letterSpacing: 1.5,

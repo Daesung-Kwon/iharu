@@ -33,8 +33,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KEYS } from '../services/storageKeys';
 import { getLockedItemToast, getUndoStatus, planToggleComplete } from '../utils/completionLogic';
 import ActivityIcon from '../components/ActivityIcon';
-import IconTile from '../components/IconTile';
-import { uiGlyph } from '../constants/activityIcons';
+import { IhIcon } from '../components/icons/IhIcon';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
@@ -875,10 +874,10 @@ export default function TodayScreen() {
                 accessible
                 accessibilityLabel={`${isViewingPast ? '달성 결과' : '진행 상황'} ${dayStats.completedItems}/${dayStats.totalItems}, ${Math.round(dayStats.completionRate)}%`}
               >
-                <IconTile
-                  name={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').icon}
-                  size={28}
-                  tileColor={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').tile}
+                <IhIcon
+                  name={isViewingPast ? 'ih-chart' : 'ih-today'}
+                  size={24}
+                  color={tokens.text.primary}
                 />
                 <Text style={styles.progressInlineTitle}>
                   {isViewingPast ? '달성 결과' : '진행 상황'}
@@ -902,10 +901,10 @@ export default function TodayScreen() {
             ) : (
             <>
             <View style={[styles.progressCardHeader, isPhone && styles.progressCardHeaderPhone]}>
-              <IconTile
-                name={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').icon}
-                size={36}
-                tileColor={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').tile}
+              <IhIcon
+                name={isViewingPast ? 'ih-chart' : 'ih-today'}
+                size={24}
+                color={tokens.text.primary}
               />
               <Text style={styles.progressCardTitle}>
                 {isViewingPast ? '달성 결과' : '진행 상황'}
@@ -1322,7 +1321,7 @@ const styles = StyleSheet.create({
       },
   progressCard: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 32,
     marginTop: 20,
     marginBottom: 40,
@@ -1394,7 +1393,7 @@ const styles = StyleSheet.create({
   },
   statText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
       },
   copyButton: {
@@ -1404,8 +1403,8 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 20,
     paddingVertical: 16,
-    borderRadius: 24, // rounded-3xl
-    backgroundColor: '#FFF0F0',
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.todaySurface,
     borderWidth: 2,
     borderColor: SoftPopColors.primary,
     // 3D pressable effect
@@ -1413,14 +1412,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   copyButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   copyButtonText: {
     fontSize: 16,
@@ -1457,7 +1456,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 56,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
@@ -1466,7 +1465,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   containerLandscape: {
     flexDirection: 'row',
@@ -1488,7 +1487,7 @@ const styles = StyleSheet.create({
   },
   emptyMessage: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 40,
@@ -1507,12 +1506,12 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.primary,
     paddingHorizontal: 24,
     paddingVertical: 14,
-    borderRadius: 28,
+    borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   emptyCtaPressed: {
     transform: [{ translateY: 2 }],
@@ -1530,13 +1529,13 @@ const styles = StyleSheet.create({
     marginTop: 16,
     backgroundColor: SoftPopColors.complete,
     paddingVertical: 14,
-    borderRadius: 20,
+    borderRadius: 12,
   },
   completeNowButtonPhone: {
     marginTop: 10,
     paddingVertical: 12,
     minHeight: 48,
-    borderRadius: 18,
+    borderRadius: 12,
   },
   completeNowButtonPressed: {
     transform: [{ translateY: 2 }],
@@ -1555,7 +1554,7 @@ const styles = StyleSheet.create({
   },
   currentActivityCard: {
     backgroundColor: SoftPopColors.nowSurface,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 24,
     borderWidth: 4,
     borderColor: SoftPopColors.now,
@@ -1622,13 +1621,13 @@ const styles = StyleSheet.create({
       },
   currentActivityTime: {
     fontSize: 18,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 24,
       },
   nextActivityCard: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     padding: 20,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
@@ -1637,7 +1636,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   nextActivityHeader: {
     flexDirection: 'row',
@@ -1676,7 +1675,7 @@ const styles = StyleSheet.create({
       },
   nextActivityTime: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 22,
       },
@@ -1725,7 +1724,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: SoftPopColors.primary,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: SoftPopColors.primary,
     paddingHorizontal: 20,

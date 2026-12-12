@@ -175,6 +175,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
 });

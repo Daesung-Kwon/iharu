@@ -176,7 +176,6 @@ export default function AddActivitySheet({
           <>
             {shouldShowSearch(activities.length) && (
               <View style={styles.search}>
-                <UiIcon name="search" size={20} color={SoftPopColors.textSecondary} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -334,7 +333,7 @@ const styles = StyleSheet.create({
   segOn: { backgroundColor: SoftPopColors.secondary },
   segText: { ...font, fontSize: 15, color: SoftPopColors.text },
   okText: { ...font, fontSize: 15, color: SoftPopColors.success, textAlign: 'center', marginTop: 4 },
-  warn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, backgroundColor: '#FFF0F0', borderRadius: 14, padding: 10 },
+  warn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: SoftPopColors.todaySurface, borderRadius: 12, padding: 8 },
   warnText: { ...font, fontSize: 14, color: SoftPopColors.error, flex: 1 },
   fixBtn: { minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 12, backgroundColor: SoftPopColors.white, borderWidth: 1, borderColor: SoftPopColors.error, justifyContent: 'center' },
   fixText: { ...font, fontSize: 14, color: SoftPopColors.error },

@@ -41,7 +41,7 @@ export default function WeeklyResultModal({ results, onClose }: { results: Weekl
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 const styles = StyleSheet.create({
   box: { alignItems: 'center', paddingVertical: 28, maxWidth: 360 },
   badge: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },

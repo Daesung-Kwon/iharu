@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
       },
   emptyMessage: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 40,

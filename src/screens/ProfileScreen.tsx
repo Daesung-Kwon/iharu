@@ -1254,7 +1254,7 @@ const styles = StyleSheet.create({
   lockButton: {
     marginTop: 12,
     backgroundColor: SoftPopColors.primary,
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
@@ -1324,7 +1324,7 @@ const styles = StyleSheet.create({
   },
   appInfoCard: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     padding: 40,
     alignItems: 'center',
     marginBottom: 32,
@@ -1335,7 +1335,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   appInfoCardCompact: {
     padding: 24,
@@ -1354,7 +1354,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
     overflow: 'hidden',
   },
   appIcon: {
@@ -1364,20 +1364,20 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontSize: 24,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 8,
     lineHeight: 32,
       },
   appVersion: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 24,
       },
   section: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     padding: 24,
     marginBottom: 32,
     borderWidth: 2,
@@ -1387,7 +1387,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   sectionCompact: {
     padding: 16,
@@ -1395,7 +1395,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 20,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 28,

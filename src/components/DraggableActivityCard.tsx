@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     card: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 24, // rounded-3xl
+        borderRadius: 16,
         padding: 20,
         marginBottom: 12,
         backgroundColor: SoftPopColors.white,
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0,
         shadowRadius: 8,
-        elevation: 5,
+        elevation: 0,
         minHeight: 88,
     },
     cardPressed: {
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0,
         shadowRadius: 4,
-        elevation: 3,
+        elevation: 0,
     },
     leftGroup: {
         flexDirection: 'row',
@@ -212,13 +212,13 @@ const styles = StyleSheet.create({
     cardDragging: {
         borderWidth: 4,
         borderColor: SoftPopColors.primary,
-        backgroundColor: '#FFF0F0',
+        backgroundColor: SoftPopColors.todaySurface,
         // Strong shadow for dragging
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0,
         shadowRadius: 12,
-        elevation: 10,
+        elevation: 0,
     },
     draggingBadge: {
         position: 'absolute',
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0,
         shadowRadius: 4,
-        elevation: 4,
+        elevation: 0,
     },
     draggingBadgeText: {
         fontSize: 12,
