@@ -8,7 +8,7 @@ import {
   Keyboard, type KeyboardEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
@@ -100,7 +100,7 @@ export default function WeeklyPromiseSheet(props: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={M.back}
               >
-                <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
+                <UiIcon name="arrow-back" size={24} color={SoftPopColors.text} />
               </Pressable>
             ) : null}
             <Text style={[modalStyles.title, styles.headerTitle]}>
@@ -112,7 +112,7 @@ export default function WeeklyPromiseSheet(props: Props) {
               accessibilityRole="button"
               accessibilityLabel="닫기"
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
 
@@ -129,12 +129,12 @@ export default function WeeklyPromiseSheet(props: Props) {
                     accessibilityRole="button"
                     accessibilityLabel={`${line.title}${line.note ? `, ${line.note}` : ''}`}
                   >
-                    <MaterialIcons name="card-giftcard" size={22} color={SoftPopColors.today} />
+                    <UiIcon name="card-giftcard" size={22} color={SoftPopColors.today} />
                     <View style={styles.listText}>
                       <Text style={styles.listTitle} numberOfLines={1}>{line.title}</Text>
                       {line.note ? <Text style={styles.hint} numberOfLines={1}>{line.note}</Text> : null}
                     </View>
-                    <MaterialIcons name="chevron-right" size={22} color={SoftPopColors.textSecondary} />
+                    <UiIcon name="chevron-right" size={22} color={SoftPopColors.textSecondary} />
                   </Pressable>
                 );
               })}
@@ -288,7 +288,7 @@ function FormBody(props: FormProps) {
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headerTitle: { flex: 1 },
@@ -299,9 +299,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: SoftPopColors.background,
   },
   listText: { flex: 1, minWidth: 0 },
-  listTitle: { fontSize: 16, lineHeight: 22, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.text },
+  listTitle: { fontSize: 16, lineHeight: 22, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.text },
   intro: { marginTop: 6, fontSize: 14, lineHeight: 20, color: SoftPopColors.textSecondary },
-  label: { marginTop: 16, marginBottom: 6, fontSize: 16, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.text },
+  label: { marginTop: 16, marginBottom: 6, fontSize: 16, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.text },
   input: {
     borderWidth: 2, borderColor: SoftPopColors.background, backgroundColor: SoftPopColors.background,
     borderRadius: 16, paddingHorizontal: 14, paddingVertical: Platform.OS === 'ios' ? 12 : 8,
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.background,
   },
   chipActive: { backgroundColor: SoftPopColors.primary },
-  chipText: { fontSize: 15, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.text },
+  chipText: { fontSize: 15, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.text },
   chipTextActive: { color: SoftPopColors.white },
   note: { marginTop: 12, fontSize: 13, lineHeight: 18, color: SoftPopColors.textSecondary },
   save: {
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   },
   saveDisabled: { opacity: 0.4 },
   savePressed: { opacity: 0.85 },
-  saveText: { fontSize: 18, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.white },
+  saveText: { fontSize: 18, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.white },
   stop: { marginTop: 12, alignSelf: 'center', padding: 4 },
   stopText: { fontSize: 14, color: SoftPopColors.textSecondary, textDecorationLine: 'underline' },
 });

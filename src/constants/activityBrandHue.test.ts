@@ -17,21 +17,21 @@ describe('activity brand hue (Activity tab cards)', () => {
     assert.deepEqual(activityBrandHue(undefined), ActivityBrandHue.purple);
   });
 
-  it('the card uses the brand hue and the mockup geometry; Today/Plan tiles do not', () => {
+  it('the card is a flat category marker, not a pastel tile', () => {
     const card = readFileSync('src/components/ActivityCard.tsx', 'utf8');
     for (const token of [
-      'activityBrandHue(activity.colorKey)',
-      'ACTIVITY_CARD_TILE = 52',
-      'ACTIVITY_CARD_TILE_RADIUS = 16',
-      'ACTIVITY_CARD_GLYPH = 28',
-      'ACTIVITY_CARD_RADIUS = 24',
+      'activityMarker(activity.category, tokens)',
+      'ACTIVITY_CARD_GLYPH = 24',
+      'ACTIVITY_CARD_RADIUS = 16',
       'backgroundColor: SoftPopColors.white',
       "alignItems: 'flex-start'",
+      'borderWidth: 1',
+      'width: 4',
     ]) {
       assert.ok(card.includes(token), token);
     }
     assert.equal(card.includes('ActivityMaterialColors'), false);
-    assert.equal(card.includes('borderWidth'), false);
+    assert.equal(card.includes('IconTile'), false);
     assert.equal(readFileSync('src/components/ActivityIcon.tsx', 'utf8').includes('ActivityBrandHue'), false);
   });
 });

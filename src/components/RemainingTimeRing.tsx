@@ -14,6 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, G } from 'react-native-svg';
 import { Activity } from '../types';
+import { activityIconColor } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { REMAINING_RING_MOTION_MS, RemainingRingViewModel } from '../utils/remainingRing';
 import ActivityIcon from './ActivityIcon';
 
@@ -27,7 +29,9 @@ interface RemainingTimeRingProps {
 }
 
 export default function RemainingTimeRing({ model, activity }: RemainingTimeRingProps) {
+  const { tokens } = useDesignTheme();
   const center = model.box / 2;
+  const iconColor = activityIconColor(activity.category, tokens);
   return (
     <View
       testID="today-remaining-ring"
@@ -52,7 +56,7 @@ export default function RemainingTimeRing({ model, activity }: RemainingTimeRing
           )}
         </G>
       </Svg>
-      <ActivityIcon activity={activity} size={model.iconSize} />
+      <ActivityIcon activity={activity} size={model.iconSize} flat color={iconColor} />
     </View>
   );
 }

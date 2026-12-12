@@ -116,7 +116,7 @@ export default function AppUpdatePrompt() {
       >
         <View style={styles.titleRow}>
           <View style={styles.iconCircle}>
-            <IhIcon name="ih-sparkle" size={28} color={BrandAccent.text} />
+            <IhIcon name="ih-sparkle" size={24} color={BrandAccent.text} />
           </View>
           <Text style={styles.title}>새 버전이 있어요</Text>
         </View>
@@ -154,7 +154,7 @@ export default function AppUpdatePrompt() {
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 
 const styles = StyleSheet.create({
   host: {
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     zIndex: 20,
-    elevation: 8,
+    elevation: 0,
   },
   titleRow: {
     flexDirection: 'row',

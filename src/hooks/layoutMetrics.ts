@@ -74,8 +74,8 @@ const TIER_TOKENS: Record<LayoutTier, TierTokens> = {
   phoneRegular: {
     space: 16,
     titleSize: 22,
-    cardPad: 14,
-    cardRadius: 18,
+    cardPad: 16,
+    cardRadius: 16,
     tabBarHeight: TAB_BAR_HEIGHT,
     dateCardWidth: 64,
   },
@@ -83,7 +83,7 @@ const TIER_TOKENS: Record<LayoutTier, TierTokens> = {
     space: 32,
     titleSize: 28,
     cardPad: 24,
-    cardRadius: 24,
+    cardRadius: 16,
     tabBarHeight: TAB_BAR_HEIGHT,
     dateCardWidth: 80,
   },
@@ -113,14 +113,14 @@ export type LayoutMetrics = {
   cardRadius: number;
 };
 
-/** Clay card shadow: one step quieter on phone so lists scroll shorter. */
-export function getClayShadow(isCompact: boolean) {
+/** Cards have no shadow. Separation is a 1px border. */
+export function getClayShadow(_isCompact: boolean) {
   return {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: isCompact ? 2 : 4 },
-    shadowOpacity: isCompact ? 0.08 : 0.15,
-    shadowRadius: isCompact ? 4 : 8,
-    elevation: isCompact ? 3 : 5,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   } as const;
 }
 

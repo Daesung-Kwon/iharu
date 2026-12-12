@@ -6,7 +6,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, ScrollView, Pressable, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { OPEN_SOURCE_LICENSES, FONT_LICENSES } from '../data/licenses';
 import { SoftPopColors } from '../constants/theme';
 
@@ -47,7 +47,7 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
             onPress={onClose}
             accessibilityLabel="닫기"
           >
-            <MaterialIcons
+            <UiIcon
               name="close"
               size={24}
               color={SoftPopColors.text}
@@ -80,8 +80,10 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
                     <Pressable
                       onPress={() => handleOpenURL(license.url)}
                       style={styles.linkButton}
+                      accessibilityRole="link"
+                      accessibilityLabel="웹사이트 열기"
                     >
-                      <MaterialIcons
+                      <UiIcon
                         name="open-in-new"
                         size={16}
                         color={SoftPopColors.link}
@@ -113,8 +115,10 @@ export default function LicenseModal({ visible, onClose }: LicenseModalProps) {
                     <Pressable
                       onPress={() => handleOpenURL(font.url)}
                       style={styles.linkButton}
+                      accessibilityRole="link"
+                      accessibilityLabel="웹사이트 열기"
                     >
-                      <MaterialIcons
+                      <UiIcon
                         name="open-in-new"
                         size={16}
                         color={SoftPopColors.link}
@@ -157,17 +161,16 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   title: {
     fontSize: 24,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     lineHeight: 32,
-    fontFamily: 'BMJUA',
-  },
+      },
   closeButton: {
     width: 40,
     height: 40,
@@ -191,12 +194,11 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 20,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 28,
-    fontFamily: 'BMJUA',
-  },
+      },
   licenseItem: {
     backgroundColor: SoftPopColors.white,
     borderRadius: 16,
@@ -206,9 +208,9 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   licenseHeader: {
     flexDirection: 'row',
@@ -218,19 +220,17 @@ const styles = StyleSheet.create({
   },
   licenseName: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
     flex: 1,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   licenseVersion: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     marginLeft: 12,
-    fontFamily: 'BMJUA',
-  },
+      },
   licenseMeta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -245,10 +245,9 @@ const styles = StyleSheet.create({
   },
   licenseTagText: {
     fontSize: 14,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   linkButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -256,18 +255,16 @@ const styles = StyleSheet.create({
   },
   linkText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.link,
     textDecorationLine: 'underline',
-    fontFamily: 'BMJUA',
-  },
+      },
   licenseDescription: {
     fontSize: 14,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
     marginTop: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   footer: {
     marginTop: 16,
     padding: 20,
@@ -281,6 +278,5 @@ const styles = StyleSheet.create({
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
 });

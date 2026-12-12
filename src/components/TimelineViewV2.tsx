@@ -11,6 +11,8 @@ import { ScheduleItem, Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import IconTile from './IconTile';
 import { ActivityMaterialColors } from '../constants/materialDesign';
+import { slotLabelCollidesWithNow } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { uiGlyph } from '../constants/activityIcons';
 import { layoutTimelineItems, minuteToY, slotOverlapsSpan, toMinutes } from '../utils/timelineLayout';
@@ -44,6 +46,7 @@ export default function TimelineViewV2({
   showNowLine = false,
 }: TimelineViewV2Props) {
   const scrollViewRef = useRef<ScrollView>(null);
+  const { tokens } = useDesignTheme();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -154,9 +157,13 @@ export default function TimelineViewV2({
       <View>
       {showNowLine && (
         <View pointerEvents="none" style={[styles.nowLine, { top: nowLineOffset }]}>
-          <View style={styles.nowDot} />
-          <View style={styles.nowHair} />
-          <Text style={styles.nowLabel}>지금</Text>
+          <View style={[styles.nowPill, { backgroundColor: tokens.text.primary }]}>
+            <Text style={[styles.nowPillText, { color: tokens.text.inverse }]}>
+              {`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`}
+            </Text>
+          </View>
+          <View style={[styles.nowDot, { backgroundColor: tokens.text.primary }]} />
+          <View style={[styles.nowHair, { backgroundColor: tokens.text.primary }]} />
         </View>
       )}
       {timeSlots.map((time, index) => {
@@ -168,9 +175,11 @@ export default function TimelineViewV2({
           <View key={time} style={[styles.timeSlot, { height: TIMELINE_CONFIG.SLOT_HEIGHT }]}>
             {/* Time Label */}
             <View style={styles.timeLabel}>
-              <Text style={styles.timeText}>
-                {formatTime(time)}
-              </Text>
+              {showNowLine && slotLabelCollidesWithNow(toMinutes(time), now.getHours() * 60 + now.getMinutes(), TIMELINE_CONFIG.SLOT_HEIGHT, TIMELINE_CONFIG.INTERVAL_MINUTES) ? null : (
+                <Text style={[styles.timeText, styles.tabular]}>
+                  {formatTime(time)}
+                </Text>
+              )}
             </View>
 
             {/* Timeline Line */}
@@ -308,37 +317,46 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.background,
   },
   contentContainer: {
-    paddingBottom: 60,
+    paddingBottom: 48,
   },
   nowLine: {
     position: 'absolute',
-    left: 72,
-    right: 8,
-    height: 2,
-    backgroundColor: SoftPopColors.now,
+    left: 8,
+    right: 48,
+    height: 24,
+    marginTop: -12,
     zIndex: 8,
     flexDirection: 'row',
     alignItems: 'center',
   },
+  nowPill: {
+    minWidth: 52,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  nowPillText: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   nowDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: SoftPopColors.now,
-    marginLeft: -4,
-    marginTop: -4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 8,
   },
   nowHair: {
     flex: 1,
-    height: 2,
-    backgroundColor: SoftPopColors.now,
+    height: 1.5,
+    marginLeft: 4,
   },
-  nowLabel: {
-    marginLeft: 6,
-    fontSize: 11,
-    color: SoftPopColors.now,
-    fontFamily: 'BMJUA',
-    marginTop: -8,
+  tabular: {
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
   },
   timeSlot: {
     flexDirection: 'row',
@@ -354,8 +372,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   timelineContainer: {
     width: 32,
     alignItems: 'center',
@@ -372,9 +389,9 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   timelineDotActive: {
     backgroundColor: SoftPopColors.primary,
@@ -384,9 +401,9 @@ const styles = StyleSheet.create({
     // Stronger shadow for active
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   timelineLine: {
     width: 3,
@@ -407,7 +424,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   scheduleBlock: {
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16,
     padding: 20,
     borderLeftWidth: 6,
     backgroundColor: SoftPopColors.white,
@@ -416,9 +433,9 @@ const styles = StyleSheet.create({
     // Soft floating effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
     justifyContent: 'center',
   },
   blockLayer: {
@@ -473,16 +490,14 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: SoftPopColors.text,
-    marginBottom: 6,
+    marginBottom: 8,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   scheduleTime: {
     fontSize: 14,
     color: SoftPopColors.textSecondary,
     lineHeight: 20,
-    fontFamily: 'BMJUA',
-  },
+      },
   removeButton: {
     width: 40,
     height: 40,
@@ -492,9 +507,9 @@ const styles = StyleSheet.create({
   removeButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   dropZoneReadOnly: {
     borderColor: 'transparent',
@@ -507,7 +522,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16,
     padding: 16,
     justifyContent: 'center',
     alignItems: 'center',
@@ -516,44 +531,42 @@ const styles = StyleSheet.create({
     // Soft floating effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   dropZonePressed: {
     transform: [{ scale: 0.98 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   dropZoneActive: {
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderColor: SoftPopColors.primary,
     borderWidth: 4,
     borderStyle: 'solid',
     // Stronger shadow when active
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   dropZoneText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneTextActive: {
     color: SoftPopColors.primary,
     fontWeight: '700',
     fontSize: 16,
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneConflict: {
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderColor: SoftPopColors.error,
     borderWidth: 4,
     borderStyle: 'solid',
@@ -562,8 +575,7 @@ const styles = StyleSheet.create({
   dropZoneTextConflict: {
     color: SoftPopColors.error,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   conflictLabel: {
     flexDirection: 'row',
     alignItems: 'center',

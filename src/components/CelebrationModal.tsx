@@ -33,26 +33,19 @@ export default function CelebrationModal({ visible, onClose }: CelebrationModalP
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    scaleAnim.setValue(1);
     if (visible && reduceMotion) {
-      scaleAnim.setValue(1);
-      Animated.timing(opacityAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      opacityAnim.setValue(1);
       return;
     }
     if (visible) {
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 50,
-        friction: 7,
-        useNativeDriver: true,
-      }).start();
-
+      opacityAnim.setValue(0);
       Animated.timing(opacityAnim, {
         toValue: 1,
         duration: 300,
         useNativeDriver: true,
       }).start();
     } else {
-      scaleAnim.setValue(0);
       opacityAnim.setValue(0);
     }
   }, [visible, reduceMotion, opacityAnim, scaleAnim]);
@@ -141,15 +134,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: '#2D3436',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
+    shadowOpacity: 0,
     shadowRadius: 16,
-    elevation: 2,
+    elevation: 0,
   },
   buttonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    elevation: 1,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   buttonText: {
     fontSize: 17,

@@ -124,8 +124,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   forgotText: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     color: SoftPopColors.textSecondary,
     textDecorationLine: 'underline',
   },
@@ -134,8 +133,7 @@ const styles = StyleSheet.create({
   },
   message: {
     fontSize: 15,
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.textSecondary,
+        color: SoftPopColors.textSecondary,
     marginBottom: 16,
     lineHeight: 22,
   },
@@ -163,8 +161,7 @@ const styles = StyleSheet.create({
   error: {
     marginTop: 8,
     color: SoftPopColors.error,
-    fontFamily: 'BMJUA',
-  },
+      },
   actions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -178,8 +175,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryText: {
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.textSecondary,
+        color: SoftPopColors.textSecondary,
     fontSize: 16,
   },
   primary: {
@@ -198,8 +194,7 @@ const styles = StyleSheet.create({
     color: SealButtonColors.disabledLabel,
   },
   primaryText: {
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.white,
+        color: SoftPopColors.white,
     fontSize: 16,
   },
 });

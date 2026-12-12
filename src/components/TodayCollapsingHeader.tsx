@@ -7,6 +7,7 @@
 import React, { useMemo } from 'react';
 import { Animated, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Fonts } from '../constants/fonts';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { IhIcon } from './icons/IhIcon';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -29,8 +30,8 @@ const systemFont = Platform.select({
   default: 'System',
 });
 
-/** Above the current-activity card (elevation 8) and below the toast (20). */
-const HEADER_ELEVATION = 12;
+/** Docked header. No card shadow. */
+const HEADER_ELEVATION = 0;
 
 type TodayCollapsingHeaderProps = {
   largeTitle: string;
@@ -108,6 +109,7 @@ export default function TodayCollapsingHeader({
   onAccessoryLayout,
   testID = 'today-header',
 }: TodayCollapsingHeaderProps) {
+  const { tokens } = useDesignTheme();
   const cardHeight = useMemo(
     () => heightProgress.interpolate({
       inputRange: [0, 1],
@@ -190,7 +192,7 @@ export default function TodayCollapsingHeader({
           zIndex: 2,
           elevation: HEADER_ELEVATION,
           shadowColor: 'transparent',
-          backgroundColor: SoftPopColors.background,
+          backgroundColor: tokens.bg.canvas,
         },
       ]}
     >
@@ -207,6 +209,8 @@ export default function TodayCollapsingHeader({
             paddingHorizontal: metrics.paddingHorizontal,
             borderRadius: metrics.radius,
             borderWidth: metrics.borderWidth,
+            backgroundColor: tokens.bg.surface,
+            borderColor: tokens.border.subtle,
           },
         ]}
       >
@@ -358,6 +362,7 @@ const styles = StyleSheet.create({
   largeTitle: {
     color: SoftPopColors.text,
     fontFamily: Fonts.jua,
+    fontWeight: '700',
     flexShrink: 0,
     ...(Platform.OS === 'android' && { includeFontPadding: false }),
   },
@@ -380,6 +385,7 @@ const styles = StyleSheet.create({
   compactTitle: {
     color: SoftPopColors.text,
     fontFamily: Fonts.jua,
+    fontWeight: '700',
     ...(Platform.OS === 'android' && { includeFontPadding: false }),
   },
   side: {
@@ -407,7 +413,7 @@ const styles = StyleSheet.create({
     minWidth: MIN_TOUCH_TARGET,
     marginLeft: 8,
     paddingHorizontal: 12,
-    borderRadius: 22,
+    borderRadius: 12,
     backgroundColor: BrandAccent.strong,
   },
   todayButtonPressed: {

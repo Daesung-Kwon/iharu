@@ -18,10 +18,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSheetBottomPadding } from '../utils/safeArea';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { Activity, ActivityColor, ActivityCategory } from '../types';
 import { EmojiList } from '../constants/emojis';
-import { resolveActivityIcon } from '../constants/activityIcons';
+import { activityIconLabel, resolveActivityIcon } from '../constants/activityIcons';
 import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
 import IconTile from './IconTile';
@@ -41,6 +41,17 @@ interface ActivityFormModalProps {
 const COLOR_OPTIONS: ActivityColor[] = [
   'purple', 'blue', 'pink', 'yellow', 'green', 'orange', 'red', 'teal'
 ];
+
+const COLOR_LABELS: Record<ActivityColor, string> = {
+  purple: '보라',
+  blue: '파랑',
+  pink: '분홍',
+  yellow: '노랑',
+  green: '초록',
+  orange: '주황',
+  red: '빨강',
+  teal: '청록',
+};
 
 const CATEGORY_OPTIONS: { key: ActivityCategory; label: string; icon: string }[] = [
   { key: 'study', label: '공부', icon: 'school' },
@@ -140,7 +151,7 @@ export default function ActivityFormModal({
               onPress={onClose}
               accessibilityLabel="닫기"
             >
-              <MaterialIcons
+              <UiIcon
                 name="close"
                 size={24}
                 color={SoftPopColors.text}
@@ -178,7 +189,7 @@ export default function ActivityFormModal({
                     <Pressable
                       key={key}
                       accessibilityRole="button"
-                      accessibilityLabel={key}
+                      accessibilityLabel={activityIconLabel(key)}
                       accessibilityState={{ selected }}
                       style={({ pressed }) => [
                         styles.emojiOption,
@@ -208,6 +219,9 @@ export default function ActivityFormModal({
                   return (
                     <Pressable
                       key={color}
+                      accessibilityRole="button"
+                      accessibilityLabel={COLOR_LABELS[color]}
+                      accessibilityState={{ selected: selectedColor === color }}
                       style={({ pressed }) => [
                         styles.colorOption,
                         { backgroundColor: colorScheme.main },
@@ -218,7 +232,7 @@ export default function ActivityFormModal({
                       onPress={() => setSelectedColor(color)}
                     >
                       {selectedColor === color && (
-                        <MaterialIcons
+                        <UiIcon
                           name="check"
                           size={20}
                           color={SoftPopColors.white}
@@ -244,8 +258,8 @@ export default function ActivityFormModal({
                     ]}
                     onPress={() => setSelectedCategory(key)}
                   >
-                    <MaterialIcons
-                      name={icon as React.ComponentProps<typeof MaterialIcons>['name']}
+                    <UiIcon
+                      name={icon}
                       size={20}
                       color={selectedCategory === key ? SoftPopColors.white : SoftPopColors.textSecondary}
                     />
@@ -295,7 +309,7 @@ export default function ActivityFormModal({
                 accessibilityRole="button"
                 accessibilityLabel="이 활동 삭제"
               >
-                <MaterialIcons name="delete-outline" size={20} color={SoftPopColors.error} />
+                <UiIcon name="delete-outline" size={20} color={SoftPopColors.error} />
                 <Text style={styles.deleteRowText}>이 활동 삭제</Text>
               </Pressable>
             )}
@@ -349,8 +363,7 @@ const styles = StyleSheet.create({
   deleteRowText: {
     color: SoftPopColors.error,
     fontSize: 16,
-    fontFamily: 'BMJUA',
-  },
+      },
   modalContainer: {
     maxHeight: '90%',
   },
@@ -373,21 +386,19 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
     color: SoftPopColors.text,
     marginBottom: 16,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   textInput: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '500',
+    fontWeight: '600',
     backgroundColor: SoftPopColors.background,
-    borderRadius: 20,
+    borderRadius: 16,
     padding: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-    // iOS는 기존 테두리 유지, Android는 테두리 제거
+        // iOS는 기존 테두리 유지, Android는 테두리 제거
     ...(Platform.OS === 'ios'
       ? {
         borderWidth: 2,
@@ -401,9 +412,9 @@ const styles = StyleSheet.create({
     // 그림자는 공통
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 0,
   },
   emojiGrid: {
     flexDirection: 'row',
@@ -416,7 +427,7 @@ const styles = StyleSheet.create({
   emojiOption: {
     width: 56,
     height: 56,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
@@ -432,7 +443,7 @@ const styles = StyleSheet.create({
   colorOptionCompact: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: 16,
   },
   colorGrid: {
     flexDirection: 'row',
@@ -451,17 +462,17 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   colorOptionSelected: {
     borderColor: SoftPopColors.text,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   colorOptionPressed: {
     transform: [{ scale: 0.9 }],
@@ -478,40 +489,38 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 18,
     paddingVertical: 14,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     borderWidth: 3,
     borderColor: 'transparent',
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   categoryOptionSelected: {
     backgroundColor: SoftPopColors.primary,
     borderColor: SoftPopColors.primary,
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   categoryOptionPressed: {
     transform: [{ scale: 0.95 }],
   },
   categoryText: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   categoryTextSelected: {
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
-    fontFamily: 'BMJUA',
-  },
+    fontWeight: '700',
+      },
   durationGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -522,7 +531,7 @@ const styles = StyleSheet.create({
     minWidth: 70,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 20,
+    borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     borderWidth: 3,
     borderColor: 'transparent',
@@ -530,18 +539,18 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   durationOptionSelected: {
     backgroundColor: SoftPopColors.primary,
     borderColor: SoftPopColors.primary,
     shadowColor: SoftPopColors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 5,
-    elevation: 4,
+    elevation: 0,
   },
   durationOptionPressed: {
     transform: [{ scale: 0.95 }],
@@ -550,13 +559,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   durationTextSelected: {
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
-    fontFamily: 'BMJUA',
-  },
+    fontWeight: '700',
+      },
   footer: {
     flexDirection: 'row',
     padding: 32,
@@ -567,43 +574,41 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     minHeight: 56,
-    borderRadius: 28, // rounded-full
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
     // 3D pressable effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   buttonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   cancelButton: {
     backgroundColor: SoftPopColors.background,
   },
   cancelButtonText: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     letterSpacing: 0.5,
-    fontFamily: 'BMJUA',
-  },
+      },
   submitButton: {
     backgroundColor: SoftPopColors.primary,
   },
   submitButtonText: {
     fontSize: 18,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.white,
     letterSpacing: 0.5,
-    fontFamily: 'BMJUA',
-  },
+      },
 });
 
 

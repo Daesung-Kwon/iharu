@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { BrandAccent } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { Spacing, Typography } from '../constants/materialDesign';
 import { compactTitleIsPrimary, compactTitleOpacity, LARGE_TITLE_SCALE_END } from '../hooks/collapsingHeader';
@@ -90,8 +90,8 @@ describe('today header stack stays the height it is now', () => {
   it('iPhone SE expanded card matches the current title + week + promise stack', () => {
     const viewingToday = inputFor(375, 667, { showPromise: true });
     const metrics = todayCollapsingMetrics(viewingToday);
-    const legacy = 12 + (20 + 8) + (6 + 44 + 4 + 52) + (12 + 24 + 20 + 18) + 14 + 4;
-    assert.equal(legacy, 238);
+    const legacy = 12 + (20 + 8) + (4 + 44 + 4 + 52) + (12 + 24 + 20 + 18) + 14 + 4;
+    assert.equal(legacy, 236);
     assert.equal(metrics.expandedHeight, legacy);
     assert.equal(metrics.expandedHeight, legacyExpanded(viewingToday));
     assert.ok(metrics.expandedHeight <= legacy);
@@ -375,7 +375,7 @@ describe('today header render states', () => {
     assert.equal(todayCompletionLabel(72.4), '72%');
     assert.equal(todayCompletionLabel(Number.NaN), '0%');
     assert.equal(todayCompletionColor(72), BrandAccent.text);
-    assert.equal(todayCompletionColor(100), SoftPopColors.complete);
+    assert.equal(todayCompletionColor(100), BrandAccent.text);
     assert.equal(todayCompletionColor(Number.NaN), BrandAccent.text);
   });
 
@@ -459,14 +459,14 @@ describe('today header wiring', () => {
     assert.match(hook, /collapseProgress/);
     const nowElevation = Number(read('src/screens/TodayScreen.tsx').match(/currentActivityCard:[\s\S]*?elevation:\s*(\d+)/)?.[1]);
     const headerElevation = Number(header.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
-    assert.equal(nowElevation, 8);
-    assert.ok(headerElevation > nowElevation);
+    assert.equal(nowElevation, 0);
+    assert.equal(headerElevation, 0);
   });
 
   it('locks the week strip and promise heights the stack is measured from', () => {
     const week = read('src/components/WeekStrip.tsx');
     const promise = read('src/components/WeeklyPromiseCard.tsx');
-    assert.match(week, /containerFullDense:\s*\{[\s\S]*?marginTop:\s*6/);
+    assert.match(week, /containerFullDense:\s*\{[\s\S]*?marginTop:\s*4/);
     assert.match(week, /dayFullDense:\s*\{[\s\S]*?minHeight:\s*52/);
     assert.match(week, /dayFull:\s*\{[\s\S]*?minHeight:\s*56/);
     assert.match(week, /navButton:\s*\{[\s\S]*?height:\s*44/);
@@ -475,7 +475,7 @@ describe('today header wiring', () => {
     assert.match(promise, /lineHeight:\s*18/);
     assert.match(promise, /rowSmall:\s*\{[^}]*marginTop:\s*12/);
     assert.match(promise, /rowSmall:\s*\{[^}]*paddingVertical:\s*12/);
-    assert.equal(weekStripBlock(true, true), 6 + 44 + 4 + 52);
+    assert.equal(weekStripBlock(true, true), 4 + 44 + 4 + 52);
     assert.equal(promiseBlock(true), 12 + 24 + 38);
   });
 });

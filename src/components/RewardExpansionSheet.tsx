@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Platform, ActivityIndicator, Switch } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { modalStyles } from '../constants/modalStyle';
@@ -63,21 +63,21 @@ export default function RewardExpansionSheet({ visible, onClose, onMessage }: Pr
               accessibilityRole="button"
               accessibilityLabel="닫기"
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
 
           <Text style={styles.intro}>{C.intro}</Text>
           {C.benefits.map(b => (
             <View key={b} style={styles.benefit}>
-              <MaterialIcons name="check-circle" size={20} color={SoftPopColors.primary} />
+              <UiIcon name="check-circle" size={20} color={SoftPopColors.primary} />
               <Text style={styles.benefitText}>{b}</Text>
             </View>
           ))}
 
           {unlocked ? (
             <View style={styles.doneBox} accessible accessibilityLabel={C.done}>
-              <MaterialIcons name="verified" size={22} color={SoftPopColors.primary} />
+              <UiIcon name="verified" size={22} color={SoftPopColors.primary} />
               <Text style={styles.doneText}>{C.done}</Text>
             </View>
           ) : (
@@ -128,7 +128,7 @@ export default function RewardExpansionSheet({ visible, onClose, onMessage }: Pr
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   intro: { marginTop: 6, marginBottom: 8, fontSize: 14, lineHeight: 20, color: SoftPopColors.textSecondary },
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   },
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.85 },
-  buyText: { fontSize: 18, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.white },
+  buyText: { fontSize: 18, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.white },
   note: { marginTop: 8, fontSize: 13, textAlign: 'center', color: SoftPopColors.textSecondary },
   notice: { color: SoftPopColors.text },
   restore: { marginTop: 12, alignSelf: 'center', padding: 4, minHeight: 28 },
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     marginTop: 20, minHeight: 52, borderRadius: 26, flexDirection: 'row', gap: 8,
     alignItems: 'center', justifyContent: 'center', backgroundColor: SoftPopColors.background,
   },
-  doneText: { fontSize: 17, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.text },
+  doneText: { fontSize: 17, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.text },
   testRow: {
     marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: SoftPopColors.background,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
