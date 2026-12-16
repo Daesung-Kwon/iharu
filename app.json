@@ -7,6 +7,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFBF2",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -14,6 +15,12 @@
       "backgroundColor": "#FFFBF2"
     },
     "ios": {
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      },
+      "backgroundColor": "#FFFBF2",
       "supportsTablet": true,
       "bundleIdentifier": "com.dailyschedule.app",
       "buildNumber": "8",
@@ -38,8 +45,10 @@
       }
     },
     "android": {
+      "backgroundColor": "#FFFBF2",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
         "backgroundColor": "#FFFBF2"
       },
       "package": "com.iharu.app",
@@ -66,10 +75,19 @@
         }
       ],
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFBF2",
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "imageWidth": 200
+        }
+      ],
+      [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#FFFBF2",
+          "icon": "./assets/notification-icon.png",
+          "color": "#0F1419",
           "sounds": []
         }
       ],

@@ -31,7 +31,7 @@ export default function App() {
     useEffect(() => bindTabDeepLinks(navigationRef), []);
 
     return (
-        <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#FFFBF2' }}>
             <SafeAreaProvider>
                 <ThemeProvider>
                 <NavigationContainer

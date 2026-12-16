@@ -1,10 +1,10 @@
 /**
  * Entry splash. One fade, at most 400ms. Tap skips it.
- * Reduce Motion shows the mark immediately.
+ * The mark is the launcher symbol only. Reduce Motion shows it immediately.
  */
 
 import React, { useEffect } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
@@ -13,11 +13,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { MOTION, motionDuration } from '../constants/designTokens';
-import { DEFAULT_THEME } from '../constants/designTokens';
 
 interface SplashScreenProps {
   onFinish: () => void;
 }
+
+const SPLASH_MARK = 200;
 
 export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const opacity = useSharedValue(0);
@@ -62,9 +63,13 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
       accessibilityRole="button"
       accessibilityLabel="시작 화면 건너뛰기"
     >
-      <Animated.View style={[styles.mark, fade]}>
-        <View style={styles.sun} />
-        <Text style={styles.title}>i하루</Text>
+      <Animated.View style={fade}>
+        <Image
+          source={require('../../assets/splash-icon.png')}
+          style={styles.mark}
+          resizeMode="contain"
+          accessible={false}
+        />
       </Animated.View>
     </Pressable>
   );
@@ -79,19 +84,7 @@ const styles = StyleSheet.create({
     zIndex: 9999,
   },
   mark: {
-    alignItems: 'center',
-  },
-  sun: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: DEFAULT_THEME.text.primary,
-    marginBottom: 16,
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    color: DEFAULT_THEME.text.primary,
+    width: SPLASH_MARK,
+    height: SPLASH_MARK,
   },
 });
