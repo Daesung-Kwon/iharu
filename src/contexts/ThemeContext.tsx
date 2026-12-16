@@ -63,3 +63,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function useDesignTheme(): ThemeContextValue {
   return useContext(ThemeContext);
 }
+
+/** Reports when the saved theme has been read, so the splash can hand off. */
+export function ThemeReadySignal({ onReady }: { onReady: () => void }) {
+  const { ready } = useDesignTheme();
+  useEffect(() => {
+    if (ready) onReady();
+  }, [ready, onReady]);
+  return null;
+}

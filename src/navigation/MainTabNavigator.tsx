@@ -9,6 +9,7 @@ import { Platform, Pressable, Text, View, StyleSheet } from 'react-native';
 import { MainTabParamList } from '../types';
 import { IhIcon } from '../components/icons/IhIcon';
 import { TabIconId, TabIcons } from '../constants/systemIcons';
+import { notifyFirstScreenLayout } from '../utils/splashGate';
 
 // 화면 임포트
 import TodayScreen from '../screens/TodayScreen';
@@ -127,6 +128,7 @@ const MainTabs: React.FC = () => {
     );
 
   return (
+    <View style={styles.navigatorRoot} onLayout={notifyFirstScreenLayout} collapsable={false}>
     <Tab.Navigator
       tabBar={(props) => <DockedTabBar {...props} />}
       screenOptions={{
@@ -236,8 +238,15 @@ const MainTabs: React.FC = () => {
         }}
       />
     </Tab.Navigator>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  navigatorRoot: {
+    flex: 1,
+  },
+});
 
 const tabBarStyles = StyleSheet.create({
   bottomStack: {
