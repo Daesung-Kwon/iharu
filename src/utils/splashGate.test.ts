@@ -67,8 +67,8 @@ describe('splashGate', () => {
     assert.equal(hits, 1);
   });
 
-  it('uses a 200ms fade and a 3s safety timeout by default', () => {
+  it('uses a 200ms fade and a 6s safety timeout by default', () => {
     assert.equal(SPLASH_FADE_MS, 200);
-    assert.equal(SPLASH_SAFETY_TIMEOUT_MS, 3000);
+    assert.equal(SPLASH_SAFETY_TIMEOUT_MS, 6000);
   });
 });

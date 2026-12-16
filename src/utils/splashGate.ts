@@ -11,7 +11,7 @@ export const SPLASH_FADE_MS = 200;
  * Safety timeout. Measured cold-start ready times are recorded in the
  * icon-impact checklist; keep this above the slowest ready time plus margin.
  */
-export const SPLASH_SAFETY_TIMEOUT_MS = 3000;
+export const SPLASH_SAFETY_TIMEOUT_MS = 6000;
 
 type HideFn = () => Promise<unknown> | unknown;
 
