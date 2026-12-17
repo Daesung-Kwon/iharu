@@ -77,9 +77,7 @@ const DATE_NUMBER_LINE = 24;
 const DATE_CARD_GAP = 4;
 const DATE_PICKER_PAD = 16;
 
-const TABLET_DATE_LINE = 24;
-const TABLET_TITLE_GAP = 8;
-const TABLET_BUTTON_MIN = 56;
+
 const PAST_BADGE_BLOCK = 12 + 12 + 16;
 
 export type TodayHeaderInput = {
@@ -255,12 +253,8 @@ function headerPadding(input: TodayHeaderInput): { top: number; bottom: number; 
 
 export function todayTitleBlockHeight(input: TodayHeaderInput): number {
   const line = todayTitleLine(input.titleSize);
-  // Landscape keeps the date in the picker, so the title is one line.
-  if (input.isPhone || todayUsesWideAccessory(input)) {
-    return input.showTodayButton ? Math.max(line, MIN_TOUCH_TARGET) : line;
-  }
-  const text = line + TABLET_TITLE_GAP + TABLET_DATE_LINE;
-  return input.showTodayButton ? Math.max(text, TABLET_BUTTON_MIN) : text;
+  // Every form factor keeps the date on one line beside the title.
+  return input.showTodayButton ? Math.max(line, MIN_TOUCH_TARGET) : line;
 }
 
 /** One tappable balance line in the promise slot. Margin plus a 44pt target. */

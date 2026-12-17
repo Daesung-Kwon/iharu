@@ -171,7 +171,7 @@ describe('today header stack stays the height it is now', () => {
   });
 
   it('lays the iPad landscape accessory on one row so the list fits the first screen', () => {
-    const portrait = todayCollapsingMetrics(inputFor(1180, 820, { showPromise: false, showBalance: true }));
+    const portrait = todayCollapsingMetrics(inputFor(1180, 820, { showPromise: false, showBalance: true, showPastBadge: true }));
     const landscape = inputFor(1180, 820, { isLandscape: true, showPromise: false, showBalance: true, showPastBadge: true });
     assert.equal(todayUsesWideAccessory(landscape), true);
     assert.equal(todayUsesWideAccessory(inputFor(820, 1180)), false);

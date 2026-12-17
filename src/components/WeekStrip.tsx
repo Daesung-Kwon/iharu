@@ -53,6 +53,8 @@ export default function WeekStrip({
   const prevDate = isFull ? getShiftedWeekDate(selectedDate, -1) : null;
   const nextDate = isFull ? getShiftedWeekDate(selectedDate, 1) : null;
   const containsToday = overview.some(day => day.dateString === todayString);
+  const keptLine = weekKeptLine(kept, containsToday);
+  const range = formatWeekRangeKo(weekDates);
 
   return (
     <View style={isFull ? (dense ? styles.containerFullDense : styles.containerFull) : styles.container}>
@@ -72,13 +74,15 @@ export default function WeekStrip({
           >
             <UiIcon name="chevron-left" size={28} color={SoftPopColors.text} />
           </Pressable>
-          <View style={styles.navCenter} accessible accessibilityLabel={`${formatWeekRangeKo(weekDates)}, ${summaryText}`}>
+          <View style={styles.navCenter} accessible accessibilityLabel={summaryText ? `${range}, ${summaryText}` : range}>
             <Text style={styles.rangeText} numberOfLines={1}>
               {formatWeekRangeKo(weekDates)}
             </Text>
-            <Text style={styles.summaryFull} numberOfLines={1}>
-              {weekKeptLine(kept, containsToday)}
-            </Text>
+            {keptLine ? (
+              <Text style={styles.summaryFull} numberOfLines={1}>
+                {keptLine}
+              </Text>
+            ) : null}
           </View>
           <Pressable
             style={({ pressed }) => [
@@ -98,7 +102,7 @@ export default function WeekStrip({
       ) : (
         <View style={styles.headerRow}>
           <Text style={styles.title}>이번 주</Text>
-          <Text style={styles.summary}>{summaryText}</Text>
+          {summaryText ? <Text style={styles.summary}>{summaryText}</Text> : null}
         </View>
       )}
       <View style={styles.days}>

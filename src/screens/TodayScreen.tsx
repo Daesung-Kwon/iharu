@@ -22,7 +22,7 @@ import TomorrowSheet from '../components/TomorrowSheet';
 import AddActivitySheet from '../components/AddActivitySheet';
 import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
 import { useActivity } from '../contexts/ActivityContext';
-import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTime } from '../utils/timeUtils';
+import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTimeParts } from '../utils/timeUtils';
 import { calculateDayStats, isToday, isPast, isFuture } from '../utils/statsUtils';
 import { parseLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import { playCompleteFeedback } from '../utils/feedback';
@@ -728,12 +728,7 @@ export default function TodayScreen() {
     day: 'numeric',
     weekday: 'short',
   });
-  const longDate = selectedDate.toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
+
   const largeTitle = todayLargeTitle(isViewingToday);
   const compactTitle = todayCompactTitle(isViewingToday, shortDate);
   const completionLabel = todayShowsCompletion(totalItems)
@@ -852,16 +847,15 @@ export default function TodayScreen() {
             isPhone && { marginBottom: space, gap: space },
           ]}>
             {nextActivity && !currentActivity && (
-              <View style={[styles.nextActivityCard, isPhone && { padding: cardPad, borderRadius: cardRadius }]}>
+              <View style={[styles.nextActivityCard, { padding: isPhone ? cardPad : space, borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }]}>
                 <View style={styles.nextActivityHeader}>
-                  <MaterialIcons
-                    name="schedule"
-                    size={20}
-                    color={SoftPopColors.textSecondary}
-                  />
-                  <Text style={styles.nextActivityTitle}>다음 활동</Text>
+                  <Text style={[styles.nextActivityTitle, { color: tokens.text.secondary }]}>다음 활동</Text>
                   <Text style={styles.nextActivityTimeUntil}>
-                    {formatRemainingTime(getMinutesUntil(nextActivity.startTime, currentTime))}
+                    {formatRemainingTimeParts(getMinutesUntil(nextActivity.startTime, currentTime)).map((part, index) => (
+                      part.bold
+                        ? <Text key={index} style={styles.nextActivityTimeUntilNumber}>{part.text}</Text>
+                        : part.text
+                    ))}
                   </Text>
                 </View>
                 <View style={styles.nextActivityContent}>
@@ -874,7 +868,7 @@ export default function TodayScreen() {
                     />
                   </View>
                   <Text
-                    style={styles.nextActivityName}
+                    style={[styles.nextActivityName, { color: tokens.text.primary }, isPhone ? { fontSize: 20, lineHeight: 26 } : { fontSize: 22, lineHeight: 28 }]}
                     numberOfLines={2}
                     ellipsizeMode="tail"
                     lineBreakStrategyIOS="hangul-word"
@@ -901,7 +895,7 @@ export default function TodayScreen() {
               backgroundColor: tokens.bg.surface,
               borderWidth: 1,
               borderColor: tokens.border.subtle,
-              marginBottom: isPhone ? space : isCompact ? 20 : 40,
+              marginBottom: isPhone ? space : 20,
             },
             // Phones: the header / highlight section above already provide the gap.
             isPhone && { marginTop: 0 },
@@ -970,16 +964,7 @@ export default function TodayScreen() {
 
             {/* Stats Detail */}
             <View style={[styles.statsDetail, isPhone && styles.statsDetailPhone]}>
-              <View style={styles.statItem}>
-                <MaterialIcons
-                  name="check-circle"
-                  size={20}
-                  color={SoftPopColors.success}
-                />
-                <Text style={styles.statText}>
-                  완료 {dayStats.completedItems}개
-                </Text>
-              </View>
+
               {dayStats.missedItems > 0 && (
                 <View style={styles.statItem}>
                   <MaterialIcons
@@ -1134,8 +1119,8 @@ export default function TodayScreen() {
       <TodayCollapsingHeader
         largeTitle={largeTitle}
         compactTitle={compactTitle}
-        dateLabel={isPhone || wideAccessory ? shortDate : longDate}
-        stackedDate={!isPhone && !wideAccessory}
+        dateLabel={shortDate}
+        stackedDate={false}
         largeFontSize={titleSize}
         compactFontSize={todayCompactTitleSize(titleSize)}
         metrics={headerMetrics}
@@ -1629,11 +1614,11 @@ const styles = StyleSheet.create({
     color: SoftPopColors.white,
       },
   highlightSection: {
-    marginBottom: 32,
+    marginBottom: 16,
     gap: 20,
   },
   highlightSectionCompact: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   currentActivityCard: {
     backgroundColor: SoftPopColors.nowSurface,
@@ -1709,17 +1694,9 @@ const styles = StyleSheet.create({
     lineHeight: 24,
       },
   nextActivityCard: {
-    backgroundColor: SoftPopColors.white,
-    borderRadius: 16, // rounded-3xl
+    borderRadius: 16,
     padding: 20,
-    borderWidth: 2,
-    borderColor: SoftPopColors.white,
-    // Soft floating effect
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0,
-    shadowRadius: 8,
-    elevation: 0,
+    borderWidth: 1,
   },
   nextActivityHeader: {
     flexDirection: 'row',
@@ -1728,18 +1705,19 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   nextActivityTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    textTransform: 'uppercase',
     flex: 1,
-    letterSpacing: 0.5,
       },
   nextActivityTimeUntil: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     color: SoftPopColors.now,
       },
+  nextActivityTimeUntilNumber: {
+    fontWeight: '700',
+  },
   nextActivityContent: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1750,11 +1728,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   nextActivityName: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 22,
+    fontWeight: '700',
     color: SoftPopColors.text,
     flex: 1,
-    lineHeight: 24,
+    lineHeight: 28,
       },
   nextActivityTime: {
     fontSize: 16,
