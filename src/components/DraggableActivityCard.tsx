@@ -142,11 +142,6 @@ export default function DraggableActivityCard({
                             {activity.name}
                         </Text>
                         <View style={styles.durationContainer}>
-                            <UiIcon
-                                name="schedule"
-                                size={isChip ? 12 : 16}
-                                color={SoftPopColors.textSecondary}
-                            />
                             <Text style={[styles.duration, isChip && styles.chipDuration]}>
                                 {activity.durationMinutes}분
                             </Text>

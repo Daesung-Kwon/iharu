@@ -754,7 +754,7 @@ export default function ProfileScreen() {
           }}
           style={[styles.section, isCompact && styles.sectionCompact]}
         >
-          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>알림</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>설정</Text>
 
           {/* 알림 설정 */}
           <Pressable
