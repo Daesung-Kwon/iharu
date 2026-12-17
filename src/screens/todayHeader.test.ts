@@ -80,9 +80,8 @@ function legacyExpanded(input: TodayHeaderInput): number {
     ? (input.isSmallPhone ? 14 : 10)
     : (input.isCompact ? 12 : 20);
   const line = input.titleSize + 8;
-  const title = input.isPhone
-    ? (input.showTodayButton ? Math.max(line, 44) : line)
-    : (input.showTodayButton ? Math.max(line + 8 + 24, 56) : line + 8 + 24);
+  // Every form factor keeps the date on one line beside the title.
+  const title = input.showTodayButton ? Math.max(line, 44) : line;
   const past = input.showPastBadge ? 12 + 12 + 16 : 0;
   // One full week strip on every Today layout (portrait tablet merged its date strip + summary row).
   const picker = 0;
@@ -133,6 +132,14 @@ describe('today header stack stays the height it is now', () => {
     assert.equal(metrics.expandedHeight, legacy);
     assert.equal(metrics.titleBlockHeight, 44);
     assert.equal(metrics.expandedHeight - todayCollapsingMetrics(inputFor(375, 667, { showPromise: true })).expandedHeight, 16);
+  });
+
+  it('iPad portrait title block is one line, like phone and landscape', () => {
+    const input = inputFor(820, 1180, { showPromise: false });
+    const metrics = todayCollapsingMetrics(input);
+    assert.equal(metrics.titleBlockHeight, input.titleSize + 8);
+    const withButton = todayCollapsingMetrics(inputFor(820, 1180, { showPromise: false, showTodayButton: true }));
+    assert.equal(withButton.titleBlockHeight, Math.max(input.titleSize + 8, 44));
   });
 
   it('matches the current stack on Pro, iPad, and Android', () => {
