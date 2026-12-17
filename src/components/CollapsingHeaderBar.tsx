@@ -38,6 +38,8 @@ type CollapsingHeaderBarProps = {
   compact?: React.ReactNode;
   /** Keep the large slot fully visible. Settings fades the whole bar instead. */
   pinTitle?: boolean;
+  /** Flat opaque bar in the canvas color: no radius, border, surface fill or shadow. Settings uses it. */
+  flat?: boolean;
   /**
    * Trailing controls. Receives the compact-title opacity so a percent can
    * fade in while a button stays opaque.
@@ -79,6 +81,7 @@ export default function CollapsingHeaderBar({
   large,
   compact,
   pinTitle = false,
+  flat = false,
   side,
   body,
   accessory,
@@ -179,7 +182,7 @@ export default function CollapsingHeaderBar({
       <Animated.View
         style={[
           styles.card,
-          iosCardShadow(shadow),
+          flat ? null : iosCardShadow(shadow),
           {
             height: cardHeight,
             marginTop: metrics.insetTop,
@@ -187,10 +190,10 @@ export default function CollapsingHeaderBar({
             paddingTop,
             paddingBottom,
             paddingHorizontal: metrics.paddingHorizontal,
-            borderRadius: metrics.radius,
-            borderWidth: metrics.borderWidth,
-            backgroundColor: tokens.bg.surface,
-            borderColor: tokens.border.subtle,
+            borderRadius: flat ? 0 : metrics.radius,
+            borderWidth: flat ? 0 : metrics.borderWidth,
+            backgroundColor: flat ? tokens.bg.canvas : tokens.bg.surface,
+            borderColor: flat ? 'transparent' : tokens.border.subtle,
           },
         ]}
       >

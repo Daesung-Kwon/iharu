@@ -712,6 +712,7 @@ export default function ProfileScreen() {
           compactActive={false}
           faded={false}
           pinTitle
+          flat
           columnMaxWidth={contentColumnStyle(width)?.maxWidth}
           large={(
             <Text

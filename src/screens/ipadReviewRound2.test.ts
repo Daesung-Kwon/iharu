@@ -63,7 +63,7 @@ test('default theme: activity cards and sheets show a solid icon in the activity
   const add = read('components/AddActivitySheet.tsx');
   assert.ok(add.includes('flat={!tokens.tintCards}'));
   const tomorrow = read('components/TomorrowSheet.tsx');
-  assert.equal((tomorrow.match(/flat=\{!tokens\.tintCards\}/g) ?? []).length, 4);
+  assert.equal((tomorrow.match(/flat=\{!tokens\.tintCards\}/g) ?? []).length, 3);
 });
 
 test('timeline top block is not clipped: top padding and snapped initial scroll', () => {

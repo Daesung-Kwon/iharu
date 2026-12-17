@@ -16,7 +16,7 @@ import DraggableActivityCard from '../components/DraggableActivityCard';
 import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import ScheduleItemCard from '../components/ScheduleItemCard';
-import TimelineViewV2 from '../components/TimelineViewV2';
+import TimelineViewV2, { TIMELINE_TOP_PADDING } from '../components/TimelineViewV2';
 import { Activity } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
@@ -858,6 +858,19 @@ export default function PlanScheduleScreen() {
             </View>
             <View style={{ flex: 1, overflow: 'hidden' }}>
               {renderScheduleBody()}
+              {/* Opaque strip under the 일정표 header then a short fade, so half-scrolled labels never show through. */}
+              <View
+                pointerEvents="none"
+                testID="plan-header-mask"
+                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TIMELINE_TOP_PADDING, backgroundColor: tokens.bg.canvas }}
+              />
+              {[0.85, 0.7, 0.5, 0.3, 0.15].map((opacity, i) => (
+                <View
+                  key={i}
+                  pointerEvents="none"
+                  style={{ position: 'absolute', top: TIMELINE_TOP_PADDING + i * 4, left: 0, right: 0, height: 4, backgroundColor: tokens.bg.canvas, opacity }}
+                />
+              ))}
             </View>
           </View>
         </View>

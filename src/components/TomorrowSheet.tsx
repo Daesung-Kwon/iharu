@@ -421,33 +421,6 @@ export default function TomorrowSheet({
             </>
           ) : (
             <>
-              {placedChips.length > 0 ? (
-                <View style={styles.chipRow}>
-                  {placedChips.map(activity => (
-                    <Pressable
-                      key={activity.id}
-                      testID={`tomorrow-placed-${activity.id}`}
-                      onPress={() => place(activity)}
-                      onLongPress={() => onEditTime(activity.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={placedChipLabel(activity.name)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        highlightId === activity.id && styles.chipLit,
-                        pressed && !reduceMotion && styles.cardPressed,
-                      ]}
-                    >
-                      <ActivityIcon activity={activity} size={28}
-                      flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
-                    />
-                      <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
-                      <Text style={styles.chipRemove}>×</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
               <View style={styles.cards}>
                 {activities.slice(0, 3).map((activity, index) => {
                   const placed = isPlaced(items, activity.id);
