@@ -59,6 +59,7 @@ import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
 import LicenseModal from '../components/LicenseModal';
 import { THEME_OPTIONS } from '../constants/designTokens';
+import SettingsOptionChip from '../components/SettingsOptionChip';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { contentColumnStyle, getClayShadow, useLayout } from '../hooks/useLayout';
@@ -728,34 +729,7 @@ export default function ProfileScreen() {
         onMomentumScrollEnd={settingsCollapse.onMomentumScrollEnd}
         scrollEventThrottle={settingsCollapse.scrollEventThrottle}
       >
-        <View style={[styles.themeCard, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]}>
-          <Text style={[styles.themeTitle, { color: tokens.text.primary }]}>화면 테마</Text>
-          {THEME_OPTIONS.map(option => {
-            const selected = themeId === option.id;
-            return (
-              <Pressable
-                key={option.id}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={option.label}
-                onPress={() => setTheme(option.id)}
-                style={styles.themeRow}
-              >
-                <View
-                  style={[
-                    styles.themeRadio,
-                    { borderColor: selected ? tokens.action.primary : tokens.control.ring },
-                  ]}
-                >
-                  {selected ? <View style={[styles.themeRadioDot, { backgroundColor: tokens.action.primary }]} /> : null}
-                </View>
-                <Text style={[styles.themeLabel, { color: tokens.text.primary }]}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* 앱 정보 카드 */}
+        {/* 알림 섹션: 맨 위. sticky 설정 바는 이 섹션 위치로 전환된다. */}
         <View
           onLayout={(event) => {
             const next = {
@@ -766,19 +740,9 @@ export default function ProfileScreen() {
               prev && prev.y === next.y && prev.height === next.height ? prev : next
             ));
           }}
-          style={[styles.appHeader, getClayShadow(isCompact), { borderRadius: cardRadius, padding: space }]}
+          style={[styles.section, isCompact && styles.sectionCompact]}
         >
-          <Image
-            source={require('../../assets/icon.png')}
-            style={styles.appHeaderIcon}
-            resizeMode="contain"
-          />
-          <Text style={styles.appHeaderName}>{appName}</Text>
-        </View>
-
-        {/* 설정 섹션 */}
-        <View style={[styles.section, isCompact && styles.sectionCompact]}>
-          <Text style={styles.sectionTitle}>설정</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>알림</Text>
 
           {/* 알림 설정 */}
           <Pressable
@@ -801,13 +765,14 @@ export default function ProfileScreen() {
               <Switch
                 value={notificationEnabled}
                 onValueChange={handleNotificationToggle}
-                trackColor={{ false: tokens.border.strong, true: tokens.action.primary }}
-                thumbColor={notificationEnabled ? tokens.action.onPrimary : tokens.border.strong}
+                trackColor={{ false: '#D1D5DB', true: tokens.action.primary }}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor="#D1D5DB"
               />
             </View>
           </Pressable>
           <View style={styles.settingItem}>
-            <SettingsIcon name="ih-notification" />
+            <SettingsIcon name="ih-plan" />
             <View style={styles.settingTextBlock}>
               <Text style={[styles.settingText, styles.settingTextInBlock]}>내일 준비하기</Text>
               <Text style={styles.settingSubText}>매일 저녁 8:30</Text>
@@ -821,8 +786,9 @@ export default function ProfileScreen() {
                 pointerEvents={planAheadHint ? 'none' : 'auto'}
                 value={planAheadOn}
                 onValueChange={handlePlanAheadToggle}
-                trackColor={{ false: tokens.border.strong, true: tokens.action.primary }}
-                thumbColor={planAheadOn ? tokens.action.onPrimary : tokens.border.strong}
+                trackColor={{ false: '#D1D5DB', true: tokens.action.primary }}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor="#D1D5DB"
               />
               {planAheadHint ? (
                 <Pressable
@@ -854,73 +820,40 @@ export default function ProfileScreen() {
             <Text style={styles.leadLabel}>미리 알림</Text>
             <View style={styles.leadChips}>
               {NOTIFICATION_LEAD_OPTIONS.map((minutes) => (
-                <Pressable
+                <SettingsOptionChip
                   key={minutes}
+                  label={minutes === 0 ? '정각' : `${minutes}분 전`}
+                  selected={leadMinutes === minutes}
                   onPress={() => handleLeadMinutes(minutes)}
-                  style={[
-                    styles.leadChip,
-                    leadMinutes === minutes && {
-                      backgroundColor: tokens.bg.surface,
-                      borderColor: tokens.action.primary,
-                      borderWidth: 2,
-                    },
-                  ]}
-                >
-                  <Text style={[
-                    styles.leadChipText,
-                    leadMinutes === minutes && { color: tokens.text.primary, fontWeight: '700' },
-                  ]}>
-                    {minutes === 0 ? '정각' : `${minutes}분 전`}
-                  </Text>
-                </Pressable>
+                />
               ))}
             </View>
           </View>
-          <Pressable
-            style={({ pressed }) => [
-              styles.settingItem,
-              pressed && styles.settingItemPressed,
-            ]}
-            onPress={() => {
-              setPinError('');
-              setPinModal(storedPin ? 'remove' : 'set');
-            }}
-          >
-            <SettingsIcon name={storedPin ? 'ih-lock' : 'ih-lock-open'} />
-            <Text style={styles.settingText}>설정 잠금</Text>
-            <Text style={[styles.stateText, storedPin && styles.stateTextOn]}>
-              {storedPin ? '켜짐' : '꺼짐'}
-            </Text>
-            <SettingsIcon name="ih-chevron" size={24} />
-          </Pressable>
         </View>
 
         {/* 보상 약속 섹션 */}
         <View
           style={[styles.section, isCompact && styles.sectionCompact]}
         >
-          <Text style={styles.sectionTitle}>보상 약속</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>보상 약속</Text>
           <View testID="settings-rate" accessibilityLabel={ALLOWANCE_TITLE}>
             <Text style={styles.leadLabel}>{ALLOWANCE_TITLE}</Text>
             <View style={styles.rateChips}>
               {ALLOWANCE_RATES.map((rate) => {
                 const selected = allowanceRate === rate;
                 return (
-                  <Pressable
+                  <SettingsOptionChip
                     key={rate}
+                    label={formatAllowanceWon(rate)}
+                    accessibilityLabel={formatAllowanceWon(rate)}
+                    selected={selected}
                     onPress={() => {
                       setAllowanceRate(rate);
                       setRate(rate).then(ok => {
                         if (!ok) getRate().then(setAllowanceRate).catch(() => {});
                       });
                     }}
-                    accessibilityRole="button"
-                    accessibilityLabel={formatAllowanceWon(rate)}
-                    accessibilityState={{ selected }}
-                    style={[styles.rateChip, selected && styles.rateChipOn]}
-                  >
-                    <Text style={[styles.rateChipText, selected && styles.rateChipTextOn]}>{formatAllowanceWon(rate)}</Text>
-                  </Pressable>
+                  />
                 );
               })}
             </View>
@@ -937,25 +870,10 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
           <Text style={styles.moneyNote}>{REWARD_COPY.noMoneyMoves}</Text>
-          {storedPin ? null : (
-            <Pressable
-              testID="settings-enable-lock"
-              style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
-              onPress={() => {
-                setPinError('');
-                setPinModal('set');
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={REWARD_COPY.enableLock}
-            >
-              <SettingsIcon name="ih-lock-open" />
-              <Text style={styles.settingText}>{REWARD_COPY.enableLock}</Text>
-              <SettingsIcon name="ih-chevron" size={24} />
-            </Pressable>
-          )}
+
           {expansionShown && (
           <Pressable
-            style={({ pressed }) => [styles.settingItem, pressed && styles.settingItemPressed]}
+            style={({ pressed }) => [styles.settingItem, styles.settingItemLast, pressed && styles.settingItemPressed]}
             onPress={() => setShowExpansionSheet(true)}
             accessibilityRole="button"
             accessibilityLabel={`${EXPANSION_COPY.title}, ${expansionSummary}`}
@@ -970,9 +888,78 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        {/* 정보 섹션 */}
+        {/* 화면 테마 섹션: 평면 라디오 2줄 */}
         <View style={[styles.section, isCompact && styles.sectionCompact]}>
-          <Text style={styles.sectionTitle}>정보</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>화면 테마</Text>
+          {THEME_OPTIONS.map((option, index) => {
+            const selected = themeId === option.id;
+            const last = index === THEME_OPTIONS.length - 1;
+            return (
+              <Pressable
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={option.label}
+                onPress={() => setTheme(option.id)}
+                style={[
+                  styles.themeRow,
+                  { borderBottomWidth: last ? 0 : 1, borderBottomColor: tokens.border.subtle },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.themeRadio,
+                    { borderColor: selected ? tokens.action.primary : tokens.control.ring },
+                  ]}
+                >
+                  {selected ? <View style={[styles.themeRadioDot, { backgroundColor: tokens.action.primary }]} /> : null}
+                </View>
+                <Text style={[styles.themeLabel, { color: tokens.text.primary }]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 설정 잠금 섹션: 화면 전체에서 진입점 1개 */}
+        <View style={[styles.section, isCompact && styles.sectionCompact]}>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>설정 잠금</Text>
+          <Pressable
+            style={({ pressed }) => [
+              styles.settingItem,
+              styles.settingItemLast,
+              pressed && styles.settingItemPressed,
+            ]}
+            onPress={() => {
+              setPinError('');
+              setPinModal(storedPin ? 'remove' : 'set');
+            }}
+          >
+            <SettingsIcon name={storedPin ? 'ih-lock' : 'ih-lock-open'} />
+            <Text style={styles.settingText}>설정 잠금</Text>
+            <Text style={[styles.stateText, storedPin && styles.stateTextOn]}>
+              {storedPin ? '켜짐' : '꺼짐'}
+            </Text>
+            <SettingsIcon name="ih-chevron" size={24} />
+          </Pressable>
+        </View>
+
+        {/* 앱 정보 섹션 */}
+        <View style={[styles.section, isCompact && styles.sectionCompact]}>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>앱 정보</Text>
+
+          <View
+            style={[styles.settingItem, { borderBottomColor: tokens.border.subtle }]}
+            accessible
+            accessibilityLabel={`${appName}, 버전 ${appVersion}`}
+          >
+            <Image
+              source={require('../../assets/icon.png')}
+              style={styles.appInfoIcon}
+              resizeMode="contain"
+            />
+            <Text style={[styles.settingText, { color: tokens.text.primary }]}>{appName}</Text>
+            <Text style={styles.stateText}>{appVersion}</Text>
+          </View>
 
           <Pressable
             style={({ pressed }) => [
@@ -1001,7 +988,8 @@ export default function ProfileScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.settingItem,
-              pressed && styles.settingItemPressed
+              pressed && styles.settingItemPressed,
+              styles.settingItemLast,
             ]}
             onPress={() => setShowLicense(true)}
           >
@@ -1010,15 +998,11 @@ export default function ProfileScreen() {
             <SettingsIcon name="ih-chevron" size={24} />
           </Pressable>
 
-          <View style={styles.settingItem} accessible accessibilityLabel={`버전 ${appVersion}`}>
-            <SettingsIcon name="ih-info" />
-            <Text style={styles.settingText}>버전</Text>
-            <Text style={styles.stateText}>{appVersion}</Text>
-          </View>
+
         </View>
         {/* 기기 옮기기 섹션: 자주 쓰지 않아 맨 아래 */}
         <View style={[styles.section, isCompact && styles.sectionCompact]}>
-          <Text style={styles.sectionTitle}>{DEVICE_MOVE_COPY.section}</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>{DEVICE_MOVE_COPY.section}</Text>
 
           <Pressable
             style={({ pressed }) => [
@@ -1050,6 +1034,7 @@ export default function ProfileScreen() {
           <Pressable
             style={({ pressed }) => [
               styles.settingItem,
+              styles.settingItemLast,
               styles.dangerItem,
               pressed && styles.settingItemPressed
             ]}
@@ -1178,6 +1163,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    borderBottomWidth: 1,
   },
   themeRadio: {
     width: 24,
@@ -1211,6 +1197,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
+  },
+  appInfoIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+  },
+  settingItemLast: {
+    borderBottomWidth: 0,
   },
   appHeaderName: {
     fontSize: 24,
@@ -1441,29 +1435,21 @@ const styles = StyleSheet.create({
     lineHeight: 24,
       },
   section: {
-    backgroundColor: SoftPopColors.white,
-    borderRadius: 16, // rounded-3xl
-    padding: 24,
-    marginBottom: 32,
-    borderWidth: 2,
-    borderColor: SoftPopColors.white,
-    // Soft floating effect
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0,
-    shadowRadius: 8,
-    elevation: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    marginBottom: 28,
   },
   sectionCompact: {
-    padding: 16,
-    marginBottom: 16,
+    marginBottom: 24,
   },
   sectionTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
+    lineHeight: 24,
     color: SoftPopColors.text,
-    marginBottom: 20,
-    lineHeight: 28,
+    marginBottom: 12,
       },
   notificationLabel: {
     flex: 1,
@@ -1474,13 +1460,11 @@ const styles = StyleSheet.create({
   settingItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 20,
+    paddingVertical: 16,
     paddingHorizontal: 4,
     gap: 16,
-    borderBottomWidth: 2,
-    borderBottomColor: SoftPopColors.background,
-    borderRadius: 16,
-    marginBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EBEBEB',
   },
   settingItemPressed: {
     backgroundColor: SoftPopColors.background,

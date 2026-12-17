@@ -96,8 +96,8 @@ export const SCREEN_THEMES: Record<ScreenThemeId, DesignTokens> = {
 export const SCREEN_THEME_KEY = '@iharu.screenTheme';
 
 export const THEME_OPTIONS: readonly { id: ScreenThemeId; label: string }[] = [
-  { id: 'default', label: '기본 — 차분한 흑백' },
-  { id: 'kids', label: '키즈 컬러 — 다채로운 색감' },
+  { id: 'default', label: '기본 (차분한 흑백)' },
+  { id: 'kids', label: '키즈 컬러 (다채로운 색감)' },
 ];
 
 /** Retired fills. New screens must not use them. */

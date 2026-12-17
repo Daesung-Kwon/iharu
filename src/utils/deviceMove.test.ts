@@ -12,8 +12,8 @@ test('reset asks to make a backup first, with a skip path', () => {
   assert.match(screen, /P\.skip[^\n]*confirmReset/);
 });
 
-test('기기 옮기기 sits below 정보 in Settings', () => {
-  const info = screen.indexOf('>정보</Text>');
+test('기기 옮기기 sits below 앱 정보 in Settings', () => {
+  const info = screen.indexOf('>앱 정보</Text>');
   const move = screen.indexOf('{DEVICE_MOVE_COPY.section}');
   assert.ok(info > 0 && move > info);
   assert.ok(!screen.includes('>데이터 관리<'));

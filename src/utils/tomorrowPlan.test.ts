@@ -426,9 +426,9 @@ describe('phase-1 UI wiring', () => {
     assert.ok(line.includes('color: SoftPopColors.textSecondary'), line);
     assert.equal(line.includes('SoftPopColors.primary'), false);
     assert.ok(today.includes('minHeight: MIN_TOUCH_TARGET'));
-    assert.ok(profile.includes('testID="settings-enable-lock"'));
-    assert.ok(profile.includes('REWARD_COPY.enableLock'));
-    assert.ok(profile.includes("setPinModal('set')"));
-    assert.ok(profile.includes('storedPin ? null : ('));
+    // Settings lock has one entry point now: the 설정 잠금 section row.
+    assert.equal(profile.includes('testID="settings-enable-lock"'), false);
+    assert.equal(profile.includes('REWARD_COPY.enableLock'), false);
+    assert.ok(profile.includes("setPinModal(storedPin ? 'remove' : 'set')"));
   });
 });
