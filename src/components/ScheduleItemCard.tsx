@@ -85,11 +85,6 @@ export default function ScheduleItemCard({
               {formatTime(scheduleItem.startTime)} - {formatTime(scheduleItem.endTime)}
             </Text>
           </View>
-          {!compact && (
-            <Text style={styles.duration}>
-              {activity.durationMinutes}분
-            </Text>
-          )}
         </View>
 
         {/* Right: Status & Remove */}
