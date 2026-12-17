@@ -731,7 +731,7 @@ export default function PlanScheduleScreen() {
       ) : (
         // Bottom padding keeps both panels above the floating tab bar.
         <View style={[styles.content, { padding: space, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
-          <View style={[styles.activityListPanel, { padding: 24 }]}>
+          <View style={[styles.activityListPanel, { padding: 24 }, tokens.id === 'kids' && styles.kidsFlatPanel]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
                 name="list"
@@ -792,7 +792,7 @@ export default function PlanScheduleScreen() {
             </ScrollView>
           </View>
 
-          <View style={styles.schedulePanel}>
+          <View style={[styles.schedulePanel, tokens.id === 'kids' && styles.kidsFlatPanel]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
                 name="calendar-today"
@@ -1081,6 +1081,10 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 0,
     minHeight: 0,
+  },
+  kidsFlatPanel: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   schedulePanelCompact: {
     flex: 1,

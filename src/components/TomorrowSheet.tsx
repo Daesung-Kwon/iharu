@@ -23,6 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
+import { activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme';
@@ -115,6 +117,7 @@ export default function TomorrowSheet({
   highlightId = null,
   focused = true,
 }: Props) {
+  const { tokens } = useDesignTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
@@ -322,7 +325,10 @@ export default function TomorrowSheet({
                       accessibilityLabel={activity.name}
                       style={styles.chip}
                     >
-                      <ActivityIcon activity={activity} size={28} />
+                      <ActivityIcon activity={activity} size={28}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                     </View>
                   ))}
@@ -381,7 +387,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
-                      <ActivityIcon activity={activity} size={32} />
+                      <ActivityIcon activity={activity} size={32}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
                       {placed ? <UiIcon name="check" size={22} color={SoftPopColors.complete} /> : null}
                     </Pressable>
@@ -416,7 +425,10 @@ export default function TomorrowSheet({
                         pressed && !reduceMotion && styles.cardPressed,
                       ]}
                     >
-                      <ActivityIcon activity={activity} size={28} />
+                      <ActivityIcon activity={activity} size={28}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                       <Text style={styles.chipRemove}>×</Text>
                     </Pressable>
@@ -446,7 +458,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
-                      <ActivityIcon activity={activity} size={compact ? 40 : 48} />
+                      <ActivityIcon activity={activity} size={compact ? 40 : 48}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <View style={styles.cardText}>
                         <Text
                           style={[styles.cardName, blocked && styles.cardNameOff]}

@@ -11,7 +11,7 @@ import { ScheduleItem, Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import IconTile from './IconTile';
 import { ActivityMaterialColors } from '../constants/materialDesign';
-import { slotLabelCollidesWithNow } from '../constants/designTokens';
+import { activityMarker, slotLabelCollidesWithNow } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { uiGlyph } from '../constants/activityIcons';
@@ -19,6 +19,26 @@ import { layoutTimelineItems, minuteToY, slotOverlapsSpan, timelineHourRange, to
 
 // Gap between a block and the slot grid lines, and the smallest block we still draw (10-min items).
 const BLOCK_INSET = 4;
+/** Breathing room above the first slot so the top block is never cut by the scroll edge. */
+export const TIMELINE_TOP_PADDING = 12;
+
+/**
+ * Initial scroll offset that never cuts through a block: start from the anchor
+ * (now, or the first activity) and, if the viewport top would land inside a
+ * block, move it up to just above that block.
+ */
+export function timelineInitialScrollY(
+  anchorY: number,
+  blocks: { top: number; height: number }[],
+  lead = 16,
+): number {
+  let y = Math.max(0, anchorY - lead);
+  for (const b of blocks) {
+    const top = b.top + TIMELINE_TOP_PADDING;
+    if (top < y && top + b.height > y) y = Math.max(0, top - BLOCK_INSET);
+  }
+  return y;
+}
 const MIN_BLOCK_HEIGHT = 22;
 // timeLabel (80) + timelineContainer (32) + contentArea paddingLeft (12)
 const BLOCK_LAYER_LEFT = 124;
@@ -147,9 +167,10 @@ export default function TimelineViewV2({
   }, [nowVisible, nowMinute, range.startHour]);
 
   useEffect(() => {
-    const targetY = nowVisible
-      ? nowLineOffset - 160
-      : Math.max(0, getTimeIndex(initialScrollTime) * TIMELINE_CONFIG.SLOT_HEIGHT - 160);
+    const firstBlockTop = blocks.length > 0 ? Math.min(...blocks.map(b => b.top)) + TIMELINE_TOP_PADDING : 0;
+    // Show the current time when it is on screen hours; otherwise the first activity.
+    const anchorY = nowVisible ? nowLineOffset + TIMELINE_TOP_PADDING - 144 : firstBlockTop;
+    const targetY = timelineInitialScrollY(anchorY, blocks, nowVisible ? 0 : 16);
     const timer = setTimeout(() => {
       scrollViewRef.current?.scrollTo({
         y: Math.max(0, targetY),
@@ -157,7 +178,7 @@ export default function TimelineViewV2({
       });
     }, 100);
     return () => clearTimeout(timer);
-  }, [initialScrollTime, nowVisible, scheduleItems.length, range.startHour]);
+  }, [initialScrollTime, nowVisible, scheduleItems.length, range.startHour, blocks]);
 
   return (
     <ScrollView
@@ -165,13 +186,14 @@ export default function TimelineViewV2({
       style={styles.container}
       contentContainerStyle={[
         styles.contentContainer,
+        { paddingTop: TIMELINE_TOP_PADDING },
         contentPaddingBottom !== undefined && { paddingBottom: contentPaddingBottom },
       ]}
       showsVerticalScrollIndicator={true}
     >
       <View>
       {nowVisible && (
-        <View pointerEvents="none" style={[styles.nowLine, { top: nowLineOffset }]}>
+        <View pointerEvents="none" style={[styles.nowLine, { top: nowLineOffset + TIMELINE_TOP_PADDING }]}>
           <View style={[styles.nowPill, { backgroundColor: tokens.text.primary }]}>
             <Text style={[styles.nowPillText, { color: tokens.text.inverse }]}>
               {`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`}
@@ -252,6 +274,7 @@ export default function TimelineViewV2({
         {blocks.map(block => {
           const scheduleItem = itemById.get(block.id);
           if (!scheduleItem) return null;
+          const marker = activityMarker(scheduleItem.activity?.category, tokens);
           const colorScheme = ActivityMaterialColors[scheduleItem.activity?.colorKey || 'blue'];
           const blockHeight = block.height;
           const isShort = blockHeight < FULL_BLOCK_MIN_HEIGHT;
@@ -262,7 +285,7 @@ export default function TimelineViewV2({
               style={[
                 styles.blockSlot,
                 {
-                  top: block.top + BLOCK_INSET,
+                  top: block.top + BLOCK_INSET + TIMELINE_TOP_PADDING,
                   height: Math.max(blockHeight - BLOCK_INSET * 2, MIN_BLOCK_HEIGHT),
                   left: `${(block.lane / block.laneCount) * 100}%`,
                   width: `${100 / block.laneCount}%`,
@@ -273,8 +296,11 @@ export default function TimelineViewV2({
                 styles.scheduleBlock,
                 isShort && styles.scheduleBlockShort,
                 {
-                  backgroundColor: colorScheme.surface,
-                  borderLeftColor: colorScheme.main,
+                  backgroundColor: tokens.tintCards ? colorScheme.surface : '#F7F9F9',
+                  borderLeftColor: tokens.tintCards ? colorScheme.main : marker.ink,
+                  borderLeftWidth: tokens.tintCards ? 6 : 4,
+                  borderWidth: tokens.tintCards ? 2 : 1,
+                  borderColor: tokens.tintCards ? SoftPopColors.white : tokens.border.subtle,
                   flex: 1,
                 }
               ]}>
@@ -283,6 +309,8 @@ export default function TimelineViewV2({
                     <ActivityIcon
                       activity={scheduleItem.activity}
                       size={isShort ? 22 : 36}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : marker.ink}
                     />
                   </View>
                   <View style={[styles.scheduleInfo, isShort && styles.scheduleInfoShort]}>

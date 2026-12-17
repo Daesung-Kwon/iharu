@@ -9,6 +9,7 @@ import { MaterialColors, Typography, Spacing, Elevation, Shape } from '../consta
 import { uiGlyph } from '../constants/activityIcons';
 import IconTile from './IconTile';
 import { Schedule } from '../types';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { calculateDayStats, getDayDotColor, getDayDotStatus } from '../utils/statsUtils';
 import { toLocalDateString } from '../utils/dateUtils';
 
@@ -45,6 +46,7 @@ export default function HorizontalDatePicker({
   }
 
   // 선택된 날짜의 인덱스
+  const { tokens } = useDesignTheme();
   const selectedIndex = dates.findIndex(
     date => toLocalDateString(date) === toLocalDateString(selectedDate)
   );
@@ -121,9 +123,8 @@ export default function HorizontalDatePicker({
             { width: CARD_WIDTH },
             isCompact && styles.dateCardCompact,
             selected && styles.dateCardSelected,
+            selected && { backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF' },
             todayDate && styles.dateCardToday,
-            !selected && isSaturday && styles.dateCardSaturday,
-            !selected && isSunday && styles.dateCardSunday,
           ]}
           onPress={() => onDateSelect(date)}
           activeOpacity={0.7}
@@ -132,6 +133,7 @@ export default function HorizontalDatePicker({
         <Text style={[
           styles.dayText,
           selected && styles.dayTextSelected,
+          selected && { color: tokens.text.primary },
           !selected && isSaturday && styles.dayTextSaturday,
           !selected && isSunday && styles.dayTextSunday,
         ]}>
@@ -142,6 +144,7 @@ export default function HorizontalDatePicker({
         <Text style={[
           styles.dateText,
           selected && styles.dateTextSelected,
+          selected && { color: tokens.text.primary },
           todayDate && !selected && styles.dateTextToday,
           !selected && isSaturday && styles.dateTextSaturday,
           !selected && isSunday && styles.dateTextSunday,
@@ -283,21 +286,19 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: 8,
   },
+  // Selected day: outline with ink text, same rule as the landscape WeekStrip.
   dateCardSelected: {
-    backgroundColor: MaterialColors.primary[500],
-    borderColor: MaterialColors.primary[700],
-    ...Elevation[4],
+    backgroundColor: '#FFFFFF',
+    borderColor: '#0F1419',
+    borderWidth: 2,
   },
   dateCardToday: {
     borderColor: MaterialColors.primary[300],
     borderWidth: 2,
   },
-  dateCardSaturday: {
-    backgroundColor: '#E3F2FD', // 연한 파란색
-  },
-  dateCardSunday: {
-    backgroundColor: '#FFEBEE', // 연한 빨간색
-  },
+  // Weekend cells keep the neutral card background; the blue/red weekday text
+  // alone marks the weekend (the tints were 4.03:1 and 4.36:1).
+
   dayText: {
     ...Typography.caption,
     color: MaterialColors.text.secondary,
@@ -305,7 +306,7 @@ const styles = StyleSheet.create({
         fontSize: 12,
   },
   dayTextSelected: {
-    color: MaterialColors.surface.default,
+    color: '#0F1419',
     fontWeight: '600',
       },
   dateText: {
@@ -315,22 +316,22 @@ const styles = StyleSheet.create({
         fontSize: 20,
   },
   dateTextSelected: {
-    color: MaterialColors.surface.default,
+    color: '#0F1419',
       },
   dateTextToday: {
     color: MaterialColors.primary[500],
       },
   dateTextSaturday: {
-    color: '#1976D2', // 파란색 (토요일)
+    color: '#1565C0', // 파란색 (토요일), >= 4.5:1 on #F5F5F5
       },
   dateTextSunday: {
-    color: '#D32F2F', // 빨간색 (일요일)
+    color: '#C62828', // 빨간색 (일요일), >= 4.5:1 on #F5F5F5
       },
   dayTextSaturday: {
-    color: '#1976D2',
+    color: '#1565C0',
   },
   dayTextSunday: {
-    color: '#D32F2F',
+    color: '#C62828',
   },
   indicatorContainer: {
     position: 'absolute',

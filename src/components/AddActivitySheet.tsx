@@ -19,6 +19,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import ActivityIcon from './ActivityIcon';
+import { activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
@@ -56,6 +58,7 @@ export default function AddActivitySheet({
   visible, activities, items, nowMin, timeOnly, timeSeed, startSeed, onClose, onSave, onManageActivities,
   embedded = false, onBindRequestClose,
 }: Props) {
+  const { tokens } = useDesignTheme();
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -208,7 +211,10 @@ export default function AddActivitySheet({
                   >
                     {on
                       ? <UiIcon name="check-circle" size={20} color={SoftPopColors.white} />
-                      : <ActivityIcon activity={a} size={28} />}
+                      : <ActivityIcon activity={a} size={28} 
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(a.category, tokens).ink}
+                    />}
                     <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
                 );

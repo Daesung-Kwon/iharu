@@ -121,6 +121,7 @@ export default function TodayScreen() {
     titleSize,
     dateCardWidth,
     tabBarOffset,
+    tabBarChrome,
     scrollEndPadding,
     insets,
     cardPad,
@@ -769,6 +770,7 @@ export default function TodayScreen() {
             scrollEndPadding,
           }),
           { minHeight: contentMinHeight },
+          wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) },
           bodyColumn,
         ]}
         contentInsetAdjustmentBehavior="never"

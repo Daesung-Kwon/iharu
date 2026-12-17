@@ -40,8 +40,13 @@ test('portrait Today date strip: Saturday/Sunday cells reach 4.5:1', () => {
   // Either the tint is removed (card uses the neutral dateCard background #F5F5F5) or contrast >= 4.5.
   const satBg = bg(sat) ?? '#F5F5F5';
   const sunBg = bg(sun) ?? '#F5F5F5';
-  assert.ok(contrast('#1976D2', satBg) >= 4.5, `sat ${contrast('#1976D2', satBg)}`);
-  assert.ok(contrast('#D32F2F', sunBg) >= 4.5, `sun ${contrast('#D32F2F', sunBg)}`);
+  const fg = (name: string) => (styleBlock(picker, name).match(/color: '(#[0-9A-Fa-f]{6})'/) ?? [])[1];
+  const satFg = fg('  dayTextSaturday');
+  const sunFg = fg('  dayTextSunday');
+  assert.equal(satFg, fg('  dateTextSaturday'));
+  assert.equal(sunFg, fg('  dateTextSunday'));
+  for (const cardBg of [satBg, '#FFFBF2']) assert.ok(contrast(satFg, cardBg) >= 4.5, `sat ${contrast(satFg, cardBg)}`);
+  for (const cardBg of [sunBg, '#FFFBF2']) assert.ok(contrast(sunFg, cardBg) >= 4.5, `sun ${contrast(sunFg, cardBg)}`);
 });
 
 test('default theme timeline blocks: #F7F9F9, 4px activity bar, 1px subtle border; kids keep tints', () => {

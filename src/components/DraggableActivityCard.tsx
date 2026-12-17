@@ -124,6 +124,8 @@ export default function DraggableActivityCard({
                             <ActivityIcon
                                 activity={activity}
                                 size={isChip ? 44 : 48}
+                                flat={!tokens.tintCards}
+                                color={tokens.tintCards ? undefined : marker.ink}
                             />
                         </View>
                     </View>
