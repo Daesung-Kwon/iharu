@@ -122,9 +122,10 @@ export default function HorizontalDatePicker({
             styles.dateCard,
             { width: CARD_WIDTH },
             isCompact && styles.dateCardCompact,
+            todayDate && styles.dateCardToday,
+            // Selected wins over the orange 'today' outline.
             selected && styles.dateCardSelected,
             selected && { backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF' },
-            todayDate && styles.dateCardToday,
           ]}
           onPress={() => onDateSelect(date)}
           activeOpacity={0.7}

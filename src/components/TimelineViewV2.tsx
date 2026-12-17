@@ -21,6 +21,8 @@ import { layoutTimelineItems, minuteToY, slotOverlapsSpan, timelineHourRange, to
 const BLOCK_INSET = 4;
 /** Breathing room above the first slot so the top block is never cut by the scroll edge. */
 export const TIMELINE_TOP_PADDING = 12;
+/** Minimum gap kept above a block that would otherwise touch the viewport top. */
+const TIMELINE_TOP_GAP = 16;
 
 /**
  * Initial scroll offset that never cuts through a block: start from the anchor
@@ -35,7 +37,8 @@ export function timelineInitialScrollY(
   let y = Math.max(0, anchorY - lead);
   for (const b of blocks) {
     const top = b.top + TIMELINE_TOP_PADDING;
-    if (top < y && top + b.height > y) y = Math.max(0, top - BLOCK_INSET);
+    // Keep the viewport top clear of the block's rounded top edge.
+    if (top - TIMELINE_TOP_GAP < y && top + b.height > y) y = Math.max(0, top - TIMELINE_TOP_GAP);
   }
   return y;
 }

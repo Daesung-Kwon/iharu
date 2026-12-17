@@ -83,3 +83,8 @@ test('landscape Today list end clears the tab bar by at least 16pt', () => {
   const today = read('screens/TodayScreen.tsx');
   assert.ok(today.includes('wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) }'));
 });
+
+test('selected day keeps the ink outline even when it is today', () => {
+  const picker = read('components/HorizontalDatePicker.tsx');
+  assert.ok(picker.lastIndexOf('selected && styles.dateCardSelected') > picker.indexOf('todayDate && styles.dateCardToday'));
+});
