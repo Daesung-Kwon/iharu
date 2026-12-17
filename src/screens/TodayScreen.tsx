@@ -791,60 +791,10 @@ export default function TodayScreen() {
             <Text style={styles.balanceText}>{balanceLabel}</Text>
           </Pressable>
         ) : null}
-        {tomorrowPrep === 'line' && (
-          <Pressable
-            testID="today-tomorrow-sealed-line"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={sealedStatus}
-            style={[styles.tomorrowSealedLine, isPhone && { marginBottom: space }]}
-          >
-            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
-          </Pressable>
-        )}
-
-        {tomorrowPrep === 'link' && (
-          <Pressable
-            testID="today-tomorrow-link"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.tomorrowLink}
-            style={[styles.tomorrowLink, isPhone && { marginBottom: space }]}
-          >
-            <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
-            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
-          </Pressable>
-        )}
-
-        {tomorrowPrep === 'card' && (
-          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
-            <Pressable
-              testID="today-tomorrow-card"
-              onPress={openTomorrow}
-              accessibilityRole="button"
-              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
-              style={({ pressed }) => [
-                styles.tomorrowCard,
-                clayShadow,
-                { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
-                isPhone && { marginBottom: space },
-                pressed && styles.tomorrowCardPressed,
-              ]}
-            >
-              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
-              <View style={styles.tomorrowCardCopy}>
-                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
-                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
-              </View>
-            </Pressable>
-          </Reanimated.View>
-        )}
-
         {scheduleItems.length > 0 && isViewingToday && nextActivity && !currentActivity && (
           <View style={[
             styles.highlightSection,
             isCompact && styles.highlightSectionCompact,
-            isPhone && { marginBottom: space, gap: space },
           ]}>
             {nextActivity && !currentActivity && (
               <View style={[styles.nextActivityCard, { padding: isPhone ? cardPad : space, borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }]}>
@@ -884,6 +834,56 @@ export default function TodayScreen() {
           </View>
         )}
 
+        {tomorrowPrep === 'line' && (
+          <Pressable
+            testID="today-tomorrow-sealed-line"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={sealedStatus}
+            style={styles.tomorrowSealedLine}
+          >
+            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'link' && (
+          <Pressable
+            testID="today-tomorrow-link"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={REWARD_COPY.tomorrowLink}
+            style={styles.tomorrowLink}
+          >
+            <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
+            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'card' && (
+          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
+            <Pressable
+              testID="today-tomorrow-card"
+              onPress={openTomorrow}
+              accessibilityRole="button"
+              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
+              style={({ pressed }) => [
+                styles.tomorrowCard,
+                clayShadow,
+                { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
+                isPhone && { paddingHorizontal: 16 },
+                pressed && styles.tomorrowCardPressed,
+              ]}
+            >
+              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+              <View style={styles.tomorrowCardCopy}>
+                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
+                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
+              </View>
+              <IhIcon name="ih-chevron" size={20} color={tokens.text.secondary} />
+            </Pressable>
+          </Reanimated.View>
+        )}
+
         {/* Progress Card with Stats */}
         {scheduleItems.length > 0 && (
           <View style={[
@@ -895,10 +895,10 @@ export default function TodayScreen() {
               backgroundColor: tokens.bg.surface,
               borderWidth: 1,
               borderColor: tokens.border.subtle,
-              marginBottom: isPhone ? space : 20,
+              marginBottom: 16,
             },
             // Phones: the header / highlight section above already provide the gap.
-            isPhone && { marginTop: 0 },
+            { marginTop: 0 },
           ]}>
             {isSmallPhone ? (
               /* iPhone SE class: a single compact row (icon · title · bar · n/m · %). */
@@ -1354,8 +1354,8 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.white,
     borderRadius: 16,
     padding: 32,
-    marginTop: 20,
-    marginBottom: 32,
+    marginTop: 0,
+    marginBottom: 16,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
   },
@@ -1619,7 +1619,7 @@ const styles = StyleSheet.create({
       },
   highlightSection: {
     marginBottom: 16,
-    gap: 20,
+    gap: 16,
   },
   highlightSectionCompact: {
     marginBottom: 16,
@@ -1838,7 +1838,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     alignSelf: 'flex-start',
-    marginBottom: 12,
+    marginBottom: 16,
     paddingHorizontal: 16,
     borderRadius: MIN_TOUCH_TARGET / 2,
     backgroundColor: BrandAccent.soft,

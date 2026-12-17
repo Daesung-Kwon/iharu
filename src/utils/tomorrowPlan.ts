@@ -65,7 +65,7 @@ export const REWARD_COPY = {
    * counting card, and at most MAX_COUNTING_CARDS cards count.
    */
   tomorrowReward: (rate: number) =>
-    `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+    `할 일 정하면 용돈 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}씩 (최대 ${MAX_COUNTING_CARDS}개)`,
   /**
    * Quiet status after a valid seal. N is the sealed card count.
    * A comma, not a middle dot: BMJUA has no U+00B7 glyph.

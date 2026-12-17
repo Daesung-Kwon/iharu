@@ -169,13 +169,13 @@ describe('won copy', () => {
     for (const rate of [50, 100, 200] as const) {
       assert.equal(
         REWARD_COPY.tomorrowReward(rate),
-        `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+        `할 일 정하면 용돈 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}씩 (최대 ${MAX_COUNTING_CARDS}개)`,
       );
       assert.equal(REWARD_COPY.tomorrowReward(rate).includes('₩'), false);
     }
-    assert.equal(REWARD_COPY.tomorrowReward(DEFAULT_ALLOWANCE_RATE), '최대 3장, 장당 100원');
-    assert.equal(REWARD_COPY.tomorrowReward(50), '최대 3장, 장당 50원');
-    assert.equal(REWARD_COPY.tomorrowReward(200), '최대 3장, 장당 200원');
+    assert.equal(REWARD_COPY.tomorrowReward(DEFAULT_ALLOWANCE_RATE), '할 일 정하면 용돈 100원씩 (최대 3개)');
+    assert.equal(REWARD_COPY.tomorrowReward(50), '할 일 정하면 용돈 50원씩 (최대 3개)');
+    assert.equal(REWARD_COPY.tomorrowReward(200), '할 일 정하면 용돈 200원씩 (최대 3개)');
   });
 
   it('names the sealed line and the lock-on row', () => {
