@@ -1439,7 +1439,7 @@ const styles = StyleSheet.create({
     borderWidth: 0,
     paddingHorizontal: 0,
     paddingVertical: 0,
-    marginBottom: 28,
+    marginBottom: 32,
   },
   sectionCompact: {
     marginBottom: 24,

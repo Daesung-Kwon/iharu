@@ -67,7 +67,7 @@ test('the current-time chip does not use the gamepad glyph', () => {
   assert.equal(item.includes("ellipsizeMode=\"tail\"\n            >\n              {formatTime"), false);
 });
 
-const SCALE = new Set([0, 2, 4, 8, 12, 16, 20, 24, 28, 32, 48]);
+const SCALE = new Set([0, 2, 4, 8, 12, 16, 20, 24, 32, 48]);
 const SPACING = /(?:padding(?:Horizontal|Vertical|Top|Bottom|Left|Right)?|margin(?:Horizontal|Vertical|Top|Bottom|Left|Right)?|gap)\s*:\s*(-?\d+)/g;
 
 test('today, plan, and settings spacing stays on the 4pt scale', () => {
