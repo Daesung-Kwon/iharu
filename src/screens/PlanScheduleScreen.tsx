@@ -858,12 +858,16 @@ export default function PlanScheduleScreen() {
             </View>
             <View style={{ flex: 1, overflow: 'hidden' }}>
               {renderScheduleBody()}
-              {/* Fully opaque strip under the 일정표 header, taller than the old 12pt strip plus fade, so scrolled-past rows never show through. */}
-              <View
-                pointerEvents="none"
-                testID="plan-header-mask"
-                style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TIMELINE_TOP_PADDING + 24, backgroundColor: tokens.bg.canvas }}
-              />
+              {viewMode === 'timeline' && (
+                <>
+                  {/* Fully opaque strip under the 일정표 header, taller than the old 12pt strip plus fade, so scrolled-past rows never show through. */}
+                  <View
+                    pointerEvents="none"
+                    testID="plan-header-mask"
+                    style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TIMELINE_TOP_PADDING + 24, backgroundColor: tokens.bg.canvas }}
+                  />
+                </>
+              )}
             </View>
           </View>
         </View>
