@@ -52,7 +52,7 @@ const MAP: Record<string, { name: IhIconName; rotate?: string }> = {
   'notifications-none': { name: 'ih-notification' },
   'notifications-off': { name: 'ih-notification' },
   'play-circle': { name: 'ih-today' },
-  remove: { name: 'ih-close' },
+  remove: { name: 'ih-minus-circle' },
   schedule: { name: 'ih-plan' },
   search: { name: 'ih-lightbulb' },
   'time-outline': { name: 'ih-today' },

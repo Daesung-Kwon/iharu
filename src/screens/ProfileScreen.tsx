@@ -690,6 +690,17 @@ export default function ProfileScreen() {
           elevation: HEADER_ELEVATION,
         }}
       >
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: stickyMetrics.insetTop + stickyMetrics.compactHeight + 12,
+            backgroundColor: tokens.bg.canvas,
+          }}
+        />
         <CollapsingHeaderBar
           testID="settings-header"
           metrics={stickyMetrics}

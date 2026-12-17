@@ -384,6 +384,9 @@ export default function TomorrowSheet({
                       accessibilityLabel={placed ? `${activity.name}, 넣음` : activity.name}
                       style={({ pressed }) => [
                         styles.listCard,
+                        placed
+                          ? { borderWidth: 2, borderColor: tokens.text.primary }
+                          : { borderWidth: 1, borderColor: tokens.border.subtle },
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
@@ -392,7 +395,16 @@ export default function TomorrowSheet({
                       color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
                     />
                       <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
-                      {placed ? <UiIcon name="check" size={22} color={SoftPopColors.complete} /> : null}
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          placed
+                            ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                            : { borderColor: tokens.border.subtle },
+                        ]}
+                      >
+                        {placed ? <UiIcon name="check" size={14} color={tokens.bg.surface} /> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -455,6 +467,9 @@ export default function TomorrowSheet({
                       style={({ pressed }) => [
                         styles.card,
                         { minHeight: compact ? 72 : 96 },
+                        placed
+                          ? { borderWidth: 2, borderColor: tokens.text.primary }
+                          : { borderWidth: 1, borderColor: tokens.border.subtle },
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
@@ -468,8 +483,17 @@ export default function TomorrowSheet({
                           numberOfLines={1}
                         >{activity.name}</Text>
                       </View>
-                      {placed ? <UiIcon name="check" size={22} color={SoftPopColors.complete} /> : null}
                       <Text style={styles.rate}>{formatRateBadge(rate)}</Text>
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          placed
+                            ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                            : { borderColor: tokens.border.subtle },
+                        ]}
+                      >
+                        {placed ? <UiIcon name="check" size={14} color={tokens.bg.surface} /> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -508,11 +532,14 @@ export default function TomorrowSheet({
                 accessibilityState={{ disabled: !canSeal }}
                 style={({ pressed }) => [
                   styles.seal,
+                  canSeal
+                    ? { backgroundColor: tokens.text.primary }
+                    : { borderWidth: 1, borderColor: tokens.border.subtle },
                   !canSeal && styles.sealDisabled,
                   pressed && canSeal && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={[styles.sealText, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
+                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
               </Pressable>
               ) : (
               <Pressable
@@ -677,6 +704,15 @@ const styles = StyleSheet.create({
   },
   listContent: {
     gap: 6,
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listCard: {
     flexDirection: 'row',

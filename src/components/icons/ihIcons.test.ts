@@ -41,8 +41,8 @@ function mentionsCurrentColor(nodes: IhIconNode[]): boolean {
 test('the icon module covers every shipped svg', () => {
   const files = readdirSync(SVG_DIR).filter(name => name.endsWith('.svg')).sort();
   const fromModule = IH_ICON_NAMES.map(name => `${name}.svg`).sort();
-  assert.equal(files.length, 59);
-  assert.equal(IH_ICON_NAMES.length, 59);
+  assert.equal(files.length, 60);
+  assert.equal(IH_ICON_NAMES.length, 60);
   assert.deepEqual(files, fromModule);
 });
 

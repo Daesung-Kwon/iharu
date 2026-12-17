@@ -793,7 +793,7 @@ export default function PlanScheduleScreen() {
           </View>
 
           <View style={[styles.schedulePanel, tokens.id === 'kids' && styles.kidsFlatPanel]}>
-            <View style={styles.panelHeader}>
+            <View style={[styles.panelHeader, { backgroundColor: tokens.bg.canvas, zIndex: 2 }]}>
               <MaterialIcons
                 name="calendar-today"
                 size={28}
@@ -856,7 +856,9 @@ export default function PlanScheduleScreen() {
                 </Pressable>
               </View>
             </View>
-            {renderScheduleBody()}
+            <View style={{ flex: 1, overflow: 'hidden' }}>
+              {renderScheduleBody()}
+            </View>
           </View>
         </View>
       )}
