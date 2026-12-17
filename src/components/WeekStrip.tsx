@@ -138,6 +138,8 @@ export default function WeekStrip({
                   styles.weekday,
                   isSelected && styles.weekdaySelected,
                   isSelected && { color: tokens.text.primary, fontWeight: '700' },
+                  !isSelected && index === 5 && styles.weekendSaturday,
+                  !isSelected && index === 6 && styles.weekendSunday,
                 ]}
               >
                 {WEEKDAY_LABELS[index]}
@@ -149,6 +151,8 @@ export default function WeekStrip({
                     isToday && styles.dayNumberToday,
                     isSelected && styles.dayNumberSelected,
                     isSelected && { color: tokens.text.primary, fontWeight: '700' },
+                    !isSelected && index === 5 && styles.weekendSaturday,
+                    !isSelected && index === 6 && styles.weekendSunday,
                   ]}
                 >
                   {day.date.getDate()}
@@ -302,5 +306,12 @@ const styles = StyleSheet.create({
   },
   dotComplete: {
     backgroundColor: SoftPopColors.complete,
+  },
+  // Weekend labels match the iPad portrait date strip (Sat #1565C0, Sun #C62828).
+  weekendSaturday: {
+    color: '#1565C0',
+  },
+  weekendSunday: {
+    color: '#C62828',
   },
 });

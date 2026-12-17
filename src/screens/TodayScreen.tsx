@@ -33,6 +33,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KEYS } from '../services/storageKeys';
 import { getLockedItemToast, getUndoStatus, planToggleComplete } from '../utils/completionLogic';
 import ActivityIcon from '../components/ActivityIcon';
+import { activityMarker } from '../constants/designTokens';
 import { IhIcon } from '../components/icons/IhIcon';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
@@ -870,7 +871,9 @@ export default function TodayScreen() {
                   <View style={styles.nextActivityIconWrapper}>
                     <ActivityIcon
                       activity={nextActivity.activity}
-                      size={36}
+                      size={28}
+                      flat
+                      color={activityMarker(nextActivity.activity?.category, tokens).ink}
                     />
                   </View>
                   <Text
