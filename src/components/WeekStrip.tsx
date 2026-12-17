@@ -121,7 +121,7 @@ export default function WeekStrip({
                 isSelected && {
                   backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF',
                   borderWidth: 1,
-                  borderColor: tokens.text.primary,
+                  borderColor: '#0F1419',
                 },
                 isToday && !isSelected && styles.dayToday,
               ]}

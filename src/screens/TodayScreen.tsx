@@ -16,7 +16,6 @@ import { useDesignTheme } from '../contexts/ThemeContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import TodayScheduleItem from '../components/TodayScheduleItem';
 import CelebrationModal from '../components/CelebrationModal';
-import HorizontalDatePicker from '../components/HorizontalDatePicker';
 import WeekStrip from '../components/WeekStrip';
 import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
 import TomorrowSheet from '../components/TomorrowSheet';
@@ -46,7 +45,6 @@ import {
   BALANCE_LINE_HEIGHT,
   BALANCE_LINE_MARGIN,
   TODAY_ACCESSORY_FADE_AT,
-  TODAY_DATE_PICKER_MARGIN_TOP,
   todayCollapseDistance,
   todayCollapsingMetrics,
   todayCompactTitle,
@@ -120,7 +118,6 @@ export default function TodayScreen() {
     isLandscape,
     space,
     titleSize,
-    dateCardWidth,
     tabBarOffset,
     tabBarChrome,
     scrollEndPadding,
@@ -1162,34 +1159,13 @@ export default function TodayScreen() {
                 <Text style={styles.pastBadgeText}>과거</Text>
               </View>
             )}
-            {wideAccessory ? (
-              <WeekStrip
-                selectedDate={selectedDate}
-                schedules={schedules}
-                onDateSelect={handleDateSelect}
-                variant="full"
-              />
-            ) : (
-              <>
-                {showDatePicker && (
-                  <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
-                    <HorizontalDatePicker
-                      selectedDate={selectedDate}
-                      onDateSelect={handleDateSelect}
-                      schedules={schedules}
-                      cardWidth={dateCardWidth}
-                    />
-                  </View>
-                )}
-                <WeekStrip
-                  selectedDate={selectedDate}
-                  schedules={schedules}
-                  onDateSelect={handleDateSelect}
-                  variant={showDatePicker ? 'summary' : 'full'}
-                  dense={isSmallPhone}
-                />
-              </>
-            )}
+            <WeekStrip
+              selectedDate={selectedDate}
+              schedules={schedules}
+              onDateSelect={handleDateSelect}
+              variant="full"
+              dense={isSmallPhone}
+            />
             {headerBalance ? (
               <Pressable
                 testID="today-balance-line"

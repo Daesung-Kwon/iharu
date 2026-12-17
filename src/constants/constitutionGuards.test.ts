@@ -95,5 +95,5 @@ test('today, plan, and settings spacing stays on the 4pt scale', () => {
   assert.deepEqual(hits, []);
   const week = readFileSync(join(SRC, 'components/WeekStrip.tsx'), 'utf8');
   assert.ok(week.includes("backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF'"));
-  assert.ok(week.includes('borderColor: tokens.text.primary'));
+  assert.ok(week.includes("borderColor: '#0F1419'"));
 });

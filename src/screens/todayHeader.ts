@@ -277,8 +277,8 @@ export function todayAccessoryHeight(input: TodayHeaderInput): number {
   if (todayUsesWideAccessory(input)) {
     height += todayWideAccessoryRowHeight();
   } else {
-    if (input.showDatePicker) height += TODAY_DATE_PICKER_MARGIN_TOP + horizontalDatePickerHeight();
-    height += weekStripBlock(input.isPhone, input.isSmallPhone);
+    // Portrait tablet uses the same single full week strip as phones and landscape.
+    height += weekStripBlock(true, input.isPhone && input.isSmallPhone);
   }
   if (input.showPromise) height += promiseBlock(input.isSmallPhone);
   if (input.showBalance) height += balanceLineBlock();

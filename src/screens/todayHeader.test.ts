@@ -84,8 +84,9 @@ function legacyExpanded(input: TodayHeaderInput): number {
     ? (input.showTodayButton ? Math.max(line, 44) : line)
     : (input.showTodayButton ? Math.max(line + 8 + 24, 56) : line + 8 + 24);
   const past = input.showPastBadge ? 12 + 12 + 16 : 0;
-  const picker = input.showDatePicker ? 20 + horizontalDatePickerHeight() : 0;
-  const week = weekStripBlock(input.isPhone, input.isSmallPhone);
+  // One full week strip on every Today layout (portrait tablet merged its date strip + summary row).
+  const picker = 0;
+  const week = weekStripBlock(true, input.isPhone && input.isSmallPhone);
   const promise = input.showPromise ? promiseBlock(input.isSmallPhone) : 0;
   return paddingTop + title + past + picker + week + promise + paddingBottom + 4;
 }
@@ -150,7 +151,7 @@ describe('today header stack stays the height it is now', () => {
     }
   });
 
-  it('sizes the iPad date picker from the picker padding and type, not a second header', () => {
+  it('iPad portrait Today reserves one full week strip, not the date picker plus summary row', () => {
     assert.equal(Spacing.md, 16);
     assert.equal(Spacing.xs, 4);
     assert.equal(Typography.caption.lineHeight, 16);
@@ -159,7 +160,7 @@ describe('today header stack stays the height it is now', () => {
     assert.equal(horizontalDatePickerHeight(), 16 * 2 + card);
     assert.equal(horizontalDatePickerHeight(), 112);
     const tablet = todayCollapsingMetrics(inputFor(820, 1180, { showPromise: false }));
-    assert.equal(tablet.accessoryHeight, 20 + 112 + weekStripBlock(false, false));
+    assert.equal(tablet.accessoryHeight, weekStripBlock(true, false));
   });
 
   it('lays the iPad landscape accessory on one row so the list fits the first screen', () => {
