@@ -20,8 +20,9 @@ test('settings never auto-scrolls on open, so 화면 테마 stays at the top', (
 });
 
 test('timeline empty-slot label uses muted ink at full opacity', () => {
-  const block = styleBlock(read('components/TimelineViewV2.tsx'), '  dropZoneText');
-  assert.ok(block.includes('tokens.text.muted'), block);
+  const timeline = read('components/TimelineViewV2.tsx');
+  const block = styleBlock(timeline, '  dropZoneText');
+  assert.ok(timeline.includes('styles.dropZoneText,\n                  { color: tokens.text.muted },'), 'slot label colour');
   assert.equal(block.includes('opacity:'), false);
 });
 

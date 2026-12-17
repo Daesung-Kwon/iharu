@@ -119,8 +119,6 @@ export default function ProfileScreen() {
   const [showExpansionSheet, setShowExpansionSheet] = useState(false);
   const [rewardHandoff, setRewardHandoff] = useState(false);
   const rewardHandoffTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const settingsScrollRef = useRef<ScrollView>(null);
-  const proofScrolled = useRef(false);
   // Proof only: `-openSheet weeklyPromise|rewardExpansion` opens that sheet.
   // Absent arg leaves both closed. Does not purchase.
   useEffect(() => {
@@ -716,9 +714,7 @@ export default function ProfileScreen() {
       </Animated.View>
       <Animated.ScrollView
         ref={(node) => {
-          const view = node as ScrollView | null;
-          settingsScrollRef.current = view;
-          settingsCollapse.scrollRef.current = view;
+          settingsCollapse.scrollRef.current = node as ScrollView | null;
         }}
         style={styles.scrollView}
         contentContainerStyle={[
@@ -902,14 +898,6 @@ export default function ProfileScreen() {
         {/* 보상 약속 섹션 */}
         <View
           style={[styles.section, isCompact && styles.sectionCompact]}
-          onLayout={(e) => {
-            // Store proof: `-initialTab settings` should land on 보상 약속, which
-            // sits below the fold on SE. A normal open does not scroll.
-            if (proofScrolled.current || readLaunchSheet() || readLaunchTab() !== 'Profile') return;
-            proofScrolled.current = true;
-            const y = e.nativeEvent.layout.y;
-            settingsScrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: false });
-          }}
         >
           <Text style={styles.sectionTitle}>보상 약속</Text>
           <View testID="settings-rate" accessibilityLabel={ALLOWANCE_TITLE}>

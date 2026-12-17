@@ -9,8 +9,9 @@ import { View, Text, StyleSheet, Animated, Pressable } from 'react-native';
 import { UiIcon } from './icons/UiIcon';
 import { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
+import { activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 
 interface DraggableActivityCardProps {
     activity: Activity;
@@ -31,7 +32,8 @@ export default function DraggableActivityCard({
     variant = 'list',
 }: DraggableActivityCardProps) {
     const isChip = variant === 'chip';
-    const colorScheme = ActivityMaterialColors[activity.colorKey];
+    const { tokens } = useDesignTheme();
+    const marker = activityMarker(activity.category, tokens);
 
     const scaleAnim = useRef(new Animated.Value(1)).current;
     const opacityAnim = useRef(new Animated.Value(1)).current;
@@ -93,12 +95,15 @@ export default function DraggableActivityCard({
                     style={[
                         styles.card,
                         isChip && styles.chip,
-                        { backgroundColor: colorScheme.surface || SoftPopColors.white },
+                        styles.tabletCard,
                         animatedStyle,
                         isDragging && styles.cardDragging,
-                        pressed && !isDragging && styles.cardPressed
+                        pressed && !isDragging && styles.cardPressed,
                     ]}
                 >
+                    {!isChip && (
+                        <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
+                    )}
                     {isDragging && (
                         <View style={[styles.draggingBadge, isChip && styles.chipDraggingBadge]}>
                             <Text style={styles.draggingBadgeText}>선택</Text>
@@ -152,6 +157,21 @@ export default function DraggableActivityCard({
 }
 
 const styles = StyleSheet.create({
+    tabletCard: {
+        backgroundColor: '#F7F9F9',
+        borderWidth: 1,
+        borderColor: '#EBEBEB',
+        overflow: 'hidden',
+    },
+    categoryBar: {
+        position: 'absolute',
+        left: 0,
+        top: 12,
+        bottom: 12,
+        width: 4,
+        borderTopRightRadius: 2,
+        borderBottomRightRadius: 2,
+    },
     card: {
         flexDirection: 'row',
         alignItems: 'center',

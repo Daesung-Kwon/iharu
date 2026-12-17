@@ -114,6 +114,7 @@ export default function PlanScheduleScreen() {
     space,
     titleSize,
     tabBarOffset,
+    tabBarChrome,
     scrollEndPadding,
     cardRadius,
     isSmallPhone,
@@ -729,7 +730,7 @@ export default function PlanScheduleScreen() {
         </Animated.View>
       ) : (
         // Bottom padding keeps both panels above the floating tab bar.
-        <View style={[styles.content, { padding: space, gap: space, paddingBottom: tabBarOffset + 8 }]}>
+        <View style={[styles.content, { padding: space, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
           <View style={[styles.activityListPanel, { padding: 24 }]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
@@ -1126,7 +1127,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_TARGET,
   },
   viewModeButtonActive: {
-    backgroundColor: SoftPopColors.secondary,
+    backgroundColor: '#0F1419',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0,
     shadowRadius: 3,
@@ -1145,7 +1146,7 @@ const styles = StyleSheet.create({
     color: SoftPopColors.textSecondary,
       },
   viewModeButtonTextActive: {
-    color: SoftPopColors.text,
+    color: '#FFFFFF',
     fontWeight: '700',
       },
   activityList: {

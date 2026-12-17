@@ -230,6 +230,7 @@ export default function TimelineViewV2({
                 ) : (
                 <Text style={[
                   styles.dropZoneText,
+                  { color: tokens.text.muted },
                   draggingActivity && !hasConflict && styles.dropZoneTextActive,
                 ]}>
                   {readOnly
@@ -565,8 +566,6 @@ const styles = StyleSheet.create({
   dropZoneText: {
     fontSize: 13,
     fontWeight: '600',
-    color: SoftPopColors.textSecondary,
-    opacity: 0.6,
     textAlign: 'center',
       },
   dropZoneTextActive: {
