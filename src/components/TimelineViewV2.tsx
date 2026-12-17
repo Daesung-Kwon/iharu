@@ -24,6 +24,9 @@ const MIN_BLOCK_HEIGHT = 22;
 const BLOCK_LAYER_LEFT = 124;
 // Blocks shorter than this (about 45 min) use the one-row layout so icon and text never overflow.
 const FULL_BLOCK_MIN_HEIGHT = 88;
+// The slot label sits below the slot top (timeLabel paddingTop 8 + half a 14pt line), so the
+// now-pill collision check measures from the label centre, not the slot start.
+const TIME_LABEL_CENTER_OFFSET = 16;
 
 interface TimelineViewV2Props {
   scheduleItems: ScheduleItem[];
@@ -187,7 +190,7 @@ export default function TimelineViewV2({
           <View key={time} style={[styles.timeSlot, { height: TIMELINE_CONFIG.SLOT_HEIGHT }]}>
             {/* Time Label */}
             <View style={styles.timeLabel}>
-              {nowVisible && slotLabelCollidesWithNow(toMinutes(time), nowMinute, TIMELINE_CONFIG.SLOT_HEIGHT, TIMELINE_CONFIG.INTERVAL_MINUTES) ? null : (
+              {nowVisible && slotLabelCollidesWithNow(toMinutes(time) + (TIME_LABEL_CENTER_OFFSET * TIMELINE_CONFIG.INTERVAL_MINUTES) / TIMELINE_CONFIG.SLOT_HEIGHT, nowMinute, TIMELINE_CONFIG.SLOT_HEIGHT, TIMELINE_CONFIG.INTERVAL_MINUTES) ? null : (
                 <Text style={[styles.timeText, styles.tabular]}>
                   {formatTime(time)}
                 </Text>
