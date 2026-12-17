@@ -10,6 +10,7 @@
 import React, { useMemo } from 'react';
 import { Animated, LayoutChangeEvent, StyleSheet, View, ViewStyle } from 'react-native';
 import { SoftPopColors } from '../constants/theme';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import {
   COMPACT_TITLE_OPACITY_STOPS,
   LARGE_TITLE_OPACITY_STOPS,
@@ -20,8 +21,8 @@ import {
   type CollapsingHeaderMetrics,
 } from '../hooks/collapsingHeader';
 
-/** Above the current-activity card (elevation 8) and below the toast (20). */
-export const HEADER_ELEVATION = 12;
+/** Docked header (v1.3). No card shadow. */
+export const HEADER_ELEVATION = 0;
 
 type CollapsingHeaderBarProps = {
   metrics: CollapsingHeaderMetrics;
@@ -87,6 +88,7 @@ export default function CollapsingHeaderBar({
   columnMaxWidth,
   testID = 'collapsing-header',
 }: CollapsingHeaderBarProps) {
+  const { tokens } = useDesignTheme();
   const cardHeight = useMemo(
     () => heightProgress.interpolate({
       inputRange: [0, 1],
@@ -167,7 +169,7 @@ export default function CollapsingHeaderBar({
           zIndex: 2,
           elevation: HEADER_ELEVATION,
           shadowColor: 'transparent',
-          backgroundColor: SoftPopColors.background,
+          backgroundColor: tokens.bg.canvas,
         },
       ]}
     >
@@ -187,6 +189,8 @@ export default function CollapsingHeaderBar({
             paddingHorizontal: metrics.paddingHorizontal,
             borderRadius: metrics.radius,
             borderWidth: metrics.borderWidth,
+            backgroundColor: tokens.bg.surface,
+            borderColor: tokens.border.subtle,
           },
         ]}
       >

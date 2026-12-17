@@ -197,6 +197,7 @@ const styles = StyleSheet.create({
   largeTitle: {
     color: SoftPopColors.text,
     fontFamily: Fonts.jua,
+    fontWeight: '700',
     flexShrink: 0,
     ...(Platform.OS === 'android' && { includeFontPadding: false }),
   },
@@ -219,6 +220,7 @@ const styles = StyleSheet.create({
   compactTitle: {
     color: SoftPopColors.text,
     fontFamily: Fonts.jua,
+    fontWeight: '700',
     ...(Platform.OS === 'android' && { includeFontPadding: false }),
   },
   completionWrap: {
@@ -241,7 +243,7 @@ const styles = StyleSheet.create({
     minWidth: MIN_TOUCH_TARGET,
     marginLeft: 8,
     paddingHorizontal: 12,
-    borderRadius: 22,
+    borderRadius: 12,
     backgroundColor: BrandAccent.strong,
   },
   todayButtonPressed: {

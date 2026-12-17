@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { Modal, View, Text, Pressable, StyleSheet, Platform } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import ModalBackdrop from './ModalBackdrop';
 import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { SoftPopColors } from '../constants/theme';
@@ -49,7 +49,7 @@ export default function AllowanceHistorySheet({ visible, entries, onClose }: Pro
               accessibilityLabel={REWARD_COPY.close}
               style={modalStyles.closeButton}
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
           {entries.length === 0 ? (
@@ -92,6 +92,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: SoftPopColors.text,
     minHeight: MIN_TOUCH_TARGET,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '400',
+    fontWeight: '400',
   },
 });

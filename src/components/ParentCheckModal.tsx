@@ -138,8 +138,8 @@ export default function ParentCheckModal({
 
 const styles = StyleSheet.create({
   title: { marginBottom: 8 },
-  body: { fontSize: 15, fontFamily: 'BMJUA', color: SoftPopColors.textSecondary, lineHeight: 22, marginBottom: 16 },
-  problem: { fontSize: 32, fontFamily: 'BMJUA', color: SoftPopColors.text, textAlign: 'center', marginBottom: 12 },
+  body: { fontSize: 15, fontFamily: 'System', color: SoftPopColors.textSecondary, lineHeight: 22, marginBottom: 16 },
+  problem: { fontSize: 32, fontFamily: 'System', color: SoftPopColors.text, textAlign: 'center', marginBottom: 12 },
   input: {
     borderWidth: 2,
     borderColor: SoftPopColors.background,
@@ -148,18 +148,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 10,
     minHeight: 56,
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.text,
+        color: SoftPopColors.text,
   },
   times: { fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif', fontWeight: '700' },
   dim: { opacity: 0.4 },
-  error: { marginTop: 8, color: SoftPopColors.error, fontFamily: 'BMJUA' },
+  error: { marginTop: 8, color: SoftPopColors.error, fontFamily: 'System' },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 20 },
   secondary: { paddingVertical: 12, paddingHorizontal: 16, minHeight: 44, justifyContent: 'center' },
-  secondaryText: { fontFamily: 'BMJUA', color: SoftPopColors.textSecondary, fontSize: 16 },
+  secondaryText: { fontFamily: 'System', color: SoftPopColors.textSecondary, fontSize: 16 },
   primary: { backgroundColor: SoftPopColors.primary, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 20, minHeight: 44, justifyContent: 'center' },
   /** Same disabled pair as the seal button: #2D3436 on #FFEDEA. No opacity. */
   primaryDisabled: { backgroundColor: SealButtonColors.disabledFill },
   primaryTextDisabled: { color: SealButtonColors.disabledLabel },
-  primaryText: { fontFamily: 'BMJUA', color: SoftPopColors.white, fontSize: 16 },
+  primaryText: { fontFamily: 'System', color: SoftPopColors.white, fontSize: 16 },
 });

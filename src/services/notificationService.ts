@@ -39,7 +39,7 @@ async function ensureAndroidChannel(): Promise<void> {
       description: '일정 시작 전 알림',
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#FF6B6B',
+      lightColor: '#0F1419',
       sound: 'default',
       enableVibrate: true,
     });

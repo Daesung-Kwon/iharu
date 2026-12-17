@@ -58,6 +58,8 @@ import { toLocalDateString } from '../utils/dateUtils';
 import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
 import LicenseModal from '../components/LicenseModal';
+import { THEME_OPTIONS } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { contentColumnStyle, getClayShadow, useLayout } from '../hooks/useLayout';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
@@ -84,7 +86,7 @@ const LAST_BACKUP_KEY = '@settings.lastBackupAt';
 
 function SettingsIcon({
   name,
-  size = 28,
+  size = 24,
   color = SoftPopColors.textSecondary,
 }: {
   name: IhIconName;
@@ -96,6 +98,7 @@ function SettingsIcon({
 
 export default function ProfileScreen() {
   const isFocused = useIsFocused();
+  const { id: themeId, tokens, setTheme } = useDesignTheme();
   const { width, isCompact, isLandscape, space, scrollEndPadding, tabBarOffset, bottomChrome, cardRadius } = useLayout();
   const headerEstimate = settingsAppHeaderEstimate(space);
   const [measuredHeader, setMeasuredHeader] = useState<{ y: number; height: number } | null>(null);
@@ -662,7 +665,7 @@ export default function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel="설정이 잠겨 있어요. 잠금 풀기"
         >
-          <IhIcon name="ih-lock" size={48} color={SoftPopColors.primary} />
+          <IhIcon name="ih-lock" size={32} color={tokens.text.primary} />
           <Text style={styles.lockTitle}>설정이 잠겨 있어요</Text>
           <Text style={styles.lockMessage}>부모님만 바꿀 수 있게 잠가 두었어요.</Text>
           <View style={styles.lockButton}>
@@ -729,6 +732,33 @@ export default function ProfileScreen() {
         onMomentumScrollEnd={settingsCollapse.onMomentumScrollEnd}
         scrollEventThrottle={settingsCollapse.scrollEventThrottle}
       >
+        <View style={[styles.themeCard, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]}>
+          <Text style={[styles.themeTitle, { color: tokens.text.primary }]}>화면 테마</Text>
+          {THEME_OPTIONS.map(option => {
+            const selected = themeId === option.id;
+            return (
+              <Pressable
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={option.label}
+                onPress={() => setTheme(option.id)}
+                style={styles.themeRow}
+              >
+                <View
+                  style={[
+                    styles.themeRadio,
+                    { borderColor: selected ? tokens.action.primary : tokens.control.ring },
+                  ]}
+                >
+                  {selected ? <View style={[styles.themeRadioDot, { backgroundColor: tokens.action.primary }]} /> : null}
+                </View>
+                <Text style={[styles.themeLabel, { color: tokens.text.primary }]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {/* 앱 정보 카드 */}
         <View
           onLayout={(event) => {
@@ -775,8 +805,8 @@ export default function ProfileScreen() {
               <Switch
                 value={notificationEnabled}
                 onValueChange={handleNotificationToggle}
-                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-                thumbColor={notificationEnabled ? SoftPopColors.primary : SoftPopColors.textSecondary}
+                trackColor={{ false: tokens.border.strong, true: tokens.action.primary }}
+                thumbColor={notificationEnabled ? tokens.action.onPrimary : tokens.border.strong}
               />
             </View>
           </Pressable>
@@ -795,8 +825,8 @@ export default function ProfileScreen() {
                 pointerEvents={planAheadHint ? 'none' : 'auto'}
                 value={planAheadOn}
                 onValueChange={handlePlanAheadToggle}
-                trackColor={{ false: SoftPopColors.background, true: '#FFB3B3' }}
-                thumbColor={planAheadOn ? SoftPopColors.primary : SoftPopColors.textSecondary}
+                trackColor={{ false: tokens.border.strong, true: tokens.action.primary }}
+                thumbColor={planAheadOn ? tokens.action.onPrimary : tokens.border.strong}
               />
               {planAheadHint ? (
                 <Pressable
@@ -833,12 +863,16 @@ export default function ProfileScreen() {
                   onPress={() => handleLeadMinutes(minutes)}
                   style={[
                     styles.leadChip,
-                    leadMinutes === minutes && styles.leadChipActive,
+                    leadMinutes === minutes && {
+                      backgroundColor: tokens.bg.surface,
+                      borderColor: tokens.action.primary,
+                      borderWidth: 2,
+                    },
                   ]}
                 >
                   <Text style={[
                     styles.leadChipText,
-                    leadMinutes === minutes && styles.leadChipTextActive,
+                    leadMinutes === minutes && { color: tokens.text.primary, fontWeight: '700' },
                   ]}>
                     {minutes === 0 ? '정각' : `${minutes}분 전`}
                   </Text>
@@ -1139,6 +1173,43 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  themeCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 16,
+  },
+  themeTitle: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  themeRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  themeRadio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  themeRadioDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  themeLabel: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '600',
+    flex: 1,
+  },
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1156,19 +1227,16 @@ const styles = StyleSheet.create({
   appHeaderName: {
     fontSize: 24,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
   },
   settingsBarTitle: {
     fontSize: 20,
     lineHeight: 28,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
   },
   stateText: {
     fontSize: 16,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-    marginRight: 4,
+        marginRight: 4,
   },
   stateTextOn: {
     color: SoftPopColors.primary,
@@ -1202,8 +1270,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 13,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   planAheadSettingsLink: {
     minHeight: 44,
     minWidth: 44,
@@ -1211,8 +1278,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   planAheadSettingsLinkText: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     color: '#1565C0',
   },
   settingTextInBlock: {
@@ -1221,8 +1287,7 @@ const styles = StyleSheet.create({
   settingSubText: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-    marginTop: 2,
+        marginTop: 2,
   },
   container: {
     flex: 1,
@@ -1245,13 +1310,11 @@ const styles = StyleSheet.create({
   },
   lockTitle: {
     fontSize: 22,
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.text,
+        color: SoftPopColors.text,
   },
   lockMessage: {
     fontSize: 16,
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.textSecondary,
+        color: SoftPopColors.textSecondary,
     textAlign: 'center',
   },
   forgotLink: {
@@ -1261,22 +1324,20 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   forgotLinkText: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     color: SoftPopColors.textSecondary,
     textDecorationLine: 'underline',
   },
   lockButton: {
     marginTop: 12,
     backgroundColor: SoftPopColors.primary,
-    borderRadius: 20,
+    borderRadius: 12,
     paddingHorizontal: 24,
-    paddingVertical: 14,
+    paddingVertical: 16,
   },
   lockButtonText: {
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-    fontSize: 18,
+        fontSize: 18,
   },
   leadRow: {
     paddingHorizontal: 16,
@@ -1284,8 +1345,7 @@ const styles = StyleSheet.create({
   },
   leadLabel: {
     fontSize: 14,
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.textSecondary,
+        color: SoftPopColors.textSecondary,
     marginBottom: 8,
   },
   leadChips: {
@@ -1293,7 +1353,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   leadChip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
@@ -1302,8 +1362,7 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.primary,
   },
   leadChipText: {
-    fontFamily: 'BMJUA',
-    color: SoftPopColors.textSecondary,
+        color: SoftPopColors.textSecondary,
   },
   leadChipTextActive: {
     color: SoftPopColors.white,
@@ -1316,7 +1375,7 @@ const styles = StyleSheet.create({
   rateChip: {
     minHeight: 44,
     minWidth: 72,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
     alignItems: 'center',
@@ -1326,8 +1385,7 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.primary,
   },
   rateChipText: {
-    fontFamily: 'BMJUA',
-    fontSize: 16,
+        fontSize: 16,
     color: SoftPopColors.text,
   },
   rateChipTextOn: {
@@ -1335,8 +1393,7 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
   },
   moneyNote: {
-    fontFamily: 'BMJUA',
-    fontSize: 13,
+        fontSize: 13,
     lineHeight: 18,
     color: SoftPopColors.textSecondary,
     paddingHorizontal: 4,
@@ -1344,8 +1401,8 @@ const styles = StyleSheet.create({
   },
   appInfoCard: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
-    padding: 40,
+    borderRadius: 16, // rounded-3xl
+    padding: 32,
     alignItems: 'center',
     marginBottom: 32,
     borderWidth: 2,
@@ -1353,9 +1410,9 @@ const styles = StyleSheet.create({
     // Soft floating effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   appInfoCardCompact: {
     padding: 24,
@@ -1372,9 +1429,9 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
     overflow: 'hidden',
   },
   appIcon: {
@@ -1384,22 +1441,20 @@ const styles = StyleSheet.create({
   },
   appName: {
     fontSize: 24,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 8,
     lineHeight: 32,
-    fontFamily: 'BMJUA',
-  },
+      },
   appVersion: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   section: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     padding: 24,
     marginBottom: 32,
     borderWidth: 2,
@@ -1407,9 +1462,9 @@ const styles = StyleSheet.create({
     // Soft floating effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   sectionCompact: {
     padding: 16,
@@ -1417,12 +1472,11 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 20,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 28,
-    fontFamily: 'BMJUA',
-  },
+      },
   notificationLabel: {
     flex: 1,
     flexDirection: 'row',
@@ -1450,14 +1504,12 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     flex: 1,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   dangerItem: {
     borderBottomWidth: 0,
   },
   dangerText: {
     color: SoftPopColors.error,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
 });

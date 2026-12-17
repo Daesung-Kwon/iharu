@@ -4,7 +4,7 @@
  * currentColor is the ink. Callers tint it; the default is IH_ICON_INK.
  */
 
-export const IH_ICON_INK = '#2D3436';
+export const IH_ICON_INK = '#0F1419';
 
 export const IH_ICON_NAMES = [
   'ih-activity-fill',

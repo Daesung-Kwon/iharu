@@ -47,7 +47,7 @@ test('the icon module covers every shipped svg', () => {
 });
 
 test('generated paths match the raw svg files and keep currentColor ink', () => {
-  assert.equal(IH_ICON_INK, '#2D3436');
+  assert.equal(IH_ICON_INK, '#0F1419');
   for (const name of IH_ICON_NAMES) {
     const svg = readFileSync(join(SVG_DIR, `${name}.svg`), 'utf8');
     assert.equal(mentionsCurrentColor(IH_ICONS[name]), true, name);
@@ -117,7 +117,7 @@ test('celebration copy has no emoji and the mascot is about 120pt', () => {
   const text = Object.values(CELEBRATION_COPY).join('\n');
   assert.equal(text.includes('🎉'), false);
   assert.equal(text.includes('💪'), false);
-  assert.equal(CELEBRATION_COPY.title, '완벽해요!');
-  assert.equal(CELEBRATION_COPY.message, '오늘의 모든 일정을 완료했어요!');
-  assert.equal(CELEBRATION_COPY.sub, '정말 수고했어요! 내일도 화이팅!');
+  assert.equal(CELEBRATION_COPY.title, '완벽해요');
+  assert.equal(CELEBRATION_COPY.message, '오늘의 모든 일정을 완료했어요');
+  assert.equal(CELEBRATION_COPY.sub, '정말 수고했어요. 내일도 함께해요');
 });
