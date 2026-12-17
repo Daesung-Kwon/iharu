@@ -957,37 +957,29 @@ export default function TodayScreen() {
                   style={[styles.progressFill, { backgroundColor: tokens.progress.fill }]}
                 />
               </View>
-              <Text style={styles.progressText}>
-                {dayStats.completedItems}/{dayStats.totalItems}
-              </Text>
-            </View>
-
-            {/* Stats Detail */}
-            <View style={[styles.statsDetail, isPhone && styles.statsDetailPhone]}>
-
-              {dayStats.missedItems > 0 && (
-                <View style={styles.statItem}>
-                  <MaterialIcons
-                    name="cancel"
-                    size={20}
-                    color={SoftPopColors.error}
-                  />
-                  <Text style={styles.statText}>
-                    놓침 {dayStats.missedItems}개
-                  </Text>
-                </View>
-              )}
-              <View style={styles.statItem}>
-                <MaterialIcons
-                  name="schedule"
-                  size={20}
-                  color={SoftPopColors.textSecondary}
-                />
-                <Text style={styles.statText}>
+              <View style={styles.progressCountColumn}>
+                <Text style={styles.progressText}>
+                  {dayStats.completedItems}/{dayStats.totalItems}
+                </Text>
+                <Text style={[styles.progressMinutesText, { color: tokens.text.secondary }]}>
                   {dayStats.completedMinutes}/{dayStats.totalMinutes}분
                 </Text>
               </View>
             </View>
+
+            {/* Missed count only when there is one; minutes sit under 4/8. */}
+            {dayStats.missedItems > 0 && (
+              <View style={[styles.statItem, styles.missedRow]}>
+                <MaterialIcons
+                  name="cancel"
+                  size={20}
+                  color={SoftPopColors.error}
+                />
+                <Text style={styles.statText}>
+                  놓침 {dayStats.missedItems}개
+                </Text>
+              </View>
+            )}
             </>
             )}
 
@@ -1489,6 +1481,18 @@ const styles = StyleSheet.create({
     minWidth: 48,
     textAlign: 'right',
       },
+  progressCountColumn: {
+    alignItems: 'flex-end',
+    minWidth: 48,
+  },
+  progressMinutesText: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
+  missedRow: {
+    marginTop: 8,
+  },
   emptyState: {
     flex: 1,
     justifyContent: 'center',

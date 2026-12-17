@@ -128,7 +128,7 @@ export default function TodayScheduleItem({
   const getStatusBadge = (): {
     text: string;
     color: string;
-    icon: 'play-circle' | 'schedule' | 'event';
+    icon?: 'play-circle' | 'schedule' | 'event';
     iconColor?: string;
     backgroundColor?: string;
   } | null => {
@@ -146,7 +146,6 @@ export default function TodayScheduleItem({
           color: look.tag.textColor,
           iconColor: look.tag.iconColor,
           backgroundColor: look.tag.backgroundColor,
-          icon: 'schedule' as const,
         };
       }
       case 'future':
@@ -320,11 +319,13 @@ export default function TodayScheduleItem({
             <View style={[styles.statusBadge, {
               backgroundColor: statusBadge.backgroundColor ?? tokens.bg.canvas,
             }]}>
-              <MaterialIcons
-                name={statusBadge.icon}
-                size={16}
-                color={statusBadge.iconColor ?? statusBadge.color}
-              />
+              {statusBadge.icon ? (
+                <MaterialIcons
+                  name={statusBadge.icon}
+                  size={16}
+                  color={statusBadge.iconColor ?? statusBadge.color}
+                />
+              ) : null}
               <Text style={[styles.statusBadgeText, { color: statusBadge.color }]}>
                 {statusBadge.text}
               </Text>
