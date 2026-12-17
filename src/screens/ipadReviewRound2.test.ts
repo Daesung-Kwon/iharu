@@ -88,3 +88,8 @@ test('selected day keeps the ink outline even when it is today', () => {
   const picker = read('components/HorizontalDatePicker.tsx');
   assert.ok(picker.lastIndexOf('selected && styles.dateCardSelected') > picker.indexOf('todayDate && styles.dateCardToday'));
 });
+
+test('kids plan: timeline background follows the theme canvas, not a white card', () => {
+  const t = read('components/TimelineViewV2.tsx');
+  assert.ok(t.includes('style={[styles.container, { backgroundColor: tokens.bg.canvas }]}'));
+});

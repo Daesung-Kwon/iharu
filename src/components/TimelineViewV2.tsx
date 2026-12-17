@@ -186,7 +186,7 @@ export default function TimelineViewV2({
   return (
     <ScrollView
       ref={scrollViewRef}
-      style={styles.container}
+      style={[styles.container, { backgroundColor: tokens.bg.canvas }]}
       contentContainerStyle={[
         styles.contentContainer,
         { paddingTop: TIMELINE_TOP_PADDING },
@@ -361,7 +361,6 @@ export default function TimelineViewV2({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: SoftPopColors.background,
   },
   contentContainer: {
     paddingBottom: 48,
