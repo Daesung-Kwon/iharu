@@ -852,10 +852,11 @@ export default function TodayScreen() {
             onPress={openTomorrow}
             accessibilityRole="button"
             accessibilityLabel={REWARD_COPY.tomorrowLink}
-            style={styles.tomorrowLink}
+            style={({ pressed }) => [styles.tomorrowLink, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
           >
-            <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
+            <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
             <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
+            <IhIcon name="ih-chevron" size={16} color={tokens.text.secondary} />
           </Pressable>
         )}
 
@@ -1841,12 +1842,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingHorizontal: 16,
     borderRadius: MIN_TOUCH_TARGET / 2,
-    backgroundColor: BrandAccent.soft,
+    backgroundColor: SoftPopColors.white,
   },
   tomorrowLinkText: {
         fontSize: 15,
     lineHeight: 22,
-    color: BrandAccent.text,
+    fontWeight: '600',
+    color: SoftPopColors.text,
   },
   tomorrowSealedLineText: {
         fontSize: 15,

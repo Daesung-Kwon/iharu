@@ -90,12 +90,15 @@ export default function ScheduleItemCard({
         {/* Right: Status & Remove */}
         <View style={styles.rightContainer}>
           {scheduleItem.status === 'completed' && (
-            <View style={styles.statusBadge}>
-              <MaterialIcons 
-                name="check-circle" 
-                size={24} 
-                color={SoftPopColors.success} 
+            <View style={styles.statusBadge} accessible accessibilityLabel="완료">
+              <MaterialIcons
+                name="check-circle"
+                size={16}
+                color={SoftPopColors.success}
               />
+              <Text style={styles.statusBadgeText} numberOfLines={1}>
+                완료
+              </Text>
             </View>
           )}
           {onRemove && (
@@ -155,7 +158,7 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
   },
   emojiContainer: {
     justifyContent: 'center',
@@ -163,6 +166,7 @@ const styles = StyleSheet.create({
   },
   infoContainer: {
     flex: 1,
+    minWidth: 0,
     gap: 8,
   },
   name: {
@@ -190,14 +194,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   statusBadge: {
-    width: 32,
-    height: 32,
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     backgroundColor: SoftPopColors.background,
-    borderRadius: 16,
+    borderRadius: 12,
+    flexShrink: 0,
+  },
+  statusBadgeText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: SoftPopColors.success,
   },
   removeButton: {
     width: 40,
