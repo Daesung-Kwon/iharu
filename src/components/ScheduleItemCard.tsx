@@ -9,7 +9,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-nativ
 import { UiIcon as MaterialIcons } from './icons/UiIcon';
 import { ScheduleItem } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { activityCardFill, activityIconColor, activityMarker } from '../constants/designTokens';
+import { categoryBarColor, categoryCardSurface, categoryGlyphColor } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 
@@ -30,7 +30,7 @@ export default function ScheduleItemCard({
   const activity = scheduleItem.activity;
   if (!activity) return null;
 
-  const marker = activityMarker(activity.category, tokens);
+  const barColor = categoryBarColor(activity?.category);
   const [isPressed, setIsPressed] = useState(false);
 
   const formatTime = (time: string) => {
@@ -43,7 +43,7 @@ export default function ScheduleItemCard({
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: activityCardFill(activity.category, tokens),
+          backgroundColor: categoryCardSurface(tokens),
           borderColor: tokens.border.subtle,
           borderWidth: 1,
         },
@@ -54,14 +54,14 @@ export default function ScheduleItemCard({
       onPressIn={() => setIsPressed(true)}
       onPressOut={() => setIsPressed(false)}
     >
-      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
+      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: barColor }]} />
       <View style={styles.content}>
         <View style={styles.emojiContainer}>
           <ActivityIcon
             activity={activity}
             size={24}
-            flat
-            color={activityIconColor(activity.category, tokens)}
+            flat={tokens.id !== 'kids'}
+            color={categoryGlyphColor(activity?.category, tokens)}
           />
         </View>
 

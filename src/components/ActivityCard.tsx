@@ -1,15 +1,15 @@
 /**
  * Activity tab card. One flat surface, a 4px category bar, and a monochrome
  * (or kids-tinted) ih-* glyph. No nested tile and no card shadow.
+ * v1.3.2: uses categoryBarColor instead of legacy activityMarker(activity.category, tokens).
  */
 
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { Activity } from '../types';
 import { UiIcon } from './icons/UiIcon';
-import { IhIcon } from './icons/IhIcon';
-import { resolveActivityIcon } from '../constants/activityIcons';
-import { activityCardFill, activityIconColor, activityMarker } from '../constants/designTokens';
+import ActivityIcon from './ActivityIcon';
+import { categoryBarColor, categoryCardSurface } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { ACTIVITY_CARD_MIN_WIDTH } from '../hooks/layoutMetrics';
@@ -33,8 +33,6 @@ interface ActivityCardProps {
 
 export default function ActivityCard({ activity, onEdit, onDelete, width }: ActivityCardProps) {
   const { tokens } = useDesignTheme();
-  const marker = activityMarker(activity.category, tokens);
-  const icon = resolveActivityIcon(activity.emojiKey).icon;
   const cardWidth = width !== undefined ? Math.max(width, ACTIVITY_CARD_MIN_WIDTH) : undefined;
 
   return (
@@ -42,7 +40,7 @@ export default function ActivityCard({ activity, onEdit, onDelete, width }: Acti
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: activityCardFill(activity.category, tokens),
+          backgroundColor: categoryCardSurface(tokens),
           borderColor: tokens.border.subtle,
         },
         cardWidth !== undefined && { width: cardWidth },
@@ -55,8 +53,8 @@ export default function ActivityCard({ activity, onEdit, onDelete, width }: Acti
       accessibilityLabel={`${activity.name}, ${activity.durationMinutes}분`}
       accessibilityHint="눌러서 수정"
     >
-      <View style={[styles.bar, { backgroundColor: marker.ink }]} />
-      <IhIcon name={icon} size={ACTIVITY_CARD_GLYPH} color={activityIconColor(activity.category, tokens)} />
+      <View style={[styles.bar, { backgroundColor: categoryBarColor(activity.category) }]} />
+      <ActivityIcon activity={activity} size={40} flat={tokens.id !== 'kids'} color="#0F1419" />
 
       <View style={styles.info}>
         <Text

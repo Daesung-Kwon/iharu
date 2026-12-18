@@ -6,13 +6,14 @@
 import React from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import { Activity } from '../types';
-import { snapIconSize } from '../constants/designTokens';
+import { snapIconSize, categoryColor, categoryTileColor } from '../constants/designTokens';
 import { ACTIVITY_ICON_INK, resolveActivityIcon } from '../constants/activityIcons';
 import { IhIcon } from './icons/IhIcon';
 import IconTile from './IconTile';
+import { useDesignTheme } from '../contexts/ThemeContext';
 
 interface ActivityIconProps {
-  activity?: Pick<Activity, 'emojiKey'> | null;
+  activity?: Pick<Activity, 'emojiKey' | 'category'> | null;
   /** Tile size in px. Flat mode uses this as the glyph box and snaps it to 16/20/24/32. */
   size?: number;
   style?: StyleProp<ViewStyle>;
@@ -28,35 +29,22 @@ export default function ActivityIcon({
   flat = false,
   color,
 }: ActivityIconProps) {
+  const { tokens } = useDesignTheme();
   const resolved = resolveActivityIcon(activity?.emojiKey);
   if (flat) {
     return (
-      <ViewIcon name={resolved.icon} size={snapIconSize(Math.min(size, 32))} color={color ?? ACTIVITY_ICON_INK} style={style} />
+      <IhIcon name={resolved.icon} size={snapIconSize(Math.min(size, 32))} color={color ?? '#0F1419'} />
     );
   }
+  const tileColor = categoryTileColor(activity?.category, tokens) ?? resolved.tile;
+  const inkColor = categoryColor(activity?.category).ink;
   return (
     <IconTile
       name={resolved.icon}
       size={size}
-      tileColor={resolved.tile}
-      iconColor={color}
+      tileColor={tileColor}
+      iconColor={inkColor}
       style={style}
     />
-  );
-}
-
-function ViewIcon({
-  name,
-  size,
-  color,
-  style,
-}: {
-  name: string;
-  size: number;
-  color: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  return (
-    <IhIcon name={name} size={size} color={color} />
   );
 }

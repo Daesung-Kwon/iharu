@@ -10,7 +10,7 @@ import { UiIcon } from './icons/UiIcon';
 import { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import { SoftPopColors } from '../constants/theme';
-import { activityMarker } from '../constants/designTokens';
+import { categoryBarColor, categoryCardSurface } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 
 interface DraggableActivityCardProps {
@@ -33,7 +33,6 @@ export default function DraggableActivityCard({
 }: DraggableActivityCardProps) {
     const isChip = variant === 'chip';
     const { tokens } = useDesignTheme();
-    const marker = activityMarker(activity.category, tokens);
 
     const scaleAnim = useRef(new Animated.Value(1)).current;
     const opacityAnim = useRef(new Animated.Value(1)).current;
@@ -96,13 +95,14 @@ export default function DraggableActivityCard({
                         styles.card,
                         isChip && styles.chip,
                         styles.tabletCard,
+                        { backgroundColor: categoryCardSurface(tokens), borderColor: tokens.border.subtle },
                         animatedStyle,
                         isDragging && styles.cardDragging,
                         pressed && !isDragging && styles.cardPressed,
                     ]}
                 >
                     {!isChip && (
-                        <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
+                        <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: categoryBarColor(activity.category) }]} />
                     )}
                     {isDragging && (
                         <View style={[styles.draggingBadge, isChip && styles.chipDraggingBadge]}>
@@ -125,7 +125,7 @@ export default function DraggableActivityCard({
                                 activity={activity}
                                 size={isChip ? 44 : 48}
                                 flat={!tokens.tintCards}
-                                color={tokens.tintCards ? undefined : marker.ink}
+                                color={tokens.id === 'kids' ? undefined : '#0F1419'}
                             />
                         </View>
                     </View>
