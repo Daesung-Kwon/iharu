@@ -6,9 +6,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, ScrollView, Pressable, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { TERMS_OF_SERVICE } from '../data/terms';
 import { SoftPopColors } from '../constants/theme';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 
 interface TermsModalProps {
   visible: boolean;
@@ -18,6 +19,7 @@ interface TermsModalProps {
 export default function TermsModal({ visible, onClose }: TermsModalProps) {
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
@@ -38,7 +40,7 @@ export default function TermsModal({ visible, onClose }: TermsModalProps) {
             onPress={onClose}
             accessibilityLabel="닫기"
           >
-            <MaterialIcons
+            <UiIcon
               name="close"
               size={24}
               color={SoftPopColors.text}
@@ -75,17 +77,16 @@ const styles = StyleSheet.create({
     // Soft shadow
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   title: {
     fontSize: 24,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     lineHeight: 32,
-    fontFamily: 'BMJUA',
-  },
+      },
   closeButton: {
     width: 48,
     height: 48,
@@ -96,16 +97,16 @@ const styles = StyleSheet.create({
     // 3D pressable effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 2,
+    elevation: 0,
   },
   closeButtonPressed: {
     transform: [{ scale: 0.95 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 1,
+    elevation: 0,
   },
   scrollView: {
     flex: 1,
@@ -118,6 +119,5 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: SoftPopColors.text,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
 });

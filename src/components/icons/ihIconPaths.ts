@@ -4,7 +4,7 @@
  * currentColor is the ink. Callers tint it; the default is IH_ICON_INK.
  */
 
-export const IH_ICON_INK = '#2D3436';
+export const IH_ICON_INK = '#0F1419';
 
 export const IH_ICON_NAMES = [
   'ih-activity-fill',
@@ -35,6 +35,7 @@ export const IH_ICON_NAMES = [
   'ih-lock',
   'ih-math',
   'ih-meal',
+  'ih-minus-circle',
   'ih-movie',
   'ih-music',
   'ih-nap',
@@ -285,6 +286,42 @@ export const IH_ICONS: Record<IhIconName, IhIconNode[]> = {
       tag: 'path',
       attrs: {
         d: "M12 8v8M8 12h8",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      },
+    },
+  ],
+  'ih-minus-circle': [
+    {
+      tag: 'circle',
+      attrs: {
+        cx: 12,
+        cy: 12,
+        r: 8.4,
+        fill: "currentColor",
+        fillOpacity: 0.18,
+      },
+    },
+    {
+      tag: 'circle',
+      attrs: {
+        cx: 12,
+        cy: 12,
+        r: 8.4,
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      },
+    },
+    {
+      tag: 'path',
+      attrs: {
+        d: "M8 12h8",
         fill: "none",
         stroke: "currentColor",
         strokeWidth: 2,

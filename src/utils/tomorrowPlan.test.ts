@@ -153,7 +153,7 @@ describe('won copy', () => {
   });
 
   it('keeps the phase-1 strings short and exact', () => {
-    assert.equal(REWARD_COPY.tomorrowCard, '내일 준비하기');
+    assert.equal(REWARD_COPY.tomorrowCard, '내일 준비');
     assert.equal(REWARD_COPY.seal, '내일 준비 끝');
     assert.equal(REWARD_COPY.changeTime, '시간 바꾸기');
     assert.equal(REWARD_COPY.createActivity, '활동 만들기');
@@ -169,13 +169,13 @@ describe('won copy', () => {
     for (const rate of [50, 100, 200] as const) {
       assert.equal(
         REWARD_COPY.tomorrowReward(rate),
-        `최대 ${MAX_COUNTING_CARDS}장, 장당 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}`,
+        `할 일 정하면 용돈 ${formatAllowanceWon(PLAN_CARD_UNITS * rate)}씩 (최대 ${MAX_COUNTING_CARDS}개)`,
       );
       assert.equal(REWARD_COPY.tomorrowReward(rate).includes('₩'), false);
     }
-    assert.equal(REWARD_COPY.tomorrowReward(DEFAULT_ALLOWANCE_RATE), '최대 3장, 장당 100원');
-    assert.equal(REWARD_COPY.tomorrowReward(50), '최대 3장, 장당 50원');
-    assert.equal(REWARD_COPY.tomorrowReward(200), '최대 3장, 장당 200원');
+    assert.equal(REWARD_COPY.tomorrowReward(DEFAULT_ALLOWANCE_RATE), '할 일 정하면 용돈 100원씩 (최대 3개)');
+    assert.equal(REWARD_COPY.tomorrowReward(50), '할 일 정하면 용돈 50원씩 (최대 3개)');
+    assert.equal(REWARD_COPY.tomorrowReward(200), '할 일 정하면 용돈 200원씩 (최대 3개)');
   });
 
   it('names the sealed line and the lock-on row', () => {
@@ -321,24 +321,18 @@ function contrastRatio(foreground: string, background: string): number {
 
 describe('phase-1 label contrast', () => {
   it('keeps the new labels at WCAG AA for normal text', () => {
-    // +100원 and N개 넣음: textSecondary on the cream card.
-    assert.ok(contrastRatio('#636E72', '#FFF9F0') >= 4.5);
-    // 시간 바꾸기 / 활동 만들기: local link ink on the white sheet.
+    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
     assert.ok(contrastRatio('#1565C0', '#FFFFFF') >= 4.5);
-    // Selected 용돈 chip: ink on the coral fill. White on that fill is 2.78:1.
-    assert.ok(contrastRatio('#2D3436', '#FF6B6B') >= 4.5);
+    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) >= 4.5);
     assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
   });
 
-  it('keeps tomorrow-card ink on the coral fill, and rejects white or gray there', () => {
-    // Title, hint, and star use SoftPopColors.text. Gray is 1.89:1 on this fill.
-    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.primary) >= 4.5);
-    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) < 4.5);
-    assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.primary) < 4.5);
-    // Quiet sealed line: muted ink on the cream screen.
+  it('keeps tomorrow-card ink readable on the screen, and rejects the old coral fill', () => {
+    assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.background) >= 4.5);
+    assert.ok(contrastRatio(SoftPopColors.white, SoftPopColors.primary) >= 4.5);
     assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
-    // Settings lock row: ink on the white section.
     assert.ok(contrastRatio(SoftPopColors.text, SoftPopColors.white) >= 4.5);
+    assert.ok(contrastRatio('#FFFFFF', '#FF6B6B') < 4.5);
   });
 });
 
@@ -368,7 +362,7 @@ describe('phase-1 UI wiring', () => {
     assert.ok(sheet.includes('onSeal()'));
     assert.match(sheet, /cardCount:[\s\S]*?fontSize:\s*14/);
     assert.match(sheet, /rate:[\s\S]*?fontSize:\s*14/);
-    assert.match(sheet, /fontWeight: Platform\.OS === 'android' \? 'normal' : '600'/);
+    assert.match(sheet, /fontWeight:\s*'600'/);
     assert.ok(sheet.includes("const SHEET_LINK = '#1565C0'"));
     assert.equal(sheet.includes('fontSize: 11'), false);
     assert.equal(sheet.includes('fontSize: 12'), false);
@@ -432,9 +426,9 @@ describe('phase-1 UI wiring', () => {
     assert.ok(line.includes('color: SoftPopColors.textSecondary'), line);
     assert.equal(line.includes('SoftPopColors.primary'), false);
     assert.ok(today.includes('minHeight: MIN_TOUCH_TARGET'));
-    assert.ok(profile.includes('testID="settings-enable-lock"'));
-    assert.ok(profile.includes('REWARD_COPY.enableLock'));
-    assert.ok(profile.includes("setPinModal('set')"));
-    assert.ok(profile.includes('storedPin ? null : ('));
+    // Settings lock has one entry point now: the 설정 잠금 section row.
+    assert.equal(profile.includes('testID="settings-enable-lock"'), false);
+    assert.equal(profile.includes('REWARD_COPY.enableLock'), false);
+    assert.ok(profile.includes("setPinModal(storedPin ? 'remove' : 'set')"));
   });
 });

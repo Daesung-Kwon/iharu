@@ -10,7 +10,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, Alert, ScrollView } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from '../components/icons/UiIcon';
 import { IhIcon } from '../components/icons/IhIcon';
 import { useActivity } from '../contexts/ActivityContext';
 import { useSchedule } from '../contexts/ScheduleContext';
@@ -175,7 +175,7 @@ export default function ActivitiesScreen() {
         >
           {activities.length === 0 ? (
             <View style={[styles.emptyState, isSmallPhone && styles.emptyStateSmall]}>
-              <MaterialIcons
+              <UiIcon
                 name="format-list-bulleted"
                 size={isSmallPhone ? 48 : 64}
                 color={SoftPopColors.textSecondary}
@@ -253,8 +253,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -281,8 +280,7 @@ const styles = StyleSheet.create({
   groupTitle: {
     fontSize: 16,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   containerLandscape: {
     paddingTop: 0,
   },
@@ -307,17 +305,15 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     marginTop: 20,
     marginBottom: 12,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyMessage: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     paddingHorizontal: 40,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyStateSmall: {
     paddingVertical: 40,
     paddingHorizontal: 24,

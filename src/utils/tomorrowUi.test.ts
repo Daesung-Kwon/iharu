@@ -128,7 +128,9 @@ describe('empty tomorrow sheet', () => {
       reedit: false,
     }), 'read');
     assert.equal(REWARD_COPY.emptyActivities, '아직 활동이 없어요');
-    assert.equal(REWARD_COPY.tomorrowLink, '내일 미리 준비하기');
+    // One name everywhere: Today button, 계획 button and the sheet title.
+    assert.equal(REWARD_COPY.tomorrowLink, '내일 준비');
+    assert.equal(REWARD_COPY.tomorrowLink, REWARD_COPY.tomorrowCard);
   });
 });
 
@@ -137,7 +139,7 @@ describe('disabled seal contrast', () => {
     assert.ok(contrastRatio(SealButtonColors.disabledLabel, SealButtonColors.disabledFill) >= 4.5);
     assert.ok(contrastRatio(SoftPopColors.textSecondary, SoftPopColors.background) >= 4.5);
     assert.equal(SealButtonColors.disabledLabel, SoftPopColors.text);
-    assert.equal(SealButtonColors.disabledFill, '#FFEDEA');
+    assert.equal(SealButtonColors.disabledFill, '#F7F9F9');
     const sheet = read('src/components/TomorrowSheet.tsx');
     assert.equal(sheet.includes('opacity: 0.4'), false);
     assert.ok(sheet.includes('SealButtonColors.disabledFill'));

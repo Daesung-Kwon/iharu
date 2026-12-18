@@ -2,8 +2,6 @@
  * Pure layout tokens so phone vs tablet math can be tested without RN.
  */
 
-import { BREAKPOINTS } from '../constants/config';
-
 export const TAB_BAR_HEIGHT = 68;
 /** Shorter floating tab bar for SE-class phones (667pt tall). */
 export const TAB_BAR_HEIGHT_SMALL = 60;
@@ -39,17 +37,77 @@ export const TAB_BAR_HIT_SLOP = {
 } as const;
 
 /**
+ * Tablet layout when the window is at least this wide.
+ *
+ * Width, not the shorter side. The old rule (shorter side >= 768) called
+ * these phones:
+ * - iPad mini portrait (744pt)
+ * - an iPad split pane around half of an 11" or mini landscape window
+ *   (~567–590pt)
+ * - a small Android tablet whose window is about 740dp
+ *
+ * 560 sits under those widths and above a phone in portrait (about 430pt
+ * or less). A 1/3 iPad pane (~320–414pt) stays a phone column. Phones are
+ * portrait-only, so a landscape phone's wide window is not a layout the
+ * device is allowed to keep.
+ */
+export const TABLET_MIN_WINDOW_WIDTH = 560;
+
+/** Centered column for list rows and settings, so a switch stays near its label. */
+export const CONTENT_COLUMN_MAX_WIDTH = 720;
+
+/**
+ * Floating tab bar on a tablet. Four tabs stay in reach instead of
+ * spreading across the full window.
+ */
+export const TAB_BAR_MAX_WIDTH = 560;
+
+export function isTabletWindow(width: number): boolean {
+  return Number.isFinite(width) && width >= TABLET_MIN_WINDOW_WIDTH;
+}
+
+/**
+ * Android phones lock to portrait. The shorter side of the full screen is
+ * the width that device has in portrait, so a phone that is currently
+ * sideways still locks. Tablets stay free to rotate. Split-view layout
+ * uses the live window width (`isTabletWindow`), not this check.
+ */
+export function androidShouldLockPortrait(screenWidth: number, screenHeight: number): boolean {
+  const width = Number.isFinite(screenWidth) ? screenWidth : 0;
+  const height = Number.isFinite(screenHeight) ? screenHeight : 0;
+  return !isTabletWindow(Math.min(width, height));
+}
+
+/** `null` on a narrow window, where the column is already the screen. */
+export function contentColumnStyle(windowWidth: number): {
+  maxWidth: number;
+  width: '100%';
+  alignSelf: 'center';
+} | null {
+  if (!isTabletWindow(windowWidth)) return null;
+  return {
+    maxWidth: CONTENT_COLUMN_MAX_WIDTH,
+    width: '100%',
+    alignSelf: 'center',
+  };
+}
+
+/** Undefined on phones, so the bar keeps the full window width. */
+export function tabBarMaxWidth(tier: LayoutTier): number | undefined {
+  return tier === 'tablet' ? TAB_BAR_MAX_WIDTH : undefined;
+}
+
+/**
  * - phoneSmall: SE 2/3 (375x667) — tightest tokens, single-row header.
  * - phoneRegular: mini / standard / Pro Max phones (375x812, 402x874, ...).
- * - tablet: iPad (short side >= 768).
+ * - tablet: window width >= TABLET_MIN_WINDOW_WIDTH.
  */
 export type LayoutTier = 'phoneSmall' | 'phoneRegular' | 'tablet';
 
 export function getLayoutTier(width: number, height: number): LayoutTier {
-  const shortSide = Math.min(width, height);
+  if (isTabletWindow(width)) return 'tablet';
   const longSide = Math.max(width, height);
-  if (shortSide >= BREAKPOINTS.tablet) return 'tablet';
-  if (longSide < SMALL_PHONE_MAX_LONG_SIDE) return 'phoneSmall';
+  if (!Number.isFinite(longSide) || longSide < SMALL_PHONE_MAX_LONG_SIDE) return 'phoneSmall';
   return 'phoneRegular';
 }
 
@@ -74,8 +132,8 @@ const TIER_TOKENS: Record<LayoutTier, TierTokens> = {
   phoneRegular: {
     space: 16,
     titleSize: 22,
-    cardPad: 14,
-    cardRadius: 18,
+    cardPad: 16,
+    cardRadius: 16,
     tabBarHeight: TAB_BAR_HEIGHT,
     dateCardWidth: 64,
   },
@@ -83,7 +141,7 @@ const TIER_TOKENS: Record<LayoutTier, TierTokens> = {
     space: 32,
     titleSize: 28,
     cardPad: 24,
-    cardRadius: 24,
+    cardRadius: 16,
     tabBarHeight: TAB_BAR_HEIGHT,
     dateCardWidth: 80,
   },
@@ -113,14 +171,14 @@ export type LayoutMetrics = {
   cardRadius: number;
 };
 
-/** Clay card shadow: one step quieter on phone so lists scroll shorter. */
-export function getClayShadow(isCompact: boolean) {
+/** Cards have no shadow. Separation is a 1px border. */
+export function getClayShadow(_isCompact: boolean) {
   return {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: isCompact ? 2 : 4 },
-    shadowOpacity: isCompact ? 0.08 : 0.15,
-    shadowRadius: isCompact ? 4 : 8,
-    elevation: isCompact ? 3 : 5,
+    shadowColor: 'transparent',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   } as const;
 }
 
@@ -232,8 +290,9 @@ export function getFittedActivityColumns(
 }
 
 export function getLayoutMetrics(width: number, height: number): LayoutMetrics {
-  // Shortest side: phone landscape (844×390) stays compact; iPad 768×1024 stays regular.
-  const isCompact = Math.min(width, height) < BREAKPOINTS.tablet;
+  // Same width rule as the tier: a 744pt iPad mini and a ~740dp Android
+  // tablet stay regular even when the other side is under 768.
+  const isCompact = !isTabletWindow(width);
   const isLandscape = width > height;
   const tier = getLayoutTier(width, height);
   const tokens = TIER_TOKENS[tier];

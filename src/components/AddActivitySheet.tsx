@@ -17,12 +17,14 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import ActivityIcon from './ActivityIcon';
+import { activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { MIN_TOUCH_TARGET } from '../hooks/useLayout';
 import {
   DAY_END_MIN, MAX_DURATION, MIN_DURATION, SpanItem, TIME_STEP_MIN,
@@ -39,6 +41,8 @@ type Props = {
   timeOnly?: boolean;
   /** Current start and duration. Used only for the time-only sheet. */
   timeSeed?: { startMin: number; durationMin: number } | null;
+  /** Start time to open with (minutes), e.g. the tablet timeline slot that was tapped. */
+  startSeed?: number | null;
   onClose: () => void;
   onSave: (activity: Activity, startTime: string, weekdays: boolean) => boolean;
   onManageActivities?: () => void;
@@ -51,9 +55,10 @@ type Props = {
 const STEP_HOUR = 60;
 
 export default function AddActivitySheet({
-  visible, activities, items, nowMin, timeOnly, timeSeed, onClose, onSave, onManageActivities,
+  visible, activities, items, nowMin, timeOnly, timeSeed, startSeed, onClose, onSave, onManageActivities,
   embedded = false, onBindRequestClose,
 }: Props) {
+  const { tokens } = useDesignTheme();
   const insets = useSafeAreaInsets();
   const [activity, setActivity] = useState<Activity | null>(null);
   const [duration, setDuration] = useState(30);
@@ -78,8 +83,8 @@ export default function AddActivitySheet({
     }
     const d = clampDuration(first?.durationMinutes ?? 30);
     setDuration(d);
-    setStart(defaultStart(items, d, nowMin));
-  }, [visible, timeOnly, timeSeed?.startMin, timeSeed?.durationMin]);
+    setStart(startSeed != null ? startSeed : defaultStart(items, d, nowMin));
+  }, [visible, timeOnly, timeSeed?.startMin, timeSeed?.durationMin, startSeed]);
 
   const result = useMemo(() => validateSlot(items, start, duration), [items, start, duration]);
 
@@ -123,7 +128,7 @@ export default function AddActivitySheet({
       accessibilityLabel={label}
       style={({ pressed }) => [styles.step, disabled && styles.disabled, pressed && styles.pressed]}
     >
-      <MaterialIcons name={icon} size={22} color={SoftPopColors.text} />
+      <UiIcon name={icon} size={22} color={SoftPopColors.text} />
     </Pressable>
   );
 
@@ -140,7 +145,7 @@ export default function AddActivitySheet({
               accessibilityLabel="뒤로"
               style={styles.back}
             >
-              <MaterialIcons name="chevron-left" size={28} color={SoftPopColors.text} />
+              <UiIcon name="chevron-left" size={28} color={SoftPopColors.text} />
             </Pressable>
           ) : null}
           <Text
@@ -158,7 +163,7 @@ export default function AddActivitySheet({
               accessibilityRole="button"
               accessibilityLabel="닫기"
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           )}
         </View>
@@ -176,7 +181,6 @@ export default function AddActivitySheet({
           <>
             {shouldShowSearch(activities.length) && (
               <View style={styles.search}>
-                <MaterialIcons name="search" size={20} color={SoftPopColors.textSecondary} />
                 <TextInput
                   value={query}
                   onChangeText={setQuery}
@@ -188,7 +192,7 @@ export default function AddActivitySheet({
                 />
                 {query.length > 0 && (
                   <Pressable onPress={() => setQuery('')} style={styles.searchClear} accessibilityLabel="찾기 지우기">
-                    <MaterialIcons name="cancel" size={20} color={SoftPopColors.textSecondary} />
+                    <UiIcon name="cancel" size={20} color={SoftPopColors.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -203,12 +207,20 @@ export default function AddActivitySheet({
                     onPress={() => pick(a)}
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={a.name}
-                    style={[styles.chip, on && styles.chipOn]}
+                    style={[
+                      styles.chip,
+                      on
+                        ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                        : { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle },
+                    ]}
                   >
                     {on
-                      ? <MaterialIcons name="check-circle" size={20} color={SoftPopColors.white} />
-                      : <ActivityIcon activity={a} size={28} />}
-                    <Text style={[styles.chipText, on && styles.chipTextOn]} numberOfLines={1}>{a.name}</Text>
+                      ? <UiIcon name="check" size={16} color="#FFFFFF" />
+                      : <ActivityIcon activity={a} size={28} 
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(a.category, tokens).ink}
+                    />}
+                    <Text style={[styles.chipText, { color: on ? '#FFFFFF' : tokens.text.primary }]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
                 );
               })}
@@ -227,8 +239,8 @@ export default function AddActivitySheet({
               <Step icon="add" label="10분 뒤로" onPress={() => moveStart(TIME_STEP_MIN)} />
             </View>
             <View style={styles.hourRow}>
-              <Pressable style={styles.hourBtn} onPress={() => moveStart(-STEP_HOUR)}><Text style={styles.hourText}>1시간 앞</Text></Pressable>
-              <Pressable style={styles.hourBtn} onPress={() => moveStart(STEP_HOUR)}><Text style={styles.hourText}>1시간 뒤</Text></Pressable>
+              <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(-STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 앞</Text></Pressable>
+              <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 뒤</Text></Pressable>
             </View>
           </View>
           <View style={styles.col}>
@@ -250,9 +262,15 @@ export default function AddActivitySheet({
                   key={o.t}
                   onPress={() => setWeekdays(o.k)}
                   accessibilityState={{ selected: weekdays === o.k }}
-                  style={[styles.segBtn, weekdays === o.k && styles.segOn]}
+                  style={[
+                    styles.segBtn,
+                    weekdays === o.k
+                      ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                      : { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle },
+                  ]}
                 >
-                  <Text style={[styles.segText, weekdays === o.k && styles.chipTextOn]}>{o.t}</Text>
+                  {weekdays === o.k ? <UiIcon name="check" size={16} color="#FFFFFF" /> : null}
+                  <Text style={[styles.segText, { color: weekdays === o.k ? '#FFFFFF' : tokens.text.primary }]}>{o.t}</Text>
                 </Pressable>
               ))}
             </View>
@@ -263,7 +281,7 @@ export default function AddActivitySheet({
           <Text style={styles.okText}>{formatRange(fromMinutes(start), result.endTime)}에 넣어요</Text>
         ) : (
           <View style={styles.warn}>
-            <MaterialIcons name="error-outline" size={20} color={SoftPopColors.error} />
+            <UiIcon name="error-outline" size={20} color={SoftPopColors.error} />
             <Text style={styles.warnText}>{result.message}</Text>
             {result.suggestion !== null && (
               <Pressable style={styles.fixBtn} onPress={() => setStart(result.suggestion as number)}>
@@ -299,13 +317,13 @@ export default function AddActivitySheet({
 
   if (embedded) return frame;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       {frame}
     </Modal>
   );
 }
 
-const font = { fontFamily: 'BMJUA' } as const;
+const font = { fontFamily: 'System' } as const;
 const styles = StyleSheet.create({
   sheet: { gap: 8 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4, minHeight: MIN_TOUCH_TARGET },
@@ -317,7 +335,7 @@ const styles = StyleSheet.create({
   searchInput: { ...font, flex: 1, fontSize: 16, color: SoftPopColors.text, paddingVertical: 8 },
   searchClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   empty: { ...font, fontSize: 14, color: SoftPopColors.textSecondary, paddingVertical: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 2, borderColor: 'transparent' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 1, borderColor: 'transparent' },
   chipOn: { backgroundColor: SoftPopColors.primary, borderColor: SoftPopColors.text },
   chipText: { ...font, fontSize: 15, color: SoftPopColors.text, flexShrink: 1 },
   chipTextOn: { color: SoftPopColors.white },
@@ -330,11 +348,11 @@ const styles = StyleSheet.create({
   hourBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 12, borderWidth: 1, borderColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
   hourText: { ...font, fontSize: 13, color: SoftPopColors.textSecondary },
   segment: { flexDirection: 'row', gap: 8 },
-  segBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 14, backgroundColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
+  segBtn: { flex: 1, flexDirection: 'row', gap: 6, minHeight: MIN_TOUCH_TARGET, borderRadius: 14, borderWidth: 1, backgroundColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: SoftPopColors.secondary },
   segText: { ...font, fontSize: 15, color: SoftPopColors.text },
   okText: { ...font, fontSize: 15, color: SoftPopColors.success, textAlign: 'center', marginTop: 4 },
-  warn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, backgroundColor: '#FFF0F0', borderRadius: 14, padding: 10 },
+  warn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, backgroundColor: SoftPopColors.todaySurface, borderRadius: 12, padding: 8 },
   warnText: { ...font, fontSize: 14, color: SoftPopColors.error, flex: 1 },
   fixBtn: { minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 12, backgroundColor: SoftPopColors.white, borderWidth: 1, borderColor: SoftPopColors.error, justifyContent: 'center' },
   fixText: { ...font, fontSize: 14, color: SoftPopColors.error },

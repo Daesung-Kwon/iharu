@@ -4,20 +4,33 @@
  * Soft Pop 3D (Claymorphism) 디자인 적용
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform } from 'react-native';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform, Animated } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon as MaterialIcons } from '../components/icons/UiIcon';
+import NowMarker from '../components/NowMarker';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { useActivity } from '../contexts/ActivityContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import DraggableActivityCard from '../components/DraggableActivityCard';
 import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import ScheduleItemCard from '../components/ScheduleItemCard';
-import TimelineViewV2 from '../components/TimelineViewV2';
+import TimelineViewV2, { TIMELINE_TOP_PADDING } from '../components/TimelineViewV2';
 import { Activity } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
+import CollapsingHeaderBar, { HEADER_ELEVATION } from '../components/CollapsingHeaderBar';
+import {
+  PLAN_ACCESSORY_FADE_AT,
+  PLAN_LARGE_TITLE,
+  PLAN_TOMORROW_PREP_GAP,
+  planCollapseDistance,
+  planDragToastTop,
+  planHeaderMetrics,
+  planTitleLine,
+} from './planHeader';
 import { isToday } from '../utils/statsUtils';
 import { toLocalDateString } from '../utils/dateUtils';
 import {
@@ -33,7 +46,7 @@ import AddActivitySheet from '../components/AddActivitySheet';
 import { useNavigation } from '@react-navigation/native';
 import { openTomorrow } from '../utils/openTomorrow';
 
-const SELECT_INSTRUCTION = '활동을 길게 누른 뒤 시간을 탭하세요';
+const SELECT_INSTRUCTION = '시간을 탭하거나, 활동을 길게 눌러 골라요';
 const COMPACT_SELECT_INSTRUCTION = '활동을 탭한 뒤 시간을 탭하세요';
 const PAST_EMPTY_TITLE = '일정이 없었어요';
 const PAST_EMPTY_MESSAGE = '지난 날은 바꿀 수 없어요';
@@ -47,7 +60,7 @@ function PhoneEmpty({
   isSmallPhone,
   children,
 }: {
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
   title: string;
   message: string;
   isSmallPhone: boolean;
@@ -71,6 +84,28 @@ function PhoneEmpty({
   );
 }
 
+/** 「내일 준비」 action. Its own row under the date navigation, so it never reads as a date chip. */
+function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align?: 'end' | 'inline' }) {
+  return (
+    <View style={[
+      styles.tomorrowPrepRow,
+      align === 'end' && styles.tomorrowPrepRowEnd,
+      align === 'inline' && styles.tomorrowPrepRowInline,
+    ]}>
+      <Pressable
+        testID="plan-tomorrow-chip"
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="내일 준비 열기"
+        style={({ pressed }) => [styles.tomorrowPrepButton, pressed && styles.dateButtonPressed]}
+      >
+        <MaterialIcons name="event-available" size={18} color={BrandAccent.text} />
+        <Text style={styles.tomorrowPrepText}>내일 준비</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function PlanScheduleScreen() {
   const {
     width,
@@ -79,10 +114,13 @@ export default function PlanScheduleScreen() {
     space,
     titleSize,
     tabBarOffset,
+    tabBarChrome,
     scrollEndPadding,
     cardRadius,
     isSmallPhone,
+    cardPad,
   } = useLayout();
+  const { tokens } = useDesignTheme();
   const clayShadow = getClayShadow(isCompact);
   const { activities } = useActivity();
   const {
@@ -98,6 +136,8 @@ export default function PlanScheduleScreen() {
   const [viewMode, setViewMode] = useState<'summary' | 'timeline'>('timeline');
   const [draggingActivity, setDraggingActivity] = useState<Activity | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Slot time (minutes) the add sheet opens with; null = the sheet's own default. */
+  const [sheetStart, setSheetStart] = useState<number | null>(null);
   const navigation = useNavigation();
 
   const currentSchedule = getScheduleForDate(selectedDate);
@@ -105,6 +145,40 @@ export default function PlanScheduleScreen() {
   // Past days are read-only, like the Today tab. Today itself (even items
   // whose time has passed) and future days stay editable.
   const canEdit = isPlanDayEditable(selectedDate);
+  const showPastNotice = !canEdit;
+  const headerMetrics = planHeaderMetrics({
+    isPhone: isCompact,
+    space,
+    cardPad,
+    cardRadius,
+    titleSize,
+    showPastNotice,
+  });
+  const collapse = useCollapsingHeader({
+    distance: headerMetrics.collapses ? planCollapseDistance(headerMetrics) : 1,
+    fadeAt: headerMetrics.accessoryHeight > 0 ? PLAN_ACCESSORY_FADE_AT : undefined,
+    snapLayout: false,
+  });
+  const headerOffset = useMemo(
+    () => collapse.heightProgress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [
+        headerMetrics.insetTop + headerMetrics.expandedHeight,
+        headerMetrics.insetTop + headerMetrics.compactHeight,
+      ],
+    }),
+    [
+      collapse.heightProgress,
+      headerMetrics.insetTop,
+      headerMetrics.expandedHeight,
+      headerMetrics.compactHeight,
+    ],
+  );
+  const [headerBottom, setHeaderBottom] = useState(0);
+  const onHeaderLayout = useCallback((height: number, y = 0) => {
+    const next = Math.round(y + height);
+    setHeaderBottom((prev) => (prev === next ? prev : next));
+  }, []);
 
   useEffect(() => {
     if (!canEdit) {
@@ -133,10 +207,11 @@ export default function PlanScheduleScreen() {
   const pickerActivities = useMemo(() => orderByUsage(activities, schedules), [activities, schedules]);
 
   const openTomorrowPrep = () => {
-    // Focus Today first, then open the sheet Today registered.
+    // Today hosts the sheet (the only seal path) and an inactive tab cannot present
+    // a Modal, so focus Today for the sheet; closing it brings the user back to 계획.
     // Do not move the plan tab's selected date, and do not seal from here.
     navigation.navigate('Today' as never);
-    openTomorrow();
+    openTomorrow({ returnTo: 'PlanSchedule' });
   };
 
   const handleDateChange = (direction: 'prev' | 'next') => {
@@ -202,8 +277,16 @@ export default function PlanScheduleScreen() {
         ]
       );
     } else {
-      Alert.alert('안내', isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
+      // Nothing picked yet: open the activity picker at this slot's time (no dead-end alert).
+      const [h, m] = time.split(':').map(Number);
+      setSheetStart(h * 60 + m);
+      setSheetOpen(true);
     }
+  };
+
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setSheetStart(null);
   };
 
   const handleCancelDrag = () => {
@@ -221,7 +304,7 @@ export default function PlanScheduleScreen() {
     ? '원하는 시간을 탭하세요'
     : (isCompact ? COMPACT_SELECT_INSTRUCTION : SELECT_INSTRUCTION);
 
-  const dateButtonSize = isCompact ? 44 : 56;
+  const dateButtonSize = isCompact ? 44 : 48;
 
   const renderActivityCards = (variant: 'list' | 'chip') => (
     activities.map((activity) => (
@@ -279,6 +362,8 @@ export default function PlanScheduleScreen() {
               if (draggingActivity) {
                 addScheduleItem(selectedDate, draggingActivity, '09:00');
                 setDraggingActivity(null);
+              } else {
+                setSheetOpen(true);
               }
             }}
           >
@@ -292,8 +377,8 @@ export default function PlanScheduleScreen() {
               draggingActivity && styles.dropZoneTextActive
             ]}>
               {draggingActivity
-                ? `${draggingActivity.name}을(를) 추가하려면 여기를 탭하세요`
-                : '활동을 길게 누른 뒤 여기를 탭하세요'
+                ? `「${draggingActivity.name}」 넣으려면 여기를 탭하세요`
+                : '+ 활동 추가'
               }
             </Text>
           </Pressable>
@@ -302,7 +387,7 @@ export default function PlanScheduleScreen() {
             style={styles.scheduleItemsList}
             contentContainerStyle={[
               styles.scheduleItemsListContent,
-              { paddingBottom: scrollEndPadding },
+              { paddingBottom: space },
             ]}
             showsVerticalScrollIndicator={false}
           >
@@ -324,7 +409,7 @@ export default function PlanScheduleScreen() {
         onRemoveItem={removeItem}
         readOnly={!canEdit}
         draggingActivity={draggingActivity}
-        contentPaddingBottom={scrollEndPadding}
+        contentPaddingBottom={space}
         showNowLine={isToday(toLocalDateString(selectedDate))}
         initialScrollTime={isToday(toLocalDateString(selectedDate)) ? undefined : '07:00'}
       />
@@ -337,13 +422,13 @@ export default function PlanScheduleScreen() {
         <View style={[
           styles.draggingIndicator,
           {
-            top: isCompact ? 72 : 120,
+            top: planDragToastTop(headerBottom || headerMetrics.insetTop + headerMetrics.expandedHeight),
             left: Math.max(20, (width - Math.min(width - 40, 400)) / 2),
             width: Math.min(width - 40, 400),
           }
         ]}>
           <Text style={styles.draggingText}>
-            {draggingActivity.name}을(를) 타임라인에서 탭하세요
+            「{draggingActivity.name}」 넣을 시간을 탭하세요
           </Text>
           <Pressable
             style={({ pressed }) => [
@@ -361,24 +446,32 @@ export default function PlanScheduleScreen() {
         </View>
       )}
 
-      <View style={[
-        styles.header,
-        clayShadow,
-        {
-          padding: space,
-          paddingBottom: isCompact ? 12 : 20,
-          marginHorizontal: space,
-          marginTop: space,
-          borderRadius: cardRadius,
-        },
-      ]}>
-        <Text style={[
-          styles.title,
-          { fontSize: titleSize, lineHeight: titleSize + 8 },
-        ]}>
-          일정 만들기
-        </Text>
-        <View style={styles.dateSelector}>
+      {isCompact ? (
+        <View style={styles.phoneHeaderHost} pointerEvents="box-none">
+        <CollapsingHeaderBar
+          testID="plan-header"
+          metrics={headerMetrics}
+          expandedHeight={headerMetrics.expandedHeight}
+          accessoryHeight={headerMetrics.accessoryHeight}
+          shadow={clayShadow}
+          heightProgress={collapse.heightProgress}
+          motionProgress={collapse.motionProgress}
+          compactActive={collapse.compactActive}
+          faded={collapse.faded}
+          onBarLayout={(height) => onHeaderLayout(height)}
+          large={(
+            <Text
+              testID="plan-header-title"
+              accessibilityRole={collapse.compactActive ? undefined : 'header'}
+              numberOfLines={1}
+              style={[styles.title, styles.titleInline, { fontSize: titleSize, lineHeight: planTitleLine(titleSize) }]}
+            >
+              {PLAN_LARGE_TITLE}
+            </Text>
+          )}
+          body={(
+            <>
+            <View style={styles.dateSelector}>
           <Pressable
             style={({ pressed }) => [
               styles.dateButton,
@@ -395,22 +488,13 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
           <View style={styles.dateLabel}>
-            <Text style={[styles.dateText, isCompact && styles.dateTextCompact]}>
+            <Text numberOfLines={1} style={[styles.dateText, isCompact && styles.dateTextCompact]}>
               {selectedDate.toLocaleDateString('ko-KR', {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
               })}
             </Text>
-            <Pressable
-              testID="plan-tomorrow-chip"
-              onPress={openTomorrowPrep}
-              accessibilityRole="button"
-              accessibilityLabel="내일"
-              style={({ pressed }) => [styles.tomorrowChip, pressed && styles.dateButtonPressed]}
-            >
-              <Text style={styles.tomorrowChipText}>내일</Text>
-            </Pressable>
           </View>
           <Pressable
             style={({ pressed }) => [
@@ -428,10 +512,100 @@ export default function PlanScheduleScreen() {
             />
           </Pressable>
         </View>
-      </View>
+        <PlanTomorrowPrepButton onPress={openTomorrowPrep} />
+          </>
+          )}
+          accessory={showPastNotice ? (
+            <View style={styles.pastNotice}>
+              <MaterialIcons name="lock-outline" size={18} color={SoftPopColors.textSecondary} />
+              <Text style={styles.pastNoticeText} numberOfLines={1}>{PAST_DAY_NOTICE}</Text>
+              {scheduleItems.length > 0 ? (
+                <Pressable
+                  style={({ pressed }) => [styles.pastNoticeAction, pressed && styles.dateButtonPressed]}
+                  onPress={handleCopyToToday}
+                  accessibilityLabel="이 일정을 오늘로 복사"
+                >
+                  <MaterialIcons name="content-copy" size={16} color={SoftPopColors.primary} />
+                  <Text style={styles.pastNoticeActionText}>오늘로 복사</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={({ pressed }) => [styles.pastNoticeAction, pressed && styles.dateButtonPressed]}
+                  onPress={() => setSelectedDate(new Date())}
+                  accessibilityLabel="오늘로 이동"
+                >
+                  <Text style={styles.pastNoticeActionText}>오늘로 가기</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : undefined}
+        />
+        </View>
+      ) : (
+        // Full width on purpose: this row spans the two panels, not the 720pt column.
+        <View
+          testID="plan-header"
+          onLayout={(event) => onHeaderLayout(event.nativeEvent.layout.height, event.nativeEvent.layout.y)}
+          style={[
+            styles.header,
+            styles.headerInline,
+            clayShadow,
+            {
+              marginHorizontal: space,
+              marginTop: space,
+              paddingHorizontal: space,
+              borderRadius: cardRadius,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[styles.title, styles.titleInline, { flex: 1, fontSize: titleSize, lineHeight: planTitleLine(titleSize) }]}
+          >
+            {PLAN_LARGE_TITLE}
+          </Text>
+          <View style={styles.tabletDateColumn}>
+          <View style={styles.dateSelector}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.dateButton,
+                { width: dateButtonSize, height: dateButtonSize, borderRadius: dateButtonSize / 2 },
+                pressed && styles.dateButtonPressed,
+              ]}
+              onPress={() => handleDateChange('prev')}
+              accessibilityLabel="이전 날짜"
+            >
+              <MaterialIcons name="chevron-left" size={24} color={SoftPopColors.text} />
+            </Pressable>
+            <View style={styles.dateLabel}>
+              <Text numberOfLines={1} style={[styles.dateText, isCompact && styles.dateTextCompact]}>
+                {selectedDate.toLocaleDateString('ko-KR', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </Text>
+            </View>
+            <Pressable
+              style={({ pressed }) => [
+                styles.dateButton,
+                { width: dateButtonSize, height: dateButtonSize, borderRadius: dateButtonSize / 2 },
+                pressed && styles.dateButtonPressed,
+              ]}
+              onPress={() => handleDateChange('next')}
+              accessibilityLabel="다음 날짜"
+            >
+              <MaterialIcons name="chevron-right" size={24} color={SoftPopColors.text} />
+            </Pressable>
+          </View>
+          <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="inline" />
+          </View>
+        </View>
+      )}
 
-      {!canEdit && (
-        <View style={[styles.pastNotice, { marginHorizontal: space, marginTop: isCompact ? 8 : space }]}>
+      {!isCompact && !canEdit && (
+        <View style={[styles.pastNotice, { marginHorizontal: space, marginTop: space }]}>
           <MaterialIcons name="lock-outline" size={18} color={SoftPopColors.textSecondary} />
           <Text style={styles.pastNoticeText} numberOfLines={1}>{PAST_DAY_NOTICE}</Text>
           {scheduleItems.length > 0 ? (
@@ -458,7 +632,7 @@ export default function PlanScheduleScreen() {
       {isCompact ? (
         // Phones: time-ordered list + "+ 추가" sheet (no slot grid, so no partly covered dead slots).
         // Header with '+ 추가' is pinned above the scroll so it stays reachable with many items.
-        <View style={{ flex: 1 }}>
+        <Animated.View style={{ flex: 1, marginTop: headerOffset }}>
             <View style={[styles.panelHeader, styles.phonePinnedHeader, { marginHorizontal: space }]}>
               <Text style={styles.panelTitle}>
                 {scheduleItems.length > 0 ? `일정 ${scheduleItems.length}개, ${totalMinutes}분` : '일정표'}
@@ -478,7 +652,7 @@ export default function PlanScheduleScreen() {
                   <Text style={styles.deleteAllText}>모두 삭제</Text>
                 </Pressable>
                 <Pressable
-                  style={({ pressed }) => [styles.phoneHeaderAdd, pressed && styles.dateButtonPressed]}
+                  style={({ pressed }) => [styles.phoneHeaderAdd, { backgroundColor: tokens.action.primary }, pressed && { opacity: 0.85 }]}
                   onPress={() => setSheetOpen(true)}
                   accessibilityLabel="활동 추가"
                 >
@@ -488,14 +662,19 @@ export default function PlanScheduleScreen() {
                 </View>
               )}
             </View>
-        <ScrollView
+        <Animated.ScrollView
+          ref={collapse.scrollRef}
           style={styles.contentCompact}
           contentContainerStyle={[
             styles.contentCompactInner,
             { paddingHorizontal: space, gap: 12, paddingBottom: scrollEndPadding },
           ]}
+          onScroll={collapse.onScroll}
+          onScrollEndDrag={collapse.onScrollEndDrag}
+          onMomentumScrollEnd={collapse.onMomentumScrollEnd}
+          scrollEventThrottle={collapse.scrollEventThrottle}
         >
-          <View style={[styles.schedulePanel, styles.schedulePanelCompact, { padding: space }]}>
+          <View style={[styles.schedulePanel, styles.schedulePanelCompact, { padding: 0, backgroundColor: 'transparent', borderWidth: 0, elevation: 0, shadowOpacity: 0 }]}>
             {scheduleItems.length === 0 && !canEdit ? (
               <PhoneEmpty
                 icon="event-busy"
@@ -511,7 +690,7 @@ export default function PlanScheduleScreen() {
                 isSmallPhone={isSmallPhone}
               >
                 <Pressable
-                  style={({ pressed }) => [styles.phoneAddButton, pressed && styles.dateButtonPressed]}
+                  style={({ pressed }) => [styles.phoneAddButton, { backgroundColor: tokens.action.primary, borderRadius: 12 }, pressed && { opacity: 0.85 }]}
                   onPress={() => setSheetOpen(true)}
                   accessibilityLabel="첫 활동 추가"
                 >
@@ -521,30 +700,38 @@ export default function PlanScheduleScreen() {
               </PhoneEmpty>
             ) : (
               <View style={styles.phoneList}>
-                {sortByStart(scheduleItems).map((item) => (
-                  <ScheduleItemCard
-                    key={item.id}
-                    scheduleItem={item}
-                    onRemove={removeItem && (() => removeItem(item.id))}
-                  />
-                ))}
+                {(() => {
+                  const ordered = sortByStart(scheduleItems);
+                  const nowMin = isToday(toLocalDateString(selectedDate))
+                    ? new Date().getHours() * 60 + new Date().getMinutes()
+                    : null;
+                  let placed = nowMin == null;
+                  return ordered.flatMap((item) => {
+                    const start = Number(item.startTime.slice(0, 2)) * 60 + Number(item.startTime.slice(3, 5));
+                    const nodes = [];
+                    if (!placed && nowMin != null && start > nowMin) {
+                      placed = true;
+                      nodes.push(<NowMarker key="now-marker" minutes={nowMin} />);
+                    }
+                    nodes.push(
+                      <ScheduleItemCard
+                        key={item.id}
+                        scheduleItem={item}
+                        onRemove={removeItem && (() => removeItem(item.id))}
+                      />,
+                    );
+                    return nodes;
+                  }).concat(!placed && nowMin != null ? [<NowMarker key="now-marker-end" minutes={nowMin} />] : []);
+                })()}
               </View>
             )}
           </View>
-          <AddActivitySheet
-            visible={sheetOpen}
-            activities={pickerActivities}
-            items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
-            nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
-            onClose={() => setSheetOpen(false)}
-            onSave={saveFromSheet}
-            onManageActivities={() => { setSheetOpen(false); navigation.navigate('Activities' as never); }}
-          />
-        </ScrollView>
-        </View>
+        </Animated.ScrollView>
+        </Animated.View>
       ) : (
-        <View style={[styles.content, { padding: space, gap: space }]}>
-          <View style={[styles.activityListPanel, { padding: 24 }]}>
+        // Bottom padding keeps both panels above the floating tab bar.
+        <View style={[styles.content, { padding: space, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
+          <View style={[styles.activityListPanel, { padding: 24 }, tokens.id === 'kids' && styles.kidsFlatPanel]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
                 name="list"
@@ -555,6 +742,7 @@ export default function PlanScheduleScreen() {
             </View>
             <ScrollView
               style={styles.activityList}
+              contentContainerStyle={{ paddingBottom: space }}
               showsVerticalScrollIndicator={false}
             >
               {activities.length === 0 ? (
@@ -587,7 +775,7 @@ export default function PlanScheduleScreen() {
                       {!canEdit
                         ? PAST_DAY_NOTICE
                         : draggingActivity
-                        ? '타임라인에서 원하는 시간을 탭하세요!'
+                        ? '타임라인에서 시간을 탭하세요'
                         : SELECT_INSTRUCTION}
                     </Text>
                   </View>
@@ -604,8 +792,8 @@ export default function PlanScheduleScreen() {
             </ScrollView>
           </View>
 
-          <View style={styles.schedulePanel}>
-            <View style={styles.panelHeader}>
+          <View style={[styles.schedulePanel, tokens.id === 'kids' && styles.kidsFlatPanel]}>
+            <View style={[styles.panelHeader, { backgroundColor: tokens.bg.canvas, zIndex: 2 }]}>
               <MaterialIcons
                 name="calendar-today"
                 size={28}
@@ -668,15 +856,43 @@ export default function PlanScheduleScreen() {
                 </Pressable>
               </View>
             </View>
-            {renderScheduleBody()}
+            <View style={{ flex: 1, overflow: 'hidden' }}>
+              {renderScheduleBody()}
+              {viewMode === 'timeline' && (
+                <>
+                  {/* Fully opaque strip under the 일정표 header, taller than the old 12pt strip plus fade, so scrolled-past rows never show through. */}
+                  <View
+                    pointerEvents="none"
+                    testID="plan-header-mask"
+                    style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TIMELINE_TOP_PADDING + 24, backgroundColor: tokens.bg.canvas }}
+                  />
+                </>
+              )}
+            </View>
           </View>
         </View>
       )}
+      <AddActivitySheet
+        visible={sheetOpen}
+        activities={pickerActivities}
+        items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
+        nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
+        startSeed={sheetStart}
+        onClose={closeSheet}
+        onSave={saveFromSheet}
+        onManageActivities={() => { closeSheet(); navigation.navigate('Activities' as never); }}
+      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
+  // In-flow, zero height: the absolute bar then starts below the safe-area padding.
+  phoneHeaderHost: {
+    height: 0,
+    zIndex: 2,
+    elevation: HEADER_ELEVATION,
+  },
   container: {
     flex: 1,
     backgroundColor: SoftPopColors.background,
@@ -688,28 +904,28 @@ const styles = StyleSheet.create({
     padding: 32,
     paddingBottom: 20,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     marginBottom: 12,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   title: {
     fontSize: 32,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
     color: SoftPopColors.text,
     marginBottom: 20,
     lineHeight: 40,
-    fontFamily: 'BMJUA',
-  },
+      },
   dateSelector: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
     gap: 12,
   },
   dateButton: {
@@ -721,41 +937,71 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   dateButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   dateLabel: {
-    alignItems: 'center',
-    gap: 4,
-  },
-  tomorrowChip: {
-    minHeight: MIN_TOUCH_TARGET,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: BrandAccent.soft,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    flexShrink: 1,
   },
-  tomorrowChipText: {
-    fontSize: 14,
-    color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
+  // Tablet header is one row: title · ‹ date › · 내일 준비.
+  tabletDateColumn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  headerInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 0,
+    paddingVertical: 12,
+  },
+  titleInline: {
+    flexShrink: 1,
+    marginBottom: 0,
+  },
+  tomorrowPrepRow: {
+    alignItems: 'center',
+    marginTop: PLAN_TOMORROW_PREP_GAP,
+  },
+  tomorrowPrepRowEnd: {
+    alignItems: 'flex-end',
+  },
+  tomorrowPrepRowInline: {
+    marginTop: 0,
+  },
+  tomorrowPrepButton: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: BrandAccent.soft,
+  },
+  tomorrowPrepText: {
+    fontSize: 15,
+    color: BrandAccent.text,
   },
   dateText: {
     fontSize: 18,
     fontWeight: '600',
     color: SoftPopColors.text,
     paddingHorizontal: 12,
-    fontFamily: 'BMJUA',
-    flexShrink: 1,
+        flexShrink: 1,
     textAlign: 'center',
   },
   dateTextCompact: {
@@ -779,28 +1025,28 @@ const styles = StyleSheet.create({
   activityListPanel: {
     flex: 1,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 24,
     maxWidth: 400,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   activityChipsPanel: {
     flexShrink: 0,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   activityChipsContent: {
     gap: 8,
@@ -810,46 +1056,47 @@ const styles = StyleSheet.create({
   emptyChipsText: {
     fontSize: 14,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-    paddingVertical: 8,
+        paddingVertical: 8,
   },
   selectedChipBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     marginTop: 12,
     backgroundColor: SoftPopColors.primary,
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   selectedChipInfo: {
     flex: 1,
   },
   selectedChipLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: SoftPopColors.white,
     opacity: 0.85,
-    fontFamily: 'BMJUA',
-  },
+      },
   selectedChipName: {
     fontSize: 16,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   schedulePanel: {
     flex: 2,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 24,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
     minHeight: 0,
+  },
+  kidsFlatPanel: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   schedulePanelCompact: {
     flex: 1,
@@ -868,8 +1115,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     flex: 1,
-    fontFamily: 'BMJUA',
-  },
+      },
   viewModeButtons: {
     flexDirection: 'row',
     gap: 8,
@@ -887,46 +1133,43 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'ios' && {
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
+      shadowOpacity: 0,
       shadowRadius: 2,
     }),
   },
   viewModeButtonCompact: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 8,
     minHeight: MIN_TOUCH_TARGET,
   },
   viewModeButtonActive: {
-    backgroundColor: SoftPopColors.secondary,
+    backgroundColor: '#0F1419',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   viewModeButtonPressed: {
     transform: [{ translateY: 1 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 1,
-    elevation: 1,
+    elevation: 0,
   },
   viewModeButtonText: {
     fontSize: 16,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   viewModeButtonTextActive: {
-    color: SoftPopColors.text,
+    color: '#FFFFFF',
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   activityList: {
     flex: 1,
   },
   activityListContent: {
     paddingVertical: 8,
-    paddingBottom: 60,
   },
   activityCardsWrapper: {
     gap: 12,
@@ -935,7 +1178,7 @@ const styles = StyleSheet.create({
   instructionBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
@@ -944,22 +1187,21 @@ const styles = StyleSheet.create({
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   instructionBannerCompact: {
-    padding: 10,
+    padding: 8,
     marginBottom: 8,
   },
   instructionText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.primary,
     flex: 1,
     lineHeight: 20,
-    fontFamily: 'BMJUA',
-  },
+      },
   instructionTextCompact: {
     fontSize: 13,
     lineHeight: 18,
@@ -968,16 +1210,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingLeft: 14,
-    paddingRight: 6,
+    paddingLeft: 16,
+    paddingRight: 8,
     minHeight: 48,
     borderRadius: 16,
     backgroundColor: SoftPopColors.white,
   },
   pastNoticeText: {
     flex: 1,
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     color: SoftPopColors.textSecondary,
   },
   pastNoticeAction: {
@@ -986,12 +1227,13 @@ const styles = StyleSheet.create({
     gap: 4,
     minHeight: MIN_TOUCH_TARGET,
     paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: '#FFF0F0',
+    borderRadius: 12,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: '#868E96',
   },
   pastNoticeActionText: {
-    fontFamily: 'BMJUA',
-    fontSize: 14,
+        fontSize: 14,
     color: SoftPopColors.primary,
   },
   deleteAllButton: {
@@ -1001,54 +1243,53 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 20,
-    backgroundColor: '#FFF0F0',
+    borderRadius: 12,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: '#868E96',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   deleteAllButtonCompact: {
     minHeight: MIN_TOUCH_TARGET,
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     gap: 4,
   },
   deleteAllButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   deleteAllText: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '600',
     color: SoftPopColors.error,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyListState: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 56,
+    paddingVertical: 48,
   },
   emptyListTitle: {
     fontSize: 18,
     color: SoftPopColors.text,
     textAlign: 'center',
     marginTop: 16,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyListText: {
     fontSize: 15,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   summaryView: {
     flex: 1,
     minHeight: 0,
@@ -1062,16 +1303,16 @@ const styles = StyleSheet.create({
   statCard: {
     flex: 1,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 24,
     alignItems: 'center',
     borderWidth: 2,
     borderColor: SoftPopColors.white,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 0,
   },
   statCardCompact: {
     padding: 12,
@@ -1082,8 +1323,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: SoftPopColors.secondary,
     marginBottom: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   statNumberCompact: {
     fontSize: 28,
     marginBottom: 4,
@@ -1091,24 +1331,23 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 16,
     color: SoftPopColors.textSecondary,
-    fontWeight: '500',
-    fontFamily: 'BMJUA',
-  },
+    fontWeight: '600',
+      },
   dropZone: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: SoftPopColors.background,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
-    padding: 56,
+    padding: 48,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
   },
   dropZoneCompact: {
     padding: 24,
@@ -1120,25 +1359,22 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: SoftPopColors.text,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneHint: {
     fontSize: 16,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 8,
-    fontFamily: 'BMJUA',
-  },
+      },
   dropZoneText: {
     fontSize: 18,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
     marginTop: 20,
-    fontWeight: '500',
-    fontFamily: 'BMJUA',
-  },
+    fontWeight: '600',
+      },
   dropZoneActive: {
-    backgroundColor: '#FFF0F0',
+    backgroundColor: SoftPopColors.todaySurface,
     borderColor: SoftPopColors.primary,
     borderWidth: 4,
     borderStyle: 'solid',
@@ -1146,8 +1382,7 @@ const styles = StyleSheet.create({
   dropZoneTextActive: {
     color: SoftPopColors.primary,
     fontWeight: '700',
-    fontFamily: 'BMJUA',
-  },
+      },
   phonePinnedHeader: {
     marginTop: 8,
     marginBottom: 8,
@@ -1163,15 +1398,14 @@ const styles = StyleSheet.create({
     gap: 4,
     minHeight: 44,
     minWidth: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
+    paddingHorizontal: 16,
+    borderRadius: 12,
     backgroundColor: SoftPopColors.primary,
   },
   phoneHeaderAddText: {
     fontSize: 16,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneList: {
     gap: 12,
   },
@@ -1182,15 +1416,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   phoneEmptySmall: {
-    gap: 6,
+    gap: 8,
     paddingVertical: 24,
   },
   phoneEmptyTitle: {
     fontSize: 20,
     color: SoftPopColors.text,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneEmptyTitleSmall: {
     fontSize: 18,
   },
@@ -1199,8 +1432,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   phoneEmptyMessageSmall: {
     fontSize: 15,
     lineHeight: 20,
@@ -1209,37 +1441,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
     minHeight: 52,
     paddingHorizontal: 24,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: SoftPopColors.primary,
     alignSelf: 'stretch',
   },
   phoneAddText: {
     fontSize: 18,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   scheduleItemsList: {
     flex: 1,
   },
   scheduleItemsListContent: {
     paddingVertical: 8,
-    paddingBottom: 60,
+    paddingBottom: 48,
     gap: 12,
   },
   draggingIndicator: {
     position: 'absolute',
-    top: 120,
     backgroundColor: SoftPopColors.primary,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0,
     shadowRadius: 12,
-    elevation: 20,
+    elevation: 0,
     zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1252,8 +1482,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
     textAlign: 'center',
-    fontFamily: 'BMJUA',
-  },
+      },
   cancelDragButton: {
     width: 40,
     height: 40,

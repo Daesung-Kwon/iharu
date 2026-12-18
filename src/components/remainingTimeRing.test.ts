@@ -249,8 +249,8 @@ describe('TodayScheduleItem wiring', () => {
     const cardCompact = styleBlock(item, 'cardCompact');
     assert.equal(styleNumber(card, 'padding'), 20);
     assert.equal(styleNumber(card, 'minHeight'), 100);
-    assert.equal(styleNumber(cardCompact, 'padding'), 14);
+    assert.equal(styleNumber(cardCompact, 'padding'), 12);
     assert.equal(styleNumber(cardCompact, 'minHeight'), 80);
-    assert.equal(styleNumber(cardCompact, 'gap'), 10);
+    assert.equal(styleNumber(cardCompact, 'gap'), 8);
   });
 });

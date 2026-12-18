@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BrandAccent, SoftPopColors } from '../constants/theme';
+import { BrandAccent } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { Spacing, Typography } from '../constants/materialDesign';
 import { compactTitleIsPrimary, compactTitleOpacity, LARGE_TITLE_SCALE_END } from '../hooks/collapsingHeader';
@@ -13,6 +13,7 @@ import {
   TODAY_BUTTON_ICON,
   TODAY_COMPACT_TITLE,
   TODAY_HISTORY_TITLE,
+  TODAY_LANDSCAPE_EMPTY_BLOCK,
   TODAY_LARGE_TITLE,
   TODAY_SCROLLS_AWAY,
   TODAY_STICKY,
@@ -26,6 +27,7 @@ import {
   todayCompactTitle,
   todayCompletionColor,
   todayCompletionLabel,
+  todayFirstScreenRemainder,
   todayHeaderContentGap,
   todayHeaderPresentation,
   todayLargeTitle,
@@ -33,6 +35,8 @@ import {
   todayRestingContentTop,
   todayScrollContentMinHeight,
   todayShowsCompletion,
+  todayUsesWideAccessory,
+  todayWideAccessoryRowHeight,
   weekStripBlock,
   type TodayHeaderInput,
 } from './todayHeader';
@@ -76,12 +80,12 @@ function legacyExpanded(input: TodayHeaderInput): number {
     ? (input.isSmallPhone ? 14 : 10)
     : (input.isCompact ? 12 : 20);
   const line = input.titleSize + 8;
-  const title = input.isPhone
-    ? (input.showTodayButton ? Math.max(line, 44) : line)
-    : (input.showTodayButton ? Math.max(line + 8 + 24, 56) : line + 8 + 24);
+  // Every form factor keeps the date on one line beside the title.
+  const title = input.showTodayButton ? Math.max(line, 44) : line;
   const past = input.showPastBadge ? 12 + 12 + 16 : 0;
-  const picker = input.showDatePicker ? 20 + horizontalDatePickerHeight() : 0;
-  const week = weekStripBlock(input.isPhone, input.isSmallPhone);
+  // One full week strip on every Today layout (portrait tablet merged its date strip + summary row).
+  const picker = 0;
+  const week = weekStripBlock(true, input.isPhone && input.isSmallPhone);
   const promise = input.showPromise ? promiseBlock(input.isSmallPhone) : 0;
   return paddingTop + title + past + picker + week + promise + paddingBottom + 4;
 }
@@ -90,8 +94,8 @@ describe('today header stack stays the height it is now', () => {
   it('iPhone SE expanded card matches the current title + week + promise stack', () => {
     const viewingToday = inputFor(375, 667, { showPromise: true });
     const metrics = todayCollapsingMetrics(viewingToday);
-    const legacy = 12 + (20 + 8) + (6 + 44 + 4 + 52) + (12 + 24 + 20 + 18) + 14 + 4;
-    assert.equal(legacy, 238);
+    const legacy = 12 + (20 + 8) + (4 + 44 + 4 + 52) + (12 + 24 + 20 + 18) + 14 + 4;
+    assert.equal(legacy, 236);
     assert.equal(metrics.expandedHeight, legacy);
     assert.equal(metrics.expandedHeight, legacyExpanded(viewingToday));
     assert.ok(metrics.expandedHeight <= legacy);
@@ -130,6 +134,14 @@ describe('today header stack stays the height it is now', () => {
     assert.equal(metrics.expandedHeight - todayCollapsingMetrics(inputFor(375, 667, { showPromise: true })).expandedHeight, 16);
   });
 
+  it('iPad portrait title block is one line, like phone and landscape', () => {
+    const input = inputFor(820, 1180, { showPromise: false });
+    const metrics = todayCollapsingMetrics(input);
+    assert.equal(metrics.titleBlockHeight, input.titleSize + 8);
+    const withButton = todayCollapsingMetrics(inputFor(820, 1180, { showPromise: false, showTodayButton: true }));
+    assert.equal(withButton.titleBlockHeight, Math.max(input.titleSize + 8, 44));
+  });
+
   it('matches the current stack on Pro, iPad, and Android', () => {
     for (const device of DEVICES) {
       for (const showPromise of [false, true]) {
@@ -146,7 +158,7 @@ describe('today header stack stays the height it is now', () => {
     }
   });
 
-  it('sizes the iPad date picker from the picker padding and type, not a second header', () => {
+  it('iPad portrait Today reserves one full week strip, not the date picker plus summary row', () => {
     assert.equal(Spacing.md, 16);
     assert.equal(Spacing.xs, 4);
     assert.equal(Typography.caption.lineHeight, 16);
@@ -155,7 +167,35 @@ describe('today header stack stays the height it is now', () => {
     assert.equal(horizontalDatePickerHeight(), 16 * 2 + card);
     assert.equal(horizontalDatePickerHeight(), 112);
     const tablet = todayCollapsingMetrics(inputFor(820, 1180, { showPromise: false }));
-    assert.equal(tablet.accessoryHeight, 20 + 112 + weekStripBlock(false, false));
+    assert.equal(tablet.accessoryHeight, weekStripBlock(true, false));
+  });
+
+  it('lays the iPad landscape accessory on one row so the list fits the first screen', () => {
+    const portrait = todayCollapsingMetrics(inputFor(1180, 820, { showPromise: false, showBalance: true, showPastBadge: true }));
+    const landscape = inputFor(1180, 820, { isLandscape: true, showPromise: false, showBalance: true, showPastBadge: true });
+    assert.equal(todayUsesWideAccessory(landscape), true);
+    assert.equal(todayUsesWideAccessory(inputFor(820, 1180)), false);
+    assert.equal(todayUsesWideAccessory(inputFor(402, 874, { isLandscape: true })), false);
+    const metrics = todayCollapsingMetrics(landscape);
+    assert.equal(
+      metrics.accessoryHeight,
+      (12 + 12 + 16) + todayWideAccessoryRowHeight() + balanceLineBlock(),
+    );
+    assert.ok(metrics.expandedHeight < portrait.expandedHeight);
+    assert.ok(metrics.expandedHeight < 820 * 0.4, `header ${metrics.expandedHeight} is still half the window`);
+    const chrome = getTabBarChrome('tablet', 20, 'ios');
+    const remainder = todayFirstScreenRemainder({
+      windowHeight: 820,
+      topInset: 24,
+      bottomChrome: getBottomChrome(chrome.offset, 0),
+      space: landscape.space,
+      expandedHeight: metrics.expandedHeight,
+      listGap: metrics.listGap,
+    });
+    assert.ok(
+      remainder >= TODAY_LANDSCAPE_EMPTY_BLOCK,
+      `remainder ${remainder} < empty block ${TODAY_LANDSCAPE_EMPTY_BLOCK}`,
+    );
   });
 });
 
@@ -375,7 +415,7 @@ describe('today header render states', () => {
     assert.equal(todayCompletionLabel(72.4), '72%');
     assert.equal(todayCompletionLabel(Number.NaN), '0%');
     assert.equal(todayCompletionColor(72), BrandAccent.text);
-    assert.equal(todayCompletionColor(100), SoftPopColors.complete);
+    assert.equal(todayCompletionColor(100), BrandAccent.text);
     assert.equal(todayCompletionColor(Number.NaN), BrandAccent.text);
   });
 
@@ -410,6 +450,7 @@ describe('today header wiring', () => {
   it('the screen uses the collapsing hook and Activity does not', () => {
     const screen = read('src/screens/TodayScreen.tsx');
     const header = read('src/components/TodayCollapsingHeader.tsx');
+    const bar = read('src/components/CollapsingHeaderBar.tsx');
     const hook = read('src/hooks/useCollapsingHeader.ts');
     const activity = read('src/screens/ActivitiesScreen.tsx');
     for (const token of [
@@ -425,6 +466,9 @@ describe('today header wiring', () => {
       'scrollEndPadding',
       'contentInsetAdjustmentBehavior="never"',
       'TodayCollapsingHeader',
+      'columnMaxWidth={bodyColumn?.maxWidth}',
+      'todayWideColumnStyle()',
+      'remainingFirst(sortedItems)',
       'todayCompletionColor',
       'BrandAccent.text',
     ]) {
@@ -440,8 +484,14 @@ describe('today header wiring', () => {
     for (const token of [
       'stopRanges(LARGE_TITLE_OPACITY_STOPS)',
       'stopRanges(COMPACT_TITLE_OPACITY_STOPS)',
-      'stopRanges(TODAY_ACCESSORY_OPACITY_STOPS)',
       'LARGE_TITLE_SCALE_END',
+      'accessibilityElementsHidden',
+    ]) {
+      assert.ok(bar.includes(token), token);
+    }
+    assert.ok(header.includes('TODAY_ACCESSORY_OPACITY_STOPS'), 'today accessory stops');
+    assert.ok(bar.includes('accessoryStops'), 'bar fades the accessory from the stops it is given');
+    for (const token of [
       'accessibilityRole="header"',
       'accessibilityElementsHidden',
       'today-header-today',
@@ -458,15 +508,15 @@ describe('today header wiring', () => {
     assert.match(hook, /fadeAt/);
     assert.match(hook, /collapseProgress/);
     const nowElevation = Number(read('src/screens/TodayScreen.tsx').match(/currentActivityCard:[\s\S]*?elevation:\s*(\d+)/)?.[1]);
-    const headerElevation = Number(header.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
-    assert.equal(nowElevation, 8);
-    assert.ok(headerElevation > nowElevation);
+    const headerElevation = Number(bar.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
+    assert.equal(nowElevation, 0);
+    assert.equal(headerElevation, 0);
   });
 
   it('locks the week strip and promise heights the stack is measured from', () => {
     const week = read('src/components/WeekStrip.tsx');
     const promise = read('src/components/WeeklyPromiseCard.tsx');
-    assert.match(week, /containerFullDense:\s*\{[\s\S]*?marginTop:\s*6/);
+    assert.match(week, /containerFullDense:\s*\{[\s\S]*?marginTop:\s*4/);
     assert.match(week, /dayFullDense:\s*\{[\s\S]*?minHeight:\s*52/);
     assert.match(week, /dayFull:\s*\{[\s\S]*?minHeight:\s*56/);
     assert.match(week, /navButton:\s*\{[\s\S]*?height:\s*44/);
@@ -475,7 +525,7 @@ describe('today header wiring', () => {
     assert.match(promise, /lineHeight:\s*18/);
     assert.match(promise, /rowSmall:\s*\{[^}]*marginTop:\s*12/);
     assert.match(promise, /rowSmall:\s*\{[^}]*paddingVertical:\s*12/);
-    assert.equal(weekStripBlock(true, true), 6 + 44 + 4 + 52);
+    assert.equal(weekStripBlock(true, true), 4 + 44 + 4 + 52);
     assert.equal(promiseBlock(true), 12 + 24 + 38);
   });
 });

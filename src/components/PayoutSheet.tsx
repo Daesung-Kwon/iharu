@@ -6,9 +6,9 @@ import {
   Modal, View, Text, Pressable, StyleSheet, TextInput, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -61,6 +61,7 @@ export default function PayoutSheet({ visible, onClose, onSave }: Props) {
 
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
@@ -81,7 +82,7 @@ export default function PayoutSheet({ visible, onClose, onSave }: Props) {
               accessibilityLabel={REWARD_COPY.close}
               style={modalStyles.closeButton}
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
           <Text style={styles.label}>{REWARD_COPY.payoutAmount}</Text>
@@ -175,6 +176,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SoftPopColors.white,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
 });

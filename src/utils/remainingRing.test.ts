@@ -96,11 +96,11 @@ describe('clock parsing', () => {
 });
 
 describe('ring geometry', () => {
-  it('uses the coral progress token and the muted coral track', () => {
+  it('uses the primary progress token and the quiet track', () => {
     assert.equal(REMAINING_RING_PROGRESS, SoftPopColors.primary);
-    assert.equal(REMAINING_RING_PROGRESS, '#FF6B6B');
+    assert.equal(REMAINING_RING_PROGRESS, '#0F1419');
     assert.equal(REMAINING_RING_TRACK, BrandAccent.soft);
-    assert.equal(REMAINING_RING_TRACK, '#FFEDEA');
+    assert.equal(REMAINING_RING_TRACK, '#E3E5E5');
     assert.notEqual(REMAINING_RING_PROGRESS, REMAINING_RING_TRACK);
   });
 

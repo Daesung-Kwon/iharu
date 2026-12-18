@@ -135,3 +135,24 @@ export const formatRemainingTime = (minutes: number): string => {
   }
 };
 
+export type RemainingTimePart = { text: string; bold: boolean };
+
+/** Same text as formatRemainingTime, split so only the numbers can be bold. */
+export const formatRemainingTimeParts = (minutes: number): RemainingTimePart[] => {
+  if (minutes < 0) return [{ text: '시간 지남', bold: false }];
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) {
+    return [
+      { text: String(hours), bold: true },
+      { text: '시간 ', bold: false },
+      { text: String(mins), bold: true },
+      { text: '분 남음', bold: false },
+    ];
+  }
+  if (hours > 0) {
+    return [{ text: String(hours), bold: true }, { text: '시간 남음', bold: false }];
+  }
+  return [{ text: String(mins), bold: true }, { text: '분 남음', bold: false }];
+};
+

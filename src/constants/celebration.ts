@@ -3,8 +3,8 @@
 export const CELEBRATION_MASCOT_SIZE = 120;
 
 export const CELEBRATION_COPY = {
-  title: '완벽해요!',
-  message: '오늘의 모든 일정을 완료했어요!',
-  sub: '정말 수고했어요! 내일도 화이팅!',
+  title: '완벽해요',
+  message: '오늘의 모든 일정을 완료했어요',
+  sub: '정말 수고했어요. 내일도 함께해요',
   confirm: '확인',
 } as const;

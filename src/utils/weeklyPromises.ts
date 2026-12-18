@@ -138,8 +138,8 @@ export function weekResultCopy(rs: readonly WeeklyResult[]): { title: string; bo
   const won = rs.filter(r => r.achieved);
   const body = `${daysLine(rs[0])} (${Math.round(rs[0].rate)}%)`;
   return won.length > 0
-    ? { title: '지난주 약속을 지켰어요!', body, footer: `약속한 보상: ${won.map(r => r.reward).join(', ')}`, achieved: true }
-    : { title: '지난주 결과예요', body, footer: '목표에는 닿지 못했어요. 이번 주에 다시 해 봐요!', achieved: false };
+    ? { title: '지난주 약속을 지켰어요', body, footer: `약속한 보상: ${won.map(r => r.reward).join(', ')}`, achieved: true }
+    : { title: '지난주 결과예요', body, footer: '목표에는 닿지 못했어요. 이번 주에 다시 해 봐요', achieved: false };
 }
 
 /* ── Parent row/list copy ─────────────────────────────────────────────── */

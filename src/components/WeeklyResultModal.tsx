@@ -1,10 +1,10 @@
 /** One-time weekly result moment, shown after a week ends. Gentle either way. */
 import React from 'react';
 import { View, Text, StyleSheet, Modal, Pressable, Platform } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { SoftPopColors } from '../constants/theme';
 import ModalBackdrop from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { WeeklyResult } from '../utils/weeklyPromise';
 import { weekResultCopy } from '../utils/weeklyPromises';
 
@@ -12,13 +12,13 @@ export default function WeeklyResultModal({ results, onClose }: { results: Weekl
   const copy = weekResultCopy(results);
   const result = copy;
   return (
-    <Modal visible={!!copy} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={!!copy} transparent animationType="fade" supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={onClose}>
       <View style={modalStyles.dialogOverlay}>
         <ModalBackdrop onPress={onClose} />
         {result && copy && (
           <View style={[modalStyles.dialog, styles.box]} accessibilityViewIsModal>
             <View style={[styles.badge, { backgroundColor: result.achieved ? SoftPopColors.completeSurface : SoftPopColors.todaySurface }]}>
-              <MaterialIcons
+              <UiIcon
                 name={result.achieved ? 'emoji-events' : 'favorite'}
                 size={44}
                 color={result.achieved ? SoftPopColors.secondary : SoftPopColors.today}
@@ -41,16 +41,16 @@ export default function WeeklyResultModal({ results, onClose }: { results: Weekl
   );
 }
 
-const bold = Platform.OS === 'android' ? 'normal' : '700';
+const bold = '700';
 const styles = StyleSheet.create({
   box: { alignItems: 'center', paddingVertical: 28, maxWidth: 360 },
   badge: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
   title: {
-    marginTop: 14, fontSize: 24, lineHeight: 32, fontFamily: 'BMJUA', fontWeight: bold,
+    marginTop: 14, fontSize: 24, lineHeight: 32, fontFamily: 'System', fontWeight: bold,
     color: SoftPopColors.text, textAlign: 'center',
   },
   body: {
-    marginTop: 8, fontSize: 18, lineHeight: 26, fontFamily: 'BMJUA', fontWeight: bold,
+    marginTop: 8, fontSize: 18, lineHeight: 26, fontFamily: 'System', fontWeight: bold,
     color: SoftPopColors.text, textAlign: 'center',
   },
   footer: {
@@ -61,5 +61,5 @@ const styles = StyleSheet.create({
     paddingVertical: 14, minWidth: 140, alignItems: 'center',
   },
   buttonPressed: { opacity: 0.85 },
-  buttonText: { fontSize: 18, fontFamily: 'BMJUA', fontWeight: bold, color: SoftPopColors.white },
+  buttonText: { fontSize: 18, fontFamily: 'System', fontWeight: bold, color: SoftPopColors.white },
 });

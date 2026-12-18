@@ -11,18 +11,18 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Activity, MainTabParamList } from '../types';
 import ScreenContainer from '../components/ScreenContainer';
 import { confirmCopyToToday } from '../utils/planActions';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon as MaterialIcons } from '../components/icons/UiIcon';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import TodayScheduleItem from '../components/TodayScheduleItem';
 import CelebrationModal from '../components/CelebrationModal';
-import HorizontalDatePicker from '../components/HorizontalDatePicker';
 import WeekStrip from '../components/WeekStrip';
 import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
 import TomorrowSheet from '../components/TomorrowSheet';
 import AddActivitySheet from '../components/AddActivitySheet';
 import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
 import { useActivity } from '../contexts/ActivityContext';
-import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTime } from '../utils/timeUtils';
+import { getItemStatus, getNextActivity, getCurrentActivity, getMinutesUntil, formatRemainingTimeParts } from '../utils/timeUtils';
 import { calculateDayStats, isToday, isPast, isFuture } from '../utils/statsUtils';
 import { parseLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import { playCompleteFeedback } from '../utils/feedback';
@@ -32,11 +32,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { KEYS } from '../services/storageKeys';
 import { getLockedItemToast, getUndoStatus, planToggleComplete } from '../utils/completionLogic';
 import ActivityIcon from '../components/ActivityIcon';
-import IconTile from '../components/IconTile';
-import { uiGlyph } from '../constants/activityIcons';
+import { activityMarker } from '../constants/designTokens';
+import { IhIcon } from '../components/icons/IhIcon';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
-import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { contentColumnStyle, getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
@@ -44,7 +45,6 @@ import {
   BALANCE_LINE_HEIGHT,
   BALANCE_LINE_MARGIN,
   TODAY_ACCESSORY_FADE_AT,
-  TODAY_DATE_PICKER_MARGIN_TOP,
   todayCollapseDistance,
   todayCollapsingMetrics,
   todayCompactTitle,
@@ -55,6 +55,7 @@ import {
   todayListPadding,
   todayScrollContentMinHeight,
   todayShowsCompletion,
+  todayUsesWideAccessory,
 } from './todayHeader';
 import {
   getNotificationPermissionStatus,
@@ -69,7 +70,9 @@ import {
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
 import { isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
-import { registerOpenTomorrow } from '../utils/openTomorrow';
+import { registerOpenTomorrow, takeTomorrowReturn } from '../utils/openTomorrow';
+import { remainingFirst } from '../utils/todayOrder';
+import { todayWideColumnStyle } from './todayHeader';
 import {
   guardPlanClock,
   prepSheetHost,
@@ -115,8 +118,8 @@ export default function TodayScreen() {
     isLandscape,
     space,
     titleSize,
-    dateCardWidth,
     tabBarOffset,
+    tabBarChrome,
     scrollEndPadding,
     insets,
     cardPad,
@@ -125,6 +128,7 @@ export default function TodayScreen() {
     isSmallPhone,
     showDatePicker,
   } = useLayout();
+  const { tokens } = useDesignTheme();
   const clayShadow = getClayShadow(isCompact);
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
   const {
@@ -175,6 +179,16 @@ export default function TodayScreen() {
   const tomorrowLiveRef = useRef<{ activityId?: string; activity?: { id?: string } }[]>([]);
   const openTomorrowRef = useRef<() => void>(() => {});
   useEffect(() => registerOpenTomorrow(() => openTomorrowRef.current()), []);
+  // Opened from 계획: closing the sheet takes the user straight back there.
+  const prevSheetRef = useRef(sheet);
+  useEffect(() => {
+    const was = prevSheetRef.current;
+    prevSheetRef.current = sheet;
+    if (was && !sheet) {
+      const back = takeTomorrowReturn();
+      if (back) navigation.navigate(back);
+    }
+  }, [sheet]);
   const tomorrowOpen = sheet?.kind === 'tomorrow';
   const timeOpen = sheet?.kind === 'time';
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -671,21 +685,29 @@ export default function TodayScreen() {
   };
   const showPastBadge = !isPhone && isViewingPast;
   const showTodayButton = !isViewingToday;
+  const wideAccessory = todayUsesWideAccessory({ isPhone, isLandscape });
+  // Landscape tablet: two columns, and what is still to do leads the list.
+  const listItems = wideAccessory && !isViewingPast ? remainingFirst(sortedItems) : sortedItems;
+  const bodyColumn = wideAccessory ? todayWideColumnStyle() : contentColumnStyle(width);
+  // Landscape tablet: the balance moves to the left column so the header stays short
+  // and at least three upcoming items fit on an iPad mini.
+  const headerBalance = showBalance && !wideAccessory;
   const headerMetrics = todayCollapsingMetrics({
     isPhone,
     isSmallPhone,
     isCompact,
+    isLandscape,
     space,
     cardPad,
     cardRadius,
     titleSize,
     showPromise,
-    showBalance,
+    showBalance: headerBalance,
     showDatePicker,
     showPastBadge,
     showTodayButton,
   });
-  const accessoryKey = `${showPromise}:${showBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}`;
+  const accessoryKey = `${showPromise}:${headerBalance}:${showPastBadge}:${showDatePicker}:${isPhone}:${isSmallPhone}:${wideAccessory}`;
   const [measuredAccessory, setMeasuredAccessory] = useState<{ key: string; height: number } | null>(null);
   const measuredMatch = measuredAccessory?.key === accessoryKey ? measuredAccessory.height : null;
   // Prefer the laid-out stack when it differs from the style minimums, so the
@@ -706,12 +728,7 @@ export default function TodayScreen() {
     day: 'numeric',
     weekday: 'short',
   });
-  const longDate = selectedDate.toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
+
   const largeTitle = todayLargeTitle(isViewingToday);
   const compactTitle = todayCompactTitle(isViewingToday, shortDate);
   const completionLabel = todayShowsCompletion(totalItems)
@@ -746,6 +763,8 @@ export default function TodayScreen() {
             scrollEndPadding,
           }),
           { minHeight: contentMinHeight },
+          wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) },
+          bodyColumn,
         ]}
         contentInsetAdjustmentBehavior="never"
         onLayout={(event) => {
@@ -759,139 +778,47 @@ export default function TodayScreen() {
         showsVerticalScrollIndicator={false}
       >
 
-        {tomorrowPrep === 'line' && (
+        <View style={wideAccessory ? styles.wideBody : undefined}>
+        <View style={wideAccessory ? styles.wideSide : undefined}>
+        {wideAccessory && showBalance ? (
           <Pressable
-            testID="today-tomorrow-sealed-line"
-            onPress={openTomorrow}
+            testID="today-balance-line"
+            onPress={openHistory}
             accessibilityRole="button"
-            accessibilityLabel={sealedStatus}
-            style={[styles.tomorrowSealedLine, isPhone && { marginBottom: space }]}
+            accessibilityLabel={balanceLabel}
+            style={[styles.balanceLine, styles.wideBalance]}
           >
-            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+            <Text style={styles.balanceText}>{balanceLabel}</Text>
           </Pressable>
-        )}
-
-        {tomorrowPrep === 'link' && (
-          <Pressable
-            testID="today-tomorrow-link"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.tomorrowLink}
-            style={[styles.tomorrowLink, isPhone && { marginBottom: space }]}
-          >
-            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
-          </Pressable>
-        )}
-
-        {tomorrowPrep === 'card' && (
-          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
-            <Pressable
-              testID="today-tomorrow-card"
-              onPress={openTomorrow}
-              accessibilityRole="button"
-              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
-              style={({ pressed }) => [
-                styles.tomorrowCard,
-                clayShadow,
-                { borderRadius: cardRadius },
-                isPhone && { marginBottom: space },
-                pressed && styles.tomorrowCardPressed,
-              ]}
-            >
-              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
-              <View style={styles.tomorrowCardCopy}>
-                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
-                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
-              </View>
-            </Pressable>
-          </Reanimated.View>
-        )}
-
-        {scheduleItems.length > 0 && isViewingToday && (currentActivity || nextActivity) && (
+        ) : null}
+        {scheduleItems.length > 0 && isViewingToday && nextActivity && !currentActivity && (
           <View style={[
             styles.highlightSection,
             isCompact && styles.highlightSectionCompact,
-            isPhone && { marginBottom: space, gap: space },
           ]}>
-            {currentActivity && (
-              <View style={[
-                styles.currentActivityCard,
-                isPhone && styles.currentActivityCardPhone,
-                { padding: cardPad, borderRadius: cardRadius },
-              ]}>
-                <View style={[styles.currentActivityHeader, isPhone && styles.currentActivityHeaderPhone]}>
-                  <MaterialIcons
-                    name="play-circle"
-                    size={isPhone ? 22 : 28}
-                    color={SoftPopColors.now}
-                  />
-                  <Text style={[
-                    styles.currentActivityTitle,
-                    isPhone && styles.currentActivityTitlePhone,
-                    { color: SoftPopColors.now },
-                  ]}>
-                    지금 할 시간!
-                  </Text>
-                </View>
-                <View style={[styles.currentActivityContent, isPhone && styles.currentActivityContentPhone]}>
-                  <View style={styles.currentActivityIconWrapper}>
-                    <ActivityIcon
-                      activity={currentActivity.activity}
-                      size={isSmallPhone ? 40 : isCompact ? 48 : 56}
-                    />
-                  </View>
-                  <View style={styles.currentActivityInfo}>
-                    <Text
-                      style={[styles.currentActivityName, isPhone && styles.currentActivityNamePhone]}
-                      numberOfLines={2}
-                      ellipsizeMode="tail"
-                      lineBreakStrategyIOS="hangul-word"
-                    >
-                      {currentActivity.activity?.name}
-                    </Text>
-                    <Text style={[styles.currentActivityTime, isPhone && styles.currentActivityTimePhone]}>
-                      {currentActivity.startTime} - {currentActivity.endTime}
-                    </Text>
-                  </View>
-                </View>
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.completeNowButton,
-                    isPhone && styles.completeNowButtonPhone,
-                    pressed && styles.completeNowButtonPressed,
-                  ]}
-                  onPress={() => handleToggleComplete(currentActivity.id, 'button')}
-                  accessibilityLabel="지금 활동 완료"
-                  accessibilityRole="button"
-                >
-                  <MaterialIcons name="check-circle" size={22} color={SoftPopColors.white} />
-                  <Text style={styles.completeNowButtonText}>완료했어요</Text>
-                </Pressable>
-              </View>
-            )}
-
             {nextActivity && !currentActivity && (
-              <View style={[styles.nextActivityCard, isPhone && { padding: cardPad, borderRadius: cardRadius }]}>
+              <View style={[styles.nextActivityCard, { padding: isPhone ? cardPad : space, borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }]}>
                 <View style={styles.nextActivityHeader}>
-                  <MaterialIcons
-                    name="schedule"
-                    size={20}
-                    color={SoftPopColors.textSecondary}
-                  />
-                  <Text style={styles.nextActivityTitle}>다음 활동</Text>
+                  <Text style={[styles.nextActivityTitle, { color: tokens.text.secondary }]}>다음 활동</Text>
                   <Text style={styles.nextActivityTimeUntil}>
-                    {formatRemainingTime(getMinutesUntil(nextActivity.startTime, currentTime))}
+                    {formatRemainingTimeParts(getMinutesUntil(nextActivity.startTime, currentTime)).map((part, index) => (
+                      part.bold
+                        ? <Text key={index} style={styles.nextActivityTimeUntilNumber}>{part.text}</Text>
+                        : part.text
+                    ))}
                   </Text>
                 </View>
                 <View style={styles.nextActivityContent}>
                   <View style={styles.nextActivityIconWrapper}>
                     <ActivityIcon
                       activity={nextActivity.activity}
-                      size={36}
+                      size={28}
+                      flat
+                      color={activityMarker(nextActivity.activity?.category, tokens).ink}
                     />
                   </View>
                   <Text
-                    style={styles.nextActivityName}
+                    style={[styles.nextActivityName, { color: tokens.text.primary }, isPhone ? { fontSize: 20, lineHeight: 26 } : { fontSize: 22, lineHeight: 28 }]}
                     numberOfLines={2}
                     ellipsizeMode="tail"
                     lineBreakStrategyIOS="hangul-word"
@@ -907,6 +834,57 @@ export default function TodayScreen() {
           </View>
         )}
 
+        {tomorrowPrep === 'line' && (
+          <Pressable
+            testID="today-tomorrow-sealed-line"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={sealedStatus}
+            style={styles.tomorrowSealedLine}
+          >
+            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'link' && (
+          <Pressable
+            testID="today-tomorrow-link"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={REWARD_COPY.tomorrowLink}
+            style={({ pressed }) => [styles.tomorrowLink, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
+          >
+            <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
+            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
+            <IhIcon name="ih-chevron" size={16} color={tokens.text.secondary} />
+          </Pressable>
+        )}
+
+        {tomorrowPrep === 'card' && (
+          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
+            <Pressable
+              testID="today-tomorrow-card"
+              onPress={openTomorrow}
+              accessibilityRole="button"
+              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
+              style={({ pressed }) => [
+                styles.tomorrowCard,
+                clayShadow,
+                { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
+                isPhone && { paddingHorizontal: 16 },
+                pressed && styles.tomorrowCardPressed,
+              ]}
+            >
+              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+              <View style={styles.tomorrowCardCopy}>
+                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
+                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
+              </View>
+              <IhIcon name="ih-chevron" size={20} color={tokens.text.secondary} />
+            </Pressable>
+          </Reanimated.View>
+        )}
+
         {/* Progress Card with Stats */}
         {scheduleItems.length > 0 && (
           <View style={[
@@ -915,10 +893,13 @@ export default function TodayScreen() {
             {
               padding: isPhone ? cardPad : space,
               borderRadius: cardRadius,
-              marginBottom: isPhone ? space : isCompact ? 20 : 40,
+              backgroundColor: tokens.bg.surface,
+              borderWidth: 1,
+              borderColor: tokens.border.subtle,
+              marginBottom: 16,
             },
             // Phones: the header / highlight section above already provide the gap.
-            isPhone && { marginTop: 0 },
+            { marginTop: 0 },
           ]}>
             {isSmallPhone ? (
               /* iPhone SE class: a single compact row (icon · title · bar · n/m · %). */
@@ -927,18 +908,18 @@ export default function TodayScreen() {
                 accessible
                 accessibilityLabel={`${isViewingPast ? '달성 결과' : '진행 상황'} ${dayStats.completedItems}/${dayStats.totalItems}, ${Math.round(dayStats.completionRate)}%`}
               >
-                <IconTile
-                  name={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').icon}
-                  size={28}
-                  tileColor={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').tile}
+                <IhIcon
+                  name={isViewingPast ? 'ih-chart' : 'ih-today'}
+                  size={24}
+                  color={tokens.text.primary}
                 />
                 <Text style={styles.progressInlineTitle}>
                   {isViewingPast ? '달성 결과' : '진행 상황'}
                 </Text>
-                <View style={styles.progressBar}>
+                <View style={[styles.progressBar, { backgroundColor: tokens.progress.track }]}>
                   <ProgressFill
                     percent={dayStats.completionRate}
-                    style={[styles.progressFill, dayStats.completionRate === 100 && styles.progressFillPerfect]}
+                    style={[styles.progressFill, { backgroundColor: tokens.progress.fill }]}
                   />
                 </View>
                 <Text style={styles.progressInlineCount}>
@@ -954,10 +935,10 @@ export default function TodayScreen() {
             ) : (
             <>
             <View style={[styles.progressCardHeader, isPhone && styles.progressCardHeaderPhone]}>
-              <IconTile
-                name={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').icon}
-                size={36}
-                tileColor={uiGlyph(isViewingPast ? 'progressPast' : 'progressToday').tile}
+              <IhIcon
+                name={isViewingPast ? 'ih-chart' : 'ih-today'}
+                size={24}
+                color={tokens.text.primary}
               />
               <Text style={styles.progressCardTitle}>
                 {isViewingPast ? '달성 결과' : '진행 상황'}
@@ -971,52 +952,35 @@ export default function TodayScreen() {
             </View>
 
             <View style={styles.progressBarContainer}>
-              <View style={styles.progressBar}>
+              <View style={[styles.progressBar, { backgroundColor: tokens.progress.track }]}>
                 <ProgressFill
                   percent={dayStats.completionRate}
-                  style={[styles.progressFill, dayStats.completionRate === 100 && styles.progressFillPerfect]}
+                  style={[styles.progressFill, { backgroundColor: tokens.progress.fill }]}
                 />
               </View>
-              <Text style={styles.progressText}>
-                {dayStats.completedItems}/{dayStats.totalItems}
-              </Text>
-            </View>
-
-            {/* Stats Detail */}
-            <View style={[styles.statsDetail, isPhone && styles.statsDetailPhone]}>
-              <View style={styles.statItem}>
-                <MaterialIcons
-                  name="check-circle"
-                  size={20}
-                  color={SoftPopColors.success}
-                />
-                <Text style={styles.statText}>
-                  완료 {dayStats.completedItems}개
+              <View style={styles.progressCountColumn}>
+                <Text style={styles.progressText}>
+                  {dayStats.completedItems}/{dayStats.totalItems}
                 </Text>
-              </View>
-              {dayStats.missedItems > 0 && (
-                <View style={styles.statItem}>
-                  <MaterialIcons
-                    name="cancel"
-                    size={20}
-                    color={SoftPopColors.error}
-                  />
-                  <Text style={styles.statText}>
-                    놓침 {dayStats.missedItems}개
-                  </Text>
-                </View>
-              )}
-              <View style={styles.statItem}>
-                <MaterialIcons
-                  name="schedule"
-                  size={20}
-                  color={SoftPopColors.textSecondary}
-                />
-                <Text style={styles.statText}>
+                <Text style={[styles.progressMinutesText, { color: tokens.text.secondary }]}>
                   {dayStats.completedMinutes}/{dayStats.totalMinutes}분
                 </Text>
               </View>
             </View>
+
+            {/* Missed count only when there is one; minutes sit under 4/8. */}
+            {dayStats.missedItems > 0 && (
+              <View style={[styles.statItem, styles.missedRow]}>
+                <MaterialIcons
+                  name="cancel"
+                  size={20}
+                  color={SoftPopColors.error}
+                />
+                <Text style={styles.statText}>
+                  놓침 {dayStats.missedItems}개
+                </Text>
+              </View>
+            )}
             </>
             )}
 
@@ -1042,14 +1006,16 @@ export default function TodayScreen() {
           </View>
         )}
 
+        </View>
+        <View style={wideAccessory ? styles.wideMain : undefined}>
         {scheduleItems.length === 0 ? (
           <View style={[
-            styles.emptyState,
+            wideAccessory ? styles.emptyStateLandscape : styles.emptyState,
             clayShadow,
             {
               borderRadius: cardRadius,
-              paddingVertical: isSmallPhone ? 40 : isCompact ? 32 : 56,
-              paddingHorizontal: isSmallPhone ? 24 : 0,
+              paddingVertical: wideAccessory ? 16 : isSmallPhone ? 40 : isCompact ? 32 : 56,
+              paddingHorizontal: isSmallPhone ? 24 : wideAccessory ? 24 : 0,
             },
           ]}>
             <MaterialIcons
@@ -1061,7 +1027,7 @@ export default function TodayScreen() {
               {isViewingToday ? '오늘 할 일이 없어요' : '아직 일정이 없어요'}
             </Text>
             <Text style={[styles.emptyMessage, isSmallPhone && styles.emptyMessageSmall]}>
-              {isViewingToday ? '일정을 만들어 보세요' : '일정 만들기에서 오늘의 일과를 계획해보세요!'}
+              {isViewingToday ? '일정을 만들어 보세요' : '일정 만들기에서 오늘의 일과를 계획해 보세요'}
             </Text>
             <Pressable
               style={({ pressed }) => [
@@ -1094,13 +1060,14 @@ export default function TodayScreen() {
               )}
             </View>
 
-            {!isViewingPast && (
+            {/* Landscape tablet: each row already shows its circle and bell, so the swipe hint goes. */}
+            {!isViewingPast && !wideAccessory && (
               <Text style={[styles.swipeHint, isPhone && styles.swipeHintPhone]}>
                 오른쪽으로 밀면 완료, 왼쪽으로 밀면 알림
               </Text>
             )}
 
-            {sortedItems.map((item) => {
+            {listItems.map((item) => {
               const itemStatus = isViewingToday
                 ? getItemStatus(item, currentTime, selectedDate)
                 : isViewingFuture
@@ -1138,13 +1105,15 @@ export default function TodayScreen() {
             })}
           </View>
         )}
+        </View>
+        </View>
       </Animated.ScrollView>
 
       <TodayCollapsingHeader
         largeTitle={largeTitle}
         compactTitle={compactTitle}
-        dateLabel={isPhone ? shortDate : longDate}
-        stackedDate={!isPhone}
+        dateLabel={shortDate}
+        stackedDate={false}
         largeFontSize={titleSize}
         compactFontSize={todayCompactTitleSize(titleSize)}
         metrics={headerMetrics}
@@ -1160,6 +1129,7 @@ export default function TodayScreen() {
         completionLabel={completionLabel}
         completionColor={todayCompletionColor(dayStats.completionRate)}
         onAccessoryLayout={handleAccessoryLayout}
+        columnMaxWidth={bodyColumn?.maxWidth}
         accessory={(
           <>
             {showPastBadge && (
@@ -1167,24 +1137,14 @@ export default function TodayScreen() {
                 <Text style={styles.pastBadgeText}>과거</Text>
               </View>
             )}
-            {showDatePicker && (
-              <View style={{ marginTop: TODAY_DATE_PICKER_MARGIN_TOP }}>
-                <HorizontalDatePicker
-                  selectedDate={selectedDate}
-                  onDateSelect={handleDateSelect}
-                  schedules={schedules}
-                  cardWidth={dateCardWidth}
-                />
-              </View>
-            )}
             <WeekStrip
               selectedDate={selectedDate}
               schedules={schedules}
               onDateSelect={handleDateSelect}
-              variant={showDatePicker ? 'summary' : 'full'}
+              variant="full"
               dense={isSmallPhone}
             />
-            {showBalance ? (
+            {headerBalance ? (
               <Pressable
                 testID="today-balance-line"
                 onPress={openHistory}
@@ -1214,6 +1174,7 @@ export default function TodayScreen() {
       )}
 
       <Modal
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
         visible={prepSheetHost(sheet).visible}
         transparent
         animationType={reduceMotion ? 'fade' : 'slide'}
@@ -1356,6 +1317,24 @@ const styles = StyleSheet.create({
   mainColumn: {
     flex: 1,
   },
+  wideBody: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  wideBalance: {
+    marginTop: 0,
+    marginBottom: 4,
+    paddingHorizontal: 4,
+  },
+  wideSide: {
+    width: '40%',
+    maxWidth: 440,
+  },
+  wideMain: {
+    flex: 1,
+    minWidth: 0,
+  },
   scrollView: {
     flex: 1,
   },
@@ -1364,21 +1343,20 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     backgroundColor: SoftPopColors.textSecondary,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 12,
   },
   pastBadgeText: {
     fontSize: 12,
     fontWeight: '700',
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressCard: {
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 32,
-    marginTop: 20,
-    marginBottom: 40,
+    marginTop: 0,
+    marginBottom: 16,
     borderWidth: 2,
     borderColor: SoftPopColors.white,
   },
@@ -1389,11 +1367,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   progressCardHeaderPhone: {
-    marginBottom: 10,
+    marginBottom: 8,
     gap: 8,
   },
   statsDetailPhone: {
-    gap: 14,
+    gap: 16,
     marginTop: 12,
     paddingTop: 12,
   },
@@ -1406,18 +1384,15 @@ const styles = StyleSheet.create({
   progressInlineTitle: {
     fontSize: 16,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressInlineCount: {
     fontSize: 15,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressInlinePercent: {
     fontSize: 17,
     color: BrandAccent.text,
-    fontFamily: 'BMJUA',
-    minWidth: 40,
+        minWidth: 40,
     textAlign: 'right',
   },
   progressCardTitle: {
@@ -1425,14 +1400,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     flex: 1,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressPercentage: {
     fontSize: 24,
     fontWeight: '700',
     color: BrandAccent.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressFillPerfect: {
     backgroundColor: SoftPopColors.complete,
   },
@@ -1452,10 +1425,9 @@ const styles = StyleSheet.create({
   },
   statText: {
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   copyButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1463,30 +1435,29 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 20,
     paddingVertical: 16,
-    borderRadius: 24, // rounded-3xl
-    backgroundColor: '#FFF0F0',
+    borderRadius: 16,
+    backgroundColor: SoftPopColors.todaySurface,
     borderWidth: 2,
     borderColor: SoftPopColors.primary,
     // 3D pressable effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 3,
-    elevation: 3,
+    elevation: 0,
   },
   copyButtonPressed: {
     transform: [{ translateY: 2 }],
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0,
     shadowRadius: 2,
-    elevation: 2,
+    elevation: 0,
   },
   copyButtonText: {
     fontSize: 16,
     fontWeight: '700',
     color: SoftPopColors.primary,
-    fontFamily: 'BMJUA',
-  },
+      },
   progressBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1510,27 +1481,67 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     minWidth: 48,
     textAlign: 'right',
-    fontFamily: 'BMJUA',
+      },
+  progressCountColumn: {
+    alignItems: 'flex-end',
+    minWidth: 48,
+  },
+  progressMinutesText: {
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'right',
+  },
+  missedRow: {
+    marginTop: 8,
   },
   emptyState: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 56,
+    paddingVertical: 48,
     backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16, // rounded-3xl
     borderWidth: 3,
     borderColor: SoftPopColors.textSecondary,
     borderStyle: 'dashed',
     // Soft floating effect
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 0,
+  },
+  emptyStateLandscape: {
+    alignSelf: 'stretch',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    paddingVertical: 16,
+    backgroundColor: SoftPopColors.white,
+    borderRadius: 16,
+    borderWidth: 3,
+    borderColor: SoftPopColors.textSecondary,
+    borderStyle: 'dashed',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0,
+    shadowRadius: 4,
+    elevation: 0,
   },
   containerLandscape: {
     flexDirection: 'row',
+  },
+  wideAccessoryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  wideAccessoryPicker: {
+    flex: 1.4,
+    minWidth: 0,
+  },
+  wideAccessoryWeek: {
+    flex: 1,
+    minWidth: 0,
   },
   emptyEmoji: {
     fontSize: 64,
@@ -1541,8 +1552,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.text,
     marginBottom: 12,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyTitleSmall: {
     fontSize: 20,
     marginTop: 16,
@@ -1550,13 +1560,12 @@ const styles = StyleSheet.create({
   },
   emptyMessage: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     textAlign: 'center',
-    paddingHorizontal: 40,
+    paddingHorizontal: 32,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   emptyMessageSmall: {
     fontSize: 15,
     lineHeight: 22,
@@ -1569,23 +1578,22 @@ const styles = StyleSheet.create({
     marginTop: 24,
     backgroundColor: SoftPopColors.primary,
     paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 28,
+    paddingVertical: 16,
+    borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0,
     shadowRadius: 6,
-    elevation: 5,
+    elevation: 0,
   },
   emptyCtaPressed: {
     transform: [{ translateY: 2 }],
-    shadowOpacity: 0.12,
+    shadowOpacity: 0,
   },
   emptyCtaText: {
     fontSize: 18,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   completeNowButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1593,14 +1601,14 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 16,
     backgroundColor: SoftPopColors.complete,
-    paddingVertical: 14,
-    borderRadius: 20,
+    paddingVertical: 16,
+    borderRadius: 12,
   },
   completeNowButtonPhone: {
-    marginTop: 10,
+    marginTop: 8,
     paddingVertical: 12,
     minHeight: 48,
-    borderRadius: 18,
+    borderRadius: 12,
   },
   completeNowButtonPressed: {
     transform: [{ translateY: 2 }],
@@ -1609,26 +1617,25 @@ const styles = StyleSheet.create({
   completeNowButtonText: {
     fontSize: 18,
     color: SoftPopColors.white,
-    fontFamily: 'BMJUA',
-  },
+      },
   highlightSection: {
-    marginBottom: 32,
-    gap: 20,
+    marginBottom: 16,
+    gap: 16,
   },
   highlightSectionCompact: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   currentActivityCard: {
     backgroundColor: SoftPopColors.nowSurface,
-    borderRadius: 24,
+    borderRadius: 16,
     padding: 24,
     borderWidth: 4,
     borderColor: SoftPopColors.now,
     shadowColor: SoftPopColors.now,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
+    shadowOpacity: 0,
     shadowRadius: 10,
-    elevation: 8,
+    elevation: 0,
   },
   currentActivityHeader: {
     flexDirection: 'row',
@@ -1642,7 +1649,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   currentActivityHeaderPhone: {
-    gap: 6,
+    gap: 8,
     marginBottom: 8,
   },
   currentActivityTitlePhone: {
@@ -1665,8 +1672,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: SoftPopColors.now,
-    fontFamily: 'BMJUA',
-  },
+      },
   currentActivityContent: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1685,27 +1691,17 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
     marginBottom: 8,
     lineHeight: 28,
-    fontFamily: 'BMJUA',
-  },
+      },
   currentActivityTime: {
     fontSize: 18,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+      },
   nextActivityCard: {
-    backgroundColor: SoftPopColors.white,
-    borderRadius: 24, // rounded-3xl
+    borderRadius: 16,
     padding: 20,
-    borderWidth: 2,
-    borderColor: SoftPopColors.white,
-    // Soft floating effect
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 5,
+    borderWidth: 1,
   },
   nextActivityHeader: {
     flexDirection: 'row',
@@ -1714,19 +1710,18 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   nextActivityTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    textTransform: 'uppercase',
     flex: 1,
-    letterSpacing: 0.5,
-    fontFamily: 'BMJUA',
-  },
+      },
   nextActivityTimeUntil: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '400',
     color: SoftPopColors.now,
-    fontFamily: 'BMJUA',
+      },
+  nextActivityTimeUntilNumber: {
+    fontWeight: '700',
   },
   nextActivityContent: {
     flexDirection: 'row',
@@ -1738,20 +1733,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   nextActivityName: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 22,
+    fontWeight: '700',
     color: SoftPopColors.text,
     flex: 1,
-    lineHeight: 24,
-    fontFamily: 'BMJUA',
-  },
+    lineHeight: 28,
+      },
   nextActivityTime: {
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '600',
     color: SoftPopColors.textSecondary,
     lineHeight: 22,
-    fontFamily: 'BMJUA',
-  },
+      },
   scheduleItemsContainer: {
     gap: 12,
   },
@@ -1765,8 +1758,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   sectionHeaderPhone: {
     marginBottom: 0,
   },
@@ -1777,30 +1769,28 @@ const styles = StyleSheet.create({
   swipeHint: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-    marginBottom: 8,
+        marginBottom: 8,
   },
   readOnlyBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     backgroundColor: SoftPopColors.background,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 12,
   },
   readOnlyText: {
     fontSize: 12,
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   tomorrowCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: SoftPopColors.primary,
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: SoftPopColors.primary,
     paddingHorizontal: 20,
@@ -1816,14 +1806,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   tomorrowCardText: {
-    fontFamily: 'BMJUA',
-    fontSize: 20,
+        fontSize: 20,
     lineHeight: 28,
     color: SoftPopColors.text,
   },
   tomorrowCardHint: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     lineHeight: 22,
     color: SoftPopColors.text,
   },
@@ -1833,8 +1821,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   balanceText: {
-    fontFamily: 'BMJUA',
-    fontSize: 16,
+        fontSize: 16,
     lineHeight: 22,
     color: SoftPopColors.text,
   },
@@ -1844,23 +1831,27 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingHorizontal: 4,
   },
+  // A real button (same look as 계획's 내일 준비), not quiet underlined text.
   tomorrowLink: {
     minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     alignSelf: 'flex-start',
-    marginBottom: 8,
-    paddingHorizontal: 4,
+    marginBottom: 16,
+    paddingHorizontal: 16,
+    borderRadius: MIN_TOUCH_TARGET / 2,
+    backgroundColor: SoftPopColors.white,
   },
   tomorrowLinkText: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     lineHeight: 22,
-    color: SoftPopColors.textSecondary,
-    textDecorationLine: 'underline',
+    fontWeight: '600',
+    color: SoftPopColors.text,
   },
   tomorrowSealedLineText: {
-    fontFamily: 'BMJUA',
-    fontSize: 15,
+        fontSize: 15,
     lineHeight: 22,
     color: SoftPopColors.textSecondary,
   },

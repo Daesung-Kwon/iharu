@@ -9,8 +9,9 @@
  */
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import { Schedule } from '../types';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import {
   formatWeekRangeKo,
@@ -40,6 +41,7 @@ export default function WeekStrip({
   variant = 'summary',
   dense = false,
 }: WeekStripProps) {
+  const { tokens } = useDesignTheme();
   const weekDates = getWeekDatesInWeek(selectedDate);
   const overview = getWeekOverview(weekDates, schedules);
   const kept = countCompleteDays(overview);
@@ -51,6 +53,8 @@ export default function WeekStrip({
   const prevDate = isFull ? getShiftedWeekDate(selectedDate, -1) : null;
   const nextDate = isFull ? getShiftedWeekDate(selectedDate, 1) : null;
   const containsToday = overview.some(day => day.dateString === todayString);
+  const keptLine = weekKeptLine(kept, containsToday);
+  const range = formatWeekRangeKo(weekDates);
 
   return (
     <View style={isFull ? (dense ? styles.containerFullDense : styles.containerFull) : styles.container}>
@@ -68,15 +72,17 @@ export default function WeekStrip({
             accessibilityLabel="지난 주"
             accessibilityState={{ disabled: !prevDate }}
           >
-            <MaterialIcons name="chevron-left" size={28} color={SoftPopColors.text} />
+            <UiIcon name="chevron-left" size={28} color={SoftPopColors.text} />
           </Pressable>
-          <View style={styles.navCenter} accessible accessibilityLabel={`${formatWeekRangeKo(weekDates)}, ${summaryText}`}>
+          <View style={styles.navCenter} accessible accessibilityLabel={summaryText ? `${range}, ${summaryText}` : range}>
             <Text style={styles.rangeText} numberOfLines={1}>
               {formatWeekRangeKo(weekDates)}
             </Text>
-            <Text style={styles.summaryFull} numberOfLines={1}>
-              {weekKeptLine(kept, containsToday)}
-            </Text>
+            {keptLine ? (
+              <Text style={styles.summaryFull} numberOfLines={1}>
+                {keptLine}
+              </Text>
+            ) : null}
           </View>
           <Pressable
             style={({ pressed }) => [
@@ -90,13 +96,13 @@ export default function WeekStrip({
             accessibilityLabel="다음 주"
             accessibilityState={{ disabled: !nextDate }}
           >
-            <MaterialIcons name="chevron-right" size={28} color={SoftPopColors.text} />
+            <UiIcon name="chevron-right" size={28} color={SoftPopColors.text} />
           </Pressable>
         </View>
       ) : (
         <View style={styles.headerRow}>
           <Text style={styles.title}>이번 주</Text>
-          <Text style={styles.summary}>{summaryText}</Text>
+          {summaryText ? <Text style={styles.summary}>{summaryText}</Text> : null}
         </View>
       )}
       <View style={styles.days}>
@@ -116,12 +122,17 @@ export default function WeekStrip({
                 isFull && styles.dayFull,
                 isFull && dense && styles.dayFullDense,
                 isSelected && styles.daySelected,
+                isSelected && {
+                  backgroundColor: tokens.id === 'kids' ? tokens.bg.canvas : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: '#0F1419',
+                },
                 isToday && !isSelected && styles.dayToday,
               ]}
               onPress={() => onDateSelect(day.date)}
               // dayFull has a 1pt side margin; give it back to the touch area so
               // the whole column (>= 44pt wide even on SE) is tappable.
-              hitSlop={isFull ? { left: 1, right: 1 } : undefined}
+              hitSlop={isFull ? { left: 2, right: 2 } : undefined}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`${day.date.getMonth() + 1}월 ${day.date.getDate()}일 ${WEEKDAY_LABELS[index]}요일${isToday ? ', 오늘' : ''}${statusLabel ? `, ${statusLabel}` : ''}`}
@@ -130,6 +141,9 @@ export default function WeekStrip({
                 style={[
                   styles.weekday,
                   isSelected && styles.weekdaySelected,
+                  isSelected && { color: tokens.text.primary, fontWeight: '700' },
+                  !isSelected && index === 5 && styles.weekendSaturday,
+                  !isSelected && index === 6 && styles.weekendSunday,
                 ]}
               >
                 {WEEKDAY_LABELS[index]}
@@ -140,6 +154,9 @@ export default function WeekStrip({
                     styles.dayNumber,
                     isToday && styles.dayNumberToday,
                     isSelected && styles.dayNumberSelected,
+                    isSelected && { color: tokens.text.primary, fontWeight: '700' },
+                    !isSelected && index === 5 && styles.weekendSaturday,
+                    !isSelected && index === 6 && styles.weekendSunday,
                   ]}
                 >
                   {day.date.getDate()}
@@ -170,27 +187,25 @@ const styles = StyleSheet.create({
     borderTopColor: SoftPopColors.background,
   },
   containerFull: {
-    marginTop: 10,
+    marginTop: 8,
   },
   containerFullDense: {
-    marginTop: 6,
+    marginTop: 4,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   title: {
     fontSize: 14,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   summary: {
     fontSize: 13,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -219,14 +234,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   summaryFull: {
     fontSize: 13,
     lineHeight: 17,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   days: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -236,15 +249,15 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
+    paddingVertical: 4,
     borderRadius: 12,
-    gap: 6,
+    gap: 4,
   },
   dayFull: {
     minHeight: 56,
-    paddingVertical: 6,
-    gap: 3,
-    marginHorizontal: 1,
+    paddingVertical: 4,
+    gap: 4,
+    marginHorizontal: 2,
     justifyContent: 'center',
   },
   dayFullDense: {
@@ -256,14 +269,13 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.todaySurface,
   },
   dayToday: {
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: SoftPopColors.today,
   },
   weekday: {
     fontSize: 12,
     color: SoftPopColors.textSecondary,
-    fontFamily: 'BMJUA',
-  },
+      },
   weekdaySelected: {
     color: SoftPopColors.today,
   },
@@ -271,8 +283,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontFamily: 'BMJUA',
-  },
+      },
   dayNumberToday: {
     color: SoftPopColors.today,
   },
@@ -291,7 +302,7 @@ const styles = StyleSheet.create({
   },
   dotEmpty: {
     backgroundColor: SoftPopColors.background,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: SoftPopColors.textSecondary,
   },
   dotPartial: {
@@ -299,5 +310,12 @@ const styles = StyleSheet.create({
   },
   dotComplete: {
     backgroundColor: SoftPopColors.complete,
+  },
+  // Weekend labels match the iPad portrait date strip (Sat #1565C0, Sun #C62828).
+  weekendSaturday: {
+    color: '#1565C0',
+  },
+  weekendSunday: {
+    color: '#C62828',
   },
 });

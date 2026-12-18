@@ -20,11 +20,13 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
+import { UiIcon } from './icons/UiIcon';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
+import { activityMarker } from '../constants/designTokens';
+import { useDesignTheme } from '../contexts/ThemeContext';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
-import { modalStyles } from '../constants/modalStyle';
+import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme';
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
@@ -115,6 +117,7 @@ export default function TomorrowSheet({
   highlightId = null,
   focused = true,
 }: Props) {
+  const { tokens } = useDesignTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
@@ -271,7 +274,7 @@ export default function TomorrowSheet({
                 accessibilityLabel="뒤로"
                 style={({ pressed }) => [styles.back, pressed && !reduceMotion && styles.cardPressed]}
               >
-                <MaterialIcons name="arrow-back" size={24} color={SoftPopColors.text} />
+                <UiIcon name="arrow-back" size={24} color={SoftPopColors.text} />
               </Pressable>
             ) : null}
             <Text
@@ -294,7 +297,7 @@ export default function TomorrowSheet({
               accessibilityRole="button"
               accessibilityLabel={REWARD_COPY.close}
             >
-              <MaterialIcons name="close" size={24} color={SoftPopColors.text} />
+              <UiIcon name="close" size={24} color={SoftPopColors.text} />
             </Pressable>
           </View>
 
@@ -322,7 +325,10 @@ export default function TomorrowSheet({
                       accessibilityLabel={activity.name}
                       style={styles.chip}
                     >
-                      <ActivityIcon activity={activity} size={28} />
+                      <ActivityIcon activity={activity} size={28}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                     </View>
                   ))}
@@ -378,12 +384,27 @@ export default function TomorrowSheet({
                       accessibilityLabel={placed ? `${activity.name}, 넣음` : activity.name}
                       style={({ pressed }) => [
                         styles.listCard,
+                        placed
+                          ? { borderWidth: 2, borderColor: tokens.text.primary }
+                          : { borderWidth: 1, borderColor: tokens.border.subtle },
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
-                      <ActivityIcon activity={activity} size={32} />
+                      <ActivityIcon activity={activity} size={32}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
-                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          placed
+                            ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                            : { borderColor: tokens.border.subtle },
+                        ]}
+                      >
+                        {placed ? <UiIcon name="check" size={14} color={tokens.bg.surface} /> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -400,30 +421,6 @@ export default function TomorrowSheet({
             </>
           ) : (
             <>
-              {placedChips.length > 0 ? (
-                <View style={styles.chipRow}>
-                  {placedChips.map(activity => (
-                    <Pressable
-                      key={activity.id}
-                      testID={`tomorrow-placed-${activity.id}`}
-                      onPress={() => place(activity)}
-                      onLongPress={() => onEditTime(activity.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={placedChipLabel(activity.name)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        highlightId === activity.id && styles.chipLit,
-                        pressed && !reduceMotion && styles.cardPressed,
-                      ]}
-                    >
-                      <ActivityIcon activity={activity} size={28} />
-                      <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
-                      <Text style={styles.chipRemove}>×</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
               <View style={styles.cards}>
                 {activities.slice(0, 3).map((activity, index) => {
                   const placed = isPlaced(items, activity.id);
@@ -443,18 +440,33 @@ export default function TomorrowSheet({
                       style={({ pressed }) => [
                         styles.card,
                         { minHeight: compact ? 72 : 96 },
+                        placed
+                          ? { borderWidth: 2, borderColor: tokens.text.primary }
+                          : { borderWidth: 1, borderColor: tokens.border.subtle },
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
-                      <ActivityIcon activity={activity} size={compact ? 40 : 48} />
+                      <ActivityIcon activity={activity} size={compact ? 40 : 48}
+                      flat={!tokens.tintCards}
+                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                    />
                       <View style={styles.cardText}>
                         <Text
                           style={[styles.cardName, blocked && styles.cardNameOff]}
                           numberOfLines={1}
                         >{activity.name}</Text>
                       </View>
-                      {placed ? <MaterialIcons name="check" size={22} color={SoftPopColors.complete} /> : null}
                       <Text style={styles.rate}>{formatRateBadge(rate)}</Text>
+                      <View
+                        style={[
+                          styles.checkCircle,
+                          placed
+                            ? { backgroundColor: tokens.text.primary, borderColor: tokens.text.primary }
+                            : { borderColor: tokens.border.subtle },
+                        ]}
+                      >
+                        {placed ? <UiIcon name="check" size={14} color={tokens.bg.surface} /> : null}
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -493,11 +505,14 @@ export default function TomorrowSheet({
                 accessibilityState={{ disabled: !canSeal }}
                 style={({ pressed }) => [
                   styles.seal,
+                  canSeal
+                    ? { backgroundColor: tokens.text.primary }
+                    : { borderWidth: 1, borderColor: tokens.border.subtle },
                   !canSeal && styles.sealDisabled,
                   pressed && canSeal && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={[styles.sealText, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
+                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
               </Pressable>
               ) : (
               <Pressable
@@ -523,6 +538,7 @@ export default function TomorrowSheet({
   if (embedded) return frame;
   return (
     <Modal
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
@@ -578,7 +594,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   cardNameOff: {
     color: SoftPopColors.textSecondary,
@@ -608,7 +624,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   chipRemove: {
     flexShrink: 0,
@@ -632,7 +648,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: SoftPopColors.textSecondary,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '600',
+    fontWeight: '600',
   },
   other: {
     minHeight: MIN_TOUCH_TARGET,
@@ -654,13 +670,22 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
     color: SHEET_LINK,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   list: {
     flexGrow: 0,
   },
   listContent: {
     gap: 6,
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listCard: {
     flexDirection: 'row',
@@ -678,7 +703,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SoftPopColors.text,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   hint: {
     fontFamily: Fonts.jua,
@@ -735,7 +760,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: SealButtonColors.label,
-    fontWeight: Platform.OS === 'android' ? 'normal' : '700',
+    fontWeight: '700',
   },
   sealTextDisabled: {
     color: SealButtonColors.disabledLabel,
