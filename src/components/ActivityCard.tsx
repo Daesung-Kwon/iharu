@@ -1,7 +1,7 @@
 /**
  * Activity tab card. One flat surface, a 4px category bar, and a monochrome
  * (or kids-tinted) ih-* glyph. No nested tile and no card shadow.
- * v1.3.2: uses categoryBarColor instead of legacy activityMarker(activity.category, tokens).
+
  */
 
 import React from 'react';
