@@ -51,10 +51,10 @@ test('portrait Today date strip: Saturday/Sunday cells reach 4.5:1', () => {
 
 test('default theme timeline blocks: #F7F9F9, 4px activity bar, 1px subtle border; kids keep tints', () => {
   const t = read('components/TimelineViewV2.tsx');
-  assert.ok(t.includes("backgroundColor: tokens.tintCards ? colorScheme.surface : '#F7F9F9'"));
-  assert.ok(t.includes('borderLeftWidth: tokens.tintCards ? 6 : 4'));
-  assert.ok(t.includes('borderWidth: tokens.tintCards ? 2 : 1'));
-  assert.ok(t.includes('borderColor: tokens.tintCards ? SoftPopColors.white : tokens.border.subtle'));
+  assert.ok(t.includes('backgroundColor: categoryCardSurface(tokens)'));
+  assert.ok(t.includes('borderLeftWidth: 4'));
+  assert.ok(t.includes('borderWidth: 1'));
+  assert.ok(t.includes('borderColor: tokens.border.subtle'));
 });
 
 test('default theme: activity cards and sheets show a solid icon in the activity color, no pastel tile', () => {

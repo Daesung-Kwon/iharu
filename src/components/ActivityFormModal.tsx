@@ -18,13 +18,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSheetBottomPadding } from '../utils/safeArea';
+import { IhIcon } from './icons/IhIcon';
 import { UiIcon } from './icons/UiIcon';
 import { Activity, ActivityColor, ActivityCategory } from '../types';
 import { EmojiList } from '../constants/emojis';
 import { activityIconLabel, resolveActivityIcon } from '../constants/activityIcons';
-import { ActivityMaterialColors } from '../constants/materialDesign';
 import { SoftPopColors } from '../constants/theme';
-import IconTile from './IconTile';
+import { categoryColor } from '../constants/designTokens';
 import ModalBackdrop from './ModalBackdrop';
 import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
 import { useLayout } from '../hooks/useLayout';
@@ -37,21 +37,6 @@ interface ActivityFormModalProps {
   /** Edit mode only: asks for confirmation, then deletes. */
   onDelete?: () => void;
 }
-
-const COLOR_OPTIONS: ActivityColor[] = [
-  'purple', 'blue', 'pink', 'yellow', 'green', 'orange', 'red', 'teal'
-];
-
-const COLOR_LABELS: Record<ActivityColor, string> = {
-  purple: '보라',
-  blue: '파랑',
-  pink: '분홍',
-  yellow: '노랑',
-  green: '초록',
-  orange: '주황',
-  red: '빨강',
-  teal: '청록',
-};
 
 const CATEGORY_OPTIONS: { key: ActivityCategory; label: string; icon: string }[] = [
   { key: 'study', label: '공부', icon: 'school' },
@@ -200,52 +185,14 @@ export default function ActivityFormModal({
                       ]}
                       onPress={() => setSelectedEmoji(key)}
                     >
-                      <IconTile
-                        name={icon.icon}
-                        size={emojiSize - 8}
-                        tileColor={icon.tile}
-                      />
+                      <IhIcon name={icon.icon} size={24} color="#0F1419" />
                     </Pressable>
                   );
                 })}
               </View>
             </View>
 
-            {/* Color Selection */}
-            <View style={[styles.section, isCompact && styles.sectionCompact]}>
-              <Text style={styles.label}>색상</Text>
-              <View style={styles.colorGrid}>
-                {COLOR_OPTIONS.map((color) => {
-                  const colorScheme = ActivityMaterialColors[color];
-                  return (
-                    <Pressable
-                      key={color}
-                      accessibilityRole="button"
-                      accessibilityLabel={COLOR_LABELS[color]}
-                      accessibilityState={{ selected: selectedColor === color }}
-                      style={({ pressed }) => [
-                        styles.colorOption,
-                        { backgroundColor: colorScheme.main },
-                        isCompact && styles.colorOptionCompact,
-                        selectedColor === color && styles.colorOptionSelected,
-                        pressed && styles.colorOptionPressed
-                      ]}
-                      onPress={() => setSelectedColor(color)}
-                    >
-                      {selectedColor === color && (
-                        <UiIcon
-                          name="check"
-                          size={20}
-                          color={SoftPopColors.white}
-                        />
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Category Selection (확장 - 아이콘 포함) */}
+            {/* Category Selection */}
             <View style={[styles.section, isCompact && styles.sectionCompact]}>
               <Text style={styles.label}>카테고리</Text>
               <View style={styles.categoryGrid}>
@@ -259,11 +206,7 @@ export default function ActivityFormModal({
                     ]}
                     onPress={() => setSelectedCategory(key)}
                   >
-                    <UiIcon
-                      name={icon}
-                      size={20}
-                      color={selectedCategory === key ? SoftPopColors.white : SoftPopColors.textSecondary}
-                    />
+                    <View style={[styles.categoryBar, { backgroundColor: categoryColor(key).ink }]} />
                     <Text
                       style={[
                         styles.categoryText,
@@ -432,58 +375,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: 'transparent',
   },
   emojiOptionSelected: {
-    borderColor: SoftPopColors.primary,
+    borderColor: '#0F1419',
   },
   emojiOptionPressed: {
     transform: [{ scale: 0.95 }],
   },
-  colorOptionCompact: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-  },
-  colorGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-    marginTop: 12,
-  },
-  colorOption: {
-    width: 56,
-    height: 56,
-    borderRadius: 28, // rounded-full
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 4,
-    borderColor: 'transparent',
-    // Soft shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0,
-    shadowRadius: 4,
-    elevation: 0,
-  },
-  colorOptionSelected: {
-    borderColor: SoftPopColors.text,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0,
-    shadowRadius: 6,
-    elevation: 0,
-  },
-  colorOptionPressed: {
-    transform: [{ scale: 0.9 }],
-  },
+
   categoryGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
     marginTop: 12,
   },
+  categoryBar: { width: 4, height: 22, borderRadius: 2 },
   categoryOption: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,24 +399,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 14,
     borderRadius: 16,
-    backgroundColor: SoftPopColors.background,
-    borderWidth: 3,
+    backgroundColor: '#F7F9F9',
+    borderWidth: 2,
     borderColor: 'transparent',
-    // Soft shadow
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0,
-    shadowRadius: 3,
-    elevation: 0,
   },
   categoryOptionSelected: {
-    backgroundColor: SoftPopColors.primary,
-    borderColor: SoftPopColors.primary,
-    shadowColor: SoftPopColors.primary,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0,
-    shadowRadius: 5,
-    elevation: 0,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#0F1419',
   },
   categoryOptionPressed: {
     transform: [{ scale: 0.95 }],
@@ -519,9 +416,9 @@ const styles = StyleSheet.create({
     color: SoftPopColors.text,
       },
   categoryTextSelected: {
-    color: SoftPopColors.white,
+    color: '#0F1419',
     fontWeight: '700',
-      },
+  },
   durationGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

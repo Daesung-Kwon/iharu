@@ -19,7 +19,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import ActivityIcon from './ActivityIcon';
-import { activityMarker } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
@@ -216,10 +215,7 @@ export default function AddActivitySheet({
                   >
                     {on
                       ? <UiIcon name="check" size={16} color="#FFFFFF" />
-                      : <ActivityIcon activity={a} size={28} 
-                      flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(a.category, tokens).ink}
-                    />}
+                      : <ActivityIcon activity={a} size={28} flat={!tokens.tintCards} color={tokens.id === 'kids' ? undefined : '#0F1419'} />}
                     <Text style={[styles.chipText, { color: on ? '#FFFFFF' : tokens.text.primary }]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
                 );

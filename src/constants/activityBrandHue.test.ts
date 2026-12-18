@@ -20,7 +20,7 @@ describe('activity brand hue (Activity tab cards)', () => {
   it('the card is a flat category marker, not a pastel tile', () => {
     const card = readFileSync('src/components/ActivityCard.tsx', 'utf8');
     for (const token of [
-      'activityMarker(activity.category, tokens)',
+      'categoryBarColor(activity.category)',
       'ACTIVITY_CARD_GLYPH = 24',
       'ACTIVITY_CARD_RADIUS = 16',
       'backgroundColor: SoftPopColors.white',

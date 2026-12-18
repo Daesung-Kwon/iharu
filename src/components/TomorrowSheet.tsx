@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { activityMarker } from '../constants/designTokens';
+import { categoryBarColor } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
@@ -327,7 +327,7 @@ export default function TomorrowSheet({
                     >
                       <ActivityIcon activity={activity} size={28}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                     </View>
@@ -390,9 +390,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
+                      <View style={[styles.categoryBar, { backgroundColor: categoryBarColor(activity.category) }]} />
                       <ActivityIcon activity={activity} size={32}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
                       <View
@@ -446,9 +447,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
+                      <View style={[styles.categoryBar, { backgroundColor: categoryBarColor(activity.category) }]} />
                       <ActivityIcon activity={activity} size={compact ? 40 : 48}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <View style={styles.cardText}>
                         <Text
@@ -581,6 +583,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: SoftPopColors.background,
     minHeight: MIN_TOUCH_TARGET,
+    overflow: 'hidden',
+    paddingLeft: 16,
   },
   cardPressed: {
     opacity: 0.85,
@@ -696,6 +700,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
+    overflow: 'hidden',
+    paddingLeft: 16,
   },
   listName: {
     flex: 1,
@@ -704,6 +710,15 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: SoftPopColors.text,
     fontWeight: '700',
+  },
+  categoryBar: {
+    position: 'absolute',
+    left: 0,
+    top: 10,
+    bottom: 10,
+    width: 4,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
   },
   hint: {
     fontFamily: Fonts.jua,

@@ -11,8 +11,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { UiIcon as MaterialIcons } from './icons/UiIcon';
 import { ScheduleItem } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { ActivityMaterialColors } from '../constants/materialDesign';
-import { activityCardFill, activityIconColor, activityMarker } from '../constants/designTokens';
+import { categoryBarColor, categoryCardSurface, categoryGlyphColor } from '../constants/designTokens';
 import { SoftPopColors } from '../constants/theme';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { overdueScheduleAppearance } from '../utils/overdueCard';
@@ -86,7 +85,6 @@ export default function TodayScheduleItem({
     reduceMotion,
     isCompact,
   });
-  const colorScheme = ActivityMaterialColors[activity.colorKey];
   const canComplete = swipeEnabled && itemStatus !== 'future';
   const canNotify = Boolean(onToggleNotification) && (itemStatus === 'upcoming' || itemStatus === 'future');
 
@@ -95,9 +93,9 @@ export default function TodayScheduleItem({
     return `${hours}:${minutes}`;
   };
 
-  const marker = activityMarker(activity?.category, tokens);
-  const cardFill = activityCardFill(activity?.category, tokens);
-  const iconColor = activityIconColor(activity?.category, tokens);
+  const barColor = categoryBarColor(activity?.category);
+  const cardFill = categoryCardSurface(tokens);
+  const iconColor = categoryGlyphColor(activity?.category, tokens);
   const getStatusStyle = () => {
     const flat = {
       backgroundColor: cardFill,
@@ -111,11 +109,11 @@ export default function TodayScheduleItem({
       case 'completed':
         return {
           ...flat,
-          backgroundColor: tokens.tintCards ? cardFill : SoftPopColors.completeSurface,
+          backgroundColor: tokens.id === 'kids' ? '#FFFFFF' : SoftPopColors.completeSurface,
         };
       case 'missed': {
         // Same card as any other item. Lateness is only the amber tag.
-        overdueScheduleAppearance(colorScheme.surface || SoftPopColors.white);
+        overdueScheduleAppearance(cardFill);
         return flat;
       }
       case 'future':
@@ -223,7 +221,7 @@ export default function TodayScheduleItem({
         showComplete && styles.cardWithAction,
       ]}
     >
-      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: marker.ink }]} />
+      <View pointerEvents="none" style={[styles.categoryBar, { backgroundColor: barColor }]} />
       <View style={styles.cardRow}>
       <Pressable
         style={({ pressed }) => [
@@ -268,7 +266,7 @@ export default function TodayScheduleItem({
             <ActivityIcon
               activity={activity}
               size={scheduleLeadingIconSize(isCompact)}
-              flat
+              flat={tokens.id !== 'kids'}
               color={iconColor}
             />
           )}

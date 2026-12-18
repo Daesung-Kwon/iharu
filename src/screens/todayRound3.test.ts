@@ -12,7 +12,7 @@ test('Today next-activity icon has no pastel tile: solid activity-colour glyph i
   assert.ok(start > 0);
   const block = today.slice(start, today.indexOf('/>', start));
   assert.ok(/flat(=\{true\}|\s|$)/m.test(block.replace('flat={!tokens.tintCards}', 'flat')) || block.includes('flat'), 'next activity icon is flat (no pastel rounded square)');
-  assert.ok(block.includes('activityMarker'), 'glyph uses the activity colour');
+  assert.ok(block.includes('categoryGlyphColor'), 'glyph uses the v1.3.2 category glyph colour');
   const wrapper = today.slice(today.indexOf('  nextActivityIconWrapper: {'));
   const style = wrapper.slice(0, wrapper.indexOf('}'));
   assert.equal(/backgroundColor|borderRadius/.test(style), false, 'wrapper has no background');

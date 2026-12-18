@@ -228,3 +228,43 @@ export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
   return (hi + 0.05) / (lo + 0.05);
 }
+
+export type ActivityCategoryId = 'study' | 'reading' | 'exercise' | 'art' | 'music' | 'play' | 'rest' | 'meal';
+
+/** v1.3.2: 8 categories = 8 colors 1:1. ink is shared by both themes; tile = ink 12% over #FFFFFF. */
+export const CATEGORY_COLORS_V132: Record<ActivityCategoryId, { ink: string; tile: string }> = {
+  study:    { ink: '#1D4ED8', tile: '#E4EAFA' },
+  reading:  { ink: '#3F6212', tile: '#E8ECE3' },
+  exercise: { ink: '#BE123C', tile: '#F7E3E8' },
+  art:      { ink: '#7E22CE', tile: '#F0E4F9' },
+  music:    { ink: '#86198F', tile: '#F0E3F2' },
+  play:     { ink: '#B45309', tile: '#F6EAE1' },
+  rest:     { ink: '#0369A1', tile: '#E1EDF4' },
+  meal:     { ink: '#0F766E', tile: '#E2EFEE' },
+};
+
+const FALLBACK_CATEGORY: ActivityCategoryId = 'rest';
+
+export function categoryColor(category: string | null | undefined) {
+  return CATEGORY_COLORS_V132[(category ?? '') as ActivityCategoryId] ?? CATEGORY_COLORS_V132[FALLBACK_CATEGORY];
+}
+
+/** 4px left bar, both themes. */
+export function categoryBarColor(category: string | null | undefined): string {
+  return categoryColor(category).ink;
+}
+
+/** Glyph: default #0F1419, kids category ink. */
+export function categoryGlyphColor(category: string | null | undefined, tokens: DesignTokens): string {
+  return tokens.id === 'kids' ? categoryColor(category).ink : '#0F1419';
+}
+
+/** Icon tile behind glyph: kids 12% pastel, default none (null). */
+export function categoryTileColor(category: string | null | undefined, tokens: DesignTokens): string | null {
+  return tokens.id === 'kids' ? categoryColor(category).tile : null;
+}
+
+/** Card surface: default #F7F9F9, kids #FFFFFF. Never category tint. */
+export function categoryCardSurface(tokens: DesignTokens): string {
+  return tokens.id === 'kids' ? '#FFFFFF' : '#F7F9F9';
+}
