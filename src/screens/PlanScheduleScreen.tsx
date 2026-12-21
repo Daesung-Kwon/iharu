@@ -730,7 +730,7 @@ export default function PlanScheduleScreen() {
         </Animated.View>
       ) : (
         // Bottom padding keeps both panels above the floating tab bar.
-        <View style={[styles.content, { padding: space, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
+        <View style={[styles.content, { padding: space, paddingTop: 12, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
           <View style={[styles.activityListPanel, { padding: 24 }, tokens.id === 'kids' && styles.kidsFlatPanel]}>
             <View style={styles.panelHeader}>
               <MaterialIcons

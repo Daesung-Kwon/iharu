@@ -167,7 +167,7 @@ export default function ActivitiesScreen() {
           testID="activity-list"
           style={styles.scrollView}
           contentContainerStyle={{
-            paddingTop: space,
+            paddingTop: isCompact ? space : 24,
             paddingHorizontal: space,
             paddingBottom: scrollEndPadding,
           }}

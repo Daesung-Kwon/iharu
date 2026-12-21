@@ -226,7 +226,7 @@ export function horizontalDatePickerHeight(): number {
 }
 
 export function todayListGap(isPhone: boolean, space: number): number {
-  return isPhone ? space : 20;
+  return isPhone ? space : 24;
 }
 
 function headerPadding(input: TodayHeaderInput): { top: number; bottom: number; horizontal: number } {

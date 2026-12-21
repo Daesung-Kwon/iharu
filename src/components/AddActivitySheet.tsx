@@ -273,7 +273,9 @@ export default function AddActivitySheet({
                 accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
                 onAccessibilityAction={onStartAdjust}
               >
+                <Text accessible={false} importantForAccessibility="no" style={[styles.swipeChevron, styles.swipeChevronLeft, { color: tokens.text.secondary }]}>‹</Text>
                 <Text style={styles.value}>{fromMinutes(start)}</Text>
+                <Text accessible={false} importantForAccessibility="no" style={[styles.swipeChevron, styles.swipeChevronRight, { color: tokens.text.secondary }]}>›</Text>
               </View>
               <Step icon="add" label="10분 뒤로" onPress={() => moveStart(TIME_STEP_MIN)} />
             </View>
@@ -348,7 +350,7 @@ export default function AddActivitySheet({
           <Text style={[styles.saveText, timeOnly && (!activity || !result.ok) && styles.timeSaveTextOff]}>
             {timeOnly
               ? '시간 저장'
-              : result.ok ? `${formatRange(fromMinutes(start), result.endTime)} 추가하기` : '겹치지 않는 시간을 골라 주세요'}
+              : result.ok ? '추가하기' : '겹치지 않는 시간을 골라 주세요'}
           </Text>
         </Pressable>
       </View>
@@ -385,6 +387,9 @@ const styles = StyleSheet.create({
   step: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   value: { ...font, fontSize: 20, color: SoftPopColors.text, fontVariant: ['tabular-nums'] },
   swipeValue: { flex: 1, alignSelf: 'stretch', marginVertical: 4, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swipeChevron: { ...font, position: 'absolute', top: 0, bottom: 0, fontSize: 16, lineHeight: 36, textAlign: 'center', width: 12 },
+  swipeChevronLeft: { left: 4 },
+  swipeChevronRight: { right: 4 },
   swipeHint: { ...font, fontSize: 13, textAlign: 'center', marginTop: 4 },
   hourRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   hourBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 12, borderWidth: 1, borderColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },

@@ -752,7 +752,7 @@ export default function ProfileScreen() {
               prev && prev.y === next.y && prev.height === next.height ? prev : next
             ));
           }}
-          style={[styles.section, isCompact && styles.sectionCompact]}
+          style={[styles.section, isCompact && styles.sectionCompact, !isCompact && styles.sectionTabletTop]}
         >
           <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>설정</Text>
 
@@ -1455,6 +1455,10 @@ const styles = StyleSheet.create({
   },
   sectionCompact: {
     marginBottom: 24,
+  },
+  // iPad: top inset 32 (space) - 8 = 24 above the "설정" title.
+  sectionTabletTop: {
+    marginTop: -8,
   },
   sectionTitle: {
     fontSize: 18,
