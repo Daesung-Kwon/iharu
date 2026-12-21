@@ -66,7 +66,7 @@ test('AddActivitySheet start-time capsule shows faint swipe chevrons hidden from
   assert.ok(block.includes('<Text style={styles.value}>{fromMinutes(start)}</Text>'));
   const chev = sheet.split('\n').find(l => /^\s*swipeChevron:\s*\{/.test(l)) ?? '';
   assert.ok(chev.includes('position: \'absolute\''), chev);
-  assert.ok(chev.includes('fontSize: 16'), chev);
+  assert.ok(chev.includes('fontSize: 14'), chev);
 });
 
 test('AddActivitySheet save button does not repeat the time range shown above it', () => {
