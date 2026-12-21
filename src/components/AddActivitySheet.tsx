@@ -124,7 +124,9 @@ export default function AddActivitySheet({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
       style={({ pressed }) => [styles.step, disabled && styles.disabled, pressed && styles.pressed]}
     >
       <UiIcon name={icon} size={22} color={SoftPopColors.text} />
@@ -339,8 +341,8 @@ const styles = StyleSheet.create({
   col: { flex: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: SoftPopColors.background, borderRadius: 16 },
   step: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  value: { ...font, fontSize: 20, color: SoftPopColors.text },
-  hourRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  value: { ...font, fontSize: 20, color: SoftPopColors.text, fontVariant: ['tabular-nums'] },
+  hourRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   hourBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 12, borderWidth: 1, borderColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
   hourText: { ...font, fontSize: 13, color: SoftPopColors.textSecondary },
   segment: { flexDirection: 'row', gap: 8 },
