@@ -754,7 +754,7 @@ export default function ProfileScreen() {
           }}
           style={[styles.section, isCompact && styles.sectionCompact, !isCompact && styles.sectionTabletTop]}
         >
-          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>설정</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }, !isCompact && styles.sectionTitleTabletTop]}>설정</Text>
 
           {/* 알림 설정 */}
           <Pressable
@@ -1459,6 +1459,10 @@ const styles = StyleSheet.create({
   // iPad: top inset 32 (space) - 8 = 24 above the "설정" title.
   sectionTabletTop: {
     marginTop: -8,
+  },
+  // iPad r2 area A: 12 more off the "설정" title, so 32 - 8 - 12 = 12 below the safe area.
+  sectionTitleTabletTop: {
+    marginTop: -12,
   },
   sectionTitle: {
     fontSize: 18,

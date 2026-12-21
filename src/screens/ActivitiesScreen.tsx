@@ -139,9 +139,10 @@ export default function ActivitiesScreen() {
           clayShadow,
           {
             padding: space,
+            paddingTop: isCompact ? space : 4,
             paddingBottom: isCompact ? 12 : 20,
             marginHorizontal: space,
-            marginTop: space,
+            marginTop: isCompact ? space : 4,
             borderRadius: cardRadius,
           },
         ]}

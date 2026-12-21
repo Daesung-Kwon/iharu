@@ -762,6 +762,8 @@ export default function TodayScreen() {
             listGap: headerMetrics.listGap,
             scrollEndPadding,
           }),
+          // Follow the header's own top inset so the 24pt gap under the card holds on iPad.
+          { paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },
           { minHeight: contentMinHeight },
           wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) },
           bodyColumn,

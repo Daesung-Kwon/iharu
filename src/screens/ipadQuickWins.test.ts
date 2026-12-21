@@ -4,8 +4,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getLayoutMetrics } from '../hooks/layoutMetrics';
 import { todayCollapsingMetrics, todayListGap, type TodayHeaderInput } from './todayHeader';
+import { TODAY_TABLET_INSET_TOP } from './todayHeader';
+import { planHeaderMetrics } from './planHeader';
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
+
+/** Tablet plan header: the branch that reports its layout y (the phone one is CollapsingHeaderBar). */
+function tabletPlanHeader(plan: string): string {
+  const at = plan.indexOf('onLayout={(event) => onHeaderLayout(event.nativeEvent.layout.height, event.nativeEvent.layout.y)}');
+  assert.ok(at > 0, 'tablet plan header');
+  return plan.slice(at, at + 900);
+}
 
 function todayInput(width: number, height: number): TodayHeaderInput {
   const layout = getLayoutMetrics(width, height);
@@ -84,4 +93,59 @@ test('iPad landscape Today tomorrow-prep pill stretches to the side column width
   assert.ok(block.slice(0, block.indexOf('}')).includes("alignSelf: 'stretch'"));
   const link = today.slice(today.indexOf('\n  tomorrowLink: {'));
   assert.ok(link.slice(0, link.indexOf('}')).includes("alignSelf: 'flex-start'"));
+});
+
+// r2: iPad area A (safe area under the status bar to the header) shrinks to 8-16pt. Phones unchanged.
+
+test('r2 iPad Today: header card starts 12pt under the safe area; phones keep space', () => {
+  for (const [w, h] of [[820, 1180], [1180, 820], [834, 1210], [1210, 834], [744, 1133]]) {
+    const m = todayCollapsingMetrics(todayInput(w, h));
+    assert.equal(m.insetTop, 12, w + 'x' + h);
+    assert.equal(m.insetTop, TODAY_TABLET_INSET_TOP);
+    assert.equal(m.listGap, 24, 'header-to-body gap stays 24');
+  }
+  assert.equal(todayCollapsingMetrics(todayInput(375, 667)).insetTop, 12);
+  assert.equal(todayCollapsingMetrics(todayInput(402, 874)).insetTop, 16);
+});
+
+test('r2 iPad Today: list padding follows the header inset so the 24pt gap under the card holds', () => {
+  const today = read('src/screens/TodayScreen.tsx');
+  assert.ok(today.includes('todayListPadding({'));
+  assert.ok(today.includes('{ paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },'));
+});
+
+test('r2 iPad Plan: tablet header marginTop 8, no vertical padding or bottom margin; phone header inset untouched', () => {
+  const plan = read('src/screens/PlanScheduleScreen.tsx');
+  const tabletHeader = tabletPlanHeader(plan);
+  assert.ok(tabletHeader.includes('marginTop: 8'), tabletHeader);
+  assert.ok(tabletHeader.includes('paddingTop: 0'), tabletHeader);
+  assert.ok(tabletHeader.includes('paddingBottom: 0'), tabletHeader);
+  assert.ok(tabletHeader.includes('marginBottom: 0'), tabletHeader);
+  assert.equal(tabletHeader.includes('marginTop: space'), false);
+  assert.ok(plan.includes('styles.planBodyTabletTop'));
+  const body = plan.slice(plan.indexOf('planBodyTabletTop: {'));
+  assert.ok(body.slice(0, body.indexOf('}')).includes('paddingTop: 0'));
+  const phone = getLayoutMetrics(402, 874);
+  const metrics = planHeaderMetrics({ isPhone: true, space: phone.space, cardPad: phone.cardPad, cardRadius: phone.cardRadius, titleSize: phone.titleSize, showPastNotice: false });
+  assert.equal(metrics.insetTop, 16);
+  assert.equal(metrics.paddingTop, 12);
+});
+
+test('r2 iPad Activities: tablet header marginTop 4 + paddingTop 4; phones keep space', () => {
+  const a = read('src/screens/ActivitiesScreen.tsx');
+  assert.ok(a.includes('marginTop: isCompact ? space : 4,'));
+  assert.ok(a.includes('paddingTop: isCompact ? space : 4,'));
+  assert.ok(a.includes('paddingBottom: isCompact ? 12 : 20,'), 'header bottom padding unchanged');
+  assert.ok(a.includes('paddingTop: isCompact ? space : 24,'), 'header-to-body gap stays 24');
+});
+
+test('r2 iPad Settings: title pulled up to 12pt under the safe area; section box and sticky bar unchanged', () => {
+  const profile = read('src/screens/ProfileScreen.tsx');
+  assert.ok(profile.includes("<Text style={[styles.sectionTitle, { color: tokens.text.primary }, !isCompact && styles.sectionTitleTabletTop]}>설정</Text>"));
+  const block = profile.slice(profile.indexOf('sectionTitleTabletTop: {'));
+  assert.ok(block.slice(0, block.indexOf('}')).includes('marginTop: -12'));
+  // 32 (content padding) - 8 (sectionTabletTop) - 12 = 12.
+  assert.equal(32 - 8 - 12, 12);
+  const settings = read('src/screens/settingsHeader.ts');
+  assert.ok(settings.includes('insetTop: 0'));
 });

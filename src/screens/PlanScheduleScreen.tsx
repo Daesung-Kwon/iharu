@@ -552,8 +552,14 @@ export default function PlanScheduleScreen() {
             clayShadow,
             {
               marginHorizontal: space,
-              marginTop: space,
+              // iPad area A: 8pt under the status bar (was space 32).
+              marginTop: 8,
               paddingHorizontal: space,
+              // No vertical padding: the title sits 8 + 2 border = 10pt under the card top,
+              // and the panels start right under the header row (about 24pt to 「활동 목록」).
+              paddingTop: 0,
+              paddingBottom: 0,
+              marginBottom: 0,
               borderRadius: cardRadius,
             },
           ]}
@@ -730,7 +736,7 @@ export default function PlanScheduleScreen() {
         </Animated.View>
       ) : (
         // Bottom padding keeps both panels above the floating tab bar.
-        <View style={[styles.content, { padding: space, paddingTop: 12, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
+        <View style={[styles.content, { padding: space, paddingTop: 12, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }, styles.planBodyTabletTop]}>
           <View style={[styles.activityListPanel, { padding: 24 }, tokens.id === 'kids' && styles.kidsFlatPanel]}>
             <View style={styles.panelHeader}>
               <MaterialIcons
@@ -898,6 +904,10 @@ const styles = StyleSheet.create({
     backgroundColor: SoftPopColors.background,
   },
   containerLandscape: {
+    paddingTop: 0,
+  },
+  // iPad r2: body starts right under the tablet header (cancels the 12pt top padding above).
+  planBodyTabletTop: {
     paddingTop: 0,
   },
   header: {
