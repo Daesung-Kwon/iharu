@@ -30,6 +30,8 @@ import {
   clampDuration, defaultStart, formatRange, fromMinutes, validateSlot,
 } from '../utils/planList';
 import { filterActivities, shouldShowSearch } from '../utils/activityPicker';
+import { computeSwipedStartMin, stepStartBy } from '../utils/startTimeSwipe';
+import { playSelectionTick } from '../utils/feedback';
 
 type Props = {
   visible: boolean;
@@ -119,6 +121,33 @@ export default function AddActivitySheet({
       onCloseRef.current();
     },
   })).current;
+
+  const startRef = useRef(start);
+  startRef.current = start;
+  const swipeOriginRef = useRef(start);
+  const swipeLastRef = useRef(start);
+  const startSwipe = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      swipeOriginRef.current = startRef.current;
+      swipeLastRef.current = startRef.current;
+    },
+    onPanResponderMove: (_, g) => {
+      const next = computeSwipedStartMin(swipeOriginRef.current, g.dx);
+      if (next === swipeLastRef.current) return;
+      swipeLastRef.current = next;
+      setStart(next);
+      playSelectionTick();
+    },
+  })).current;
+
+  const onStartAdjust = (event: { nativeEvent: { actionName: string } }) => {
+    const name = event.nativeEvent.actionName;
+    if (name === 'increment') setStart(s => stepStartBy(s, 1));
+    if (name === 'decrement') setStart(s => stepStartBy(s, -1));
+  };
 
   const Step = ({ icon, label, onPress, disabled }: { icon: 'remove' | 'add'; label: string; onPress: () => void; disabled?: boolean }) => (
     <Pressable
@@ -233,9 +262,22 @@ export default function AddActivitySheet({
             <Text style={styles.label}>시작 시간</Text>
             <View style={styles.stepper}>
               <Step icon="remove" label="10분 앞으로" onPress={() => moveStart(-TIME_STEP_MIN)} disabled={start <= 0} />
-              <Text style={styles.value}>{fromMinutes(start)}</Text>
+              <View
+                testID="start-time-swipe"
+                style={[styles.swipeValue, { borderColor: tokens.border.strong }]}
+                {...startSwipe.panHandlers}
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel="시작 시간"
+                accessibilityValue={{ text: fromMinutes(start) }}
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                onAccessibilityAction={onStartAdjust}
+              >
+                <Text style={styles.value}>{fromMinutes(start)}</Text>
+              </View>
               <Step icon="add" label="10분 뒤로" onPress={() => moveStart(TIME_STEP_MIN)} />
             </View>
+            <Text style={[styles.swipeHint, { color: tokens.text.secondary }]} numberOfLines={1}>좌우로 밀어 15분 조절</Text>
             <View style={styles.hourRow}>
               <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(-STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 앞</Text></Pressable>
               <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 뒤</Text></Pressable>
@@ -342,6 +384,8 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: SoftPopColors.background, borderRadius: 16 },
   step: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   value: { ...font, fontSize: 20, color: SoftPopColors.text, fontVariant: ['tabular-nums'] },
+  swipeValue: { flex: 1, alignSelf: 'stretch', marginVertical: 4, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swipeHint: { ...font, fontSize: 13, textAlign: 'center', marginTop: 4 },
   hourRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   hourBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 12, borderWidth: 1, borderColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
   hourText: { ...font, fontSize: 13, color: SoftPopColors.textSecondary },
