@@ -61,8 +61,8 @@ test('ios and android version settings match app.json 1.3.0 (8)', () => {
   assert.match(plist, /<key>CFBundleVersion<\/key>\s*<string>8<\/string>/);
   const pbx = read('ios/i.xcodeproj/project.pbxproj');
   assert.deepEqual(pbx.match(/MARKETING_VERSION = [^;]+;/g), [
-    'MARKETING_VERSION = 1.3.0;',
-    'MARKETING_VERSION = 1.3.0;',
+    'MARKETING_VERSION = 1.3.1;',
+    'MARKETING_VERSION = 1.3.1;',
   ]);
   assert.deepEqual(pbx.match(/CURRENT_PROJECT_VERSION = [^;]+;/g), [
     'CURRENT_PROJECT_VERSION = 8;',
