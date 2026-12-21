@@ -48,4 +48,19 @@ describe('tomorrow seal hold to commit', () => {
     assert.equal(today.includes('playCompleteFeedback(feedbackForToggle'), true);
     assert.equal(sheet.includes('·'), false);
   });
+it('shows the hold label, answers a short tap, and taps light once on completion', () => {
+    assert.ok(sheet.includes("const SEAL_HOLD_LABEL = '꾹 눌러 준비 끝'"));
+    assert.ok(sheet.includes('holdToSeal && canSeal ? SEAL_HOLD_LABEL : REWARD_COPY.seal'));
+    assert.ok(sheet.includes('accessibilityLabel={REWARD_COPY.seal}'));
+    assert.ok(sheet.includes("const SEAL_HOLD_HINT = '꾹 누르면 도장이 찍혀요'"));
+    assert.ok(sheet.includes('const SEAL_HOLD_HINT_MS = 1800'));
+    assert.ok(sheet.includes('sealHoldHint && holdToSeal ? SEAL_HOLD_HINT : placedProgressCopy(distinctIds.length)'));
+    assert.ok(sheet.includes('if (earlyRelease) showSealHoldHint();'));
+    assert.ok(sheet.includes('clearTimeout(sealHoldHintTimer.current)'));
+    assert.ok(sheet.includes("import { playCompleteFeedback } from '../utils/feedback'"));
+    assert.ok(sheet.includes("playCompleteFeedback('light')"));
+    assert.equal(sheet.split("playCompleteFeedback('light')").length - 1, 1);
+    assert.ok(sheet.includes('const HOLD_TO_SEAL_MS = 600'));
+    assert.equal(sheet.includes('·'), false);
+  });
 });

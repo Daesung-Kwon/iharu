@@ -33,6 +33,7 @@ import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
+import { playCompleteFeedback } from '../utils/feedback';
 import {
   REWARD_COPY,
   canFinishTomorrow,
@@ -63,6 +64,9 @@ const SHEET_LINK = '#1565C0';
 const HOLD_TO_SEAL_MS = 600;
 /** White veil over the ink seal button while the hold fills. Label stays above 4.5:1. */
 const SEAL_GAUGE_FILL = 'rgba(255,255,255,0.36)';
+const SEAL_HOLD_LABEL = '꾹 눌러 준비 끝';
+const SEAL_HOLD_HINT = '꾹 누르면 도장이 찍혀요';
+const SEAL_HOLD_HINT_MS = 1800;
 
 type PlacedItem = {
   id?: string;
@@ -239,6 +243,7 @@ export default function TomorrowSheet({
   }, [sealGauge]);
 
   const startSealHold = () => {
+    clearSealHoldHint();
     if (!holdToSeal || !canSeal || sealingRef.current) return;
     resetSealHold();
     sealHoldDone.current = false;
@@ -253,14 +258,18 @@ export default function TomorrowSheet({
       if (!finished || sealHoldDone.current) return;
       sealHoldDone.current = true;
       sealHoldSwallowPress.current = true;
+      playCompleteFeedback('light');
+      clearSealHoldHint();
       finish();
     });
   };
 
   const endSealHold = () => {
     if (!holdToSeal) return;
-    // Early release: cancel and clear. Completed hold: keep nothing, just clear the fill.
+    // Early release in hold mode: tell the user to keep pressing.
+    const earlyRelease = !sealHoldDone.current && canSeal && !sealingRef.current;
     resetSealHold();
+    if (earlyRelease) showSealHoldHint();
   };
 
   const pressSeal = () => {
@@ -273,15 +282,39 @@ export default function TomorrowSheet({
     finish();
   };
 
+  const [sealHoldHint, setSealHoldHint] = useState(false);
+  const sealHoldHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSealHoldHint = useCallback(() => {
+    if (sealHoldHintTimer.current != null) {
+      clearTimeout(sealHoldHintTimer.current);
+      sealHoldHintTimer.current = null;
+    }
+    setSealHoldHint(false);
+  }, []);
+
+  const showSealHoldHint = () => {
+    if (sealHoldHintTimer.current != null) clearTimeout(sealHoldHintTimer.current);
+    setSealHoldHint(true);
+    sealHoldHintTimer.current = setTimeout(() => {
+      sealHoldHintTimer.current = null;
+      setSealHoldHint(false);
+    }, SEAL_HOLD_HINT_MS);
+  };
+
   // Sheet closed, hold mode turned off, or unmount: stop and clear the gauge.
   useEffect(() => {
     if (!visible || !holdToSeal) {
       resetSealHold();
       sealHoldDone.current = false;
       sealHoldSwallowPress.current = false;
+      clearSealHoldHint();
     }
-  }, [visible, holdToSeal, resetSealHold]);
-  useEffect(() => () => { sealHoldAnim.current?.stop(); }, []);
+  }, [visible, holdToSeal, resetSealHold, clearSealHoldHint]);
+  useEffect(() => () => {
+    sealHoldAnim.current?.stop();
+    if (sealHoldHintTimer.current != null) clearTimeout(sealHoldHintTimer.current);
+  }, []);
 
   const requestClose = () => {
     if (sealingRef.current) return;
@@ -565,8 +598,8 @@ export default function TomorrowSheet({
                 <Text style={[styles.otherText, !otherEnabled && styles.otherTextOff]}>{SHEET_OTHER_ACTIVITY}</Text>
               </Pressable>
 
-              <Text testID="tomorrow-progress" style={styles.hint}>
-                {placedProgressCopy(distinctIds.length)}
+              <Text testID="tomorrow-progress" style={styles.hint} numberOfLines={1}>
+                {sealHoldHint && holdToSeal ? SEAL_HOLD_HINT : placedProgressCopy(distinctIds.length)}
               </Text>
               {capLine}
               {note ? <Text style={styles.note}>{note}</Text> : null}
@@ -605,7 +638,9 @@ export default function TomorrowSheet({
                     ]}
                   />
                 ) : null}
-                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
+                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>
+                  {holdToSeal && canSeal ? SEAL_HOLD_LABEL : REWARD_COPY.seal}
+                </Text>
               </Pressable>
               ) : (
               <Pressable
