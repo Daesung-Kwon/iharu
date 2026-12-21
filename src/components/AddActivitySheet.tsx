@@ -246,7 +246,7 @@ export default function AddActivitySheet({
                   >
                     {on
                       ? <UiIcon name="check" size={16} color="#FFFFFF" />
-                      : <ActivityIcon activity={a} size={28} flat={!tokens.tintCards} color={tokens.id === 'kids' ? undefined : '#0F1419'} />}
+                      : <ActivityIcon activity={a} size={24} flat={!tokens.tintCards} color={tokens.id === 'kids' ? undefined : '#0F1419'} />}
                     <Text style={[styles.chipText, { color: on ? '#FFFFFF' : tokens.text.primary }]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
                 );
@@ -375,9 +375,9 @@ const styles = StyleSheet.create({
   searchInput: { ...font, flex: 1, fontSize: 16, color: SoftPopColors.text, paddingVertical: 8 },
   searchClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   empty: { ...font, fontSize: 14, color: SoftPopColors.textSecondary, paddingVertical: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 1, borderColor: 'transparent' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 8, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 1, borderColor: 'transparent' },
   chipOn: { backgroundColor: SoftPopColors.primary, borderColor: SoftPopColors.text },
-  chipText: { ...font, fontSize: 15, color: SoftPopColors.text, flexShrink: 1 },
+  chipText: { ...font, fontSize: 14, color: SoftPopColors.text, flexShrink: 1 },
   chipTextOn: { color: SoftPopColors.white },
   row: { flexDirection: 'row', gap: 12 },
   col: { flex: 1 },

@@ -93,3 +93,15 @@ test('affordance keeps v1.4 rules and existing stepper polish', () => {
     assert.equal(sheet.includes(banned), false, banned);
   }
 });
+
+test('r2: activity chips use the 4pt scale so all 8 fit within 3 rows on compact screens', () => {
+  const chip = sheet.split('\n').find(l => /^\s*chip:\s*\{/.test(l)) ?? '';
+  assert.ok(chip.includes('gap: 4'), chip);
+  assert.ok(chip.includes('paddingHorizontal: 8'), chip);
+  assert.ok(chip.includes('minHeight: MIN_TOUCH_TARGET'), chip);
+  const chipText = sheet.split('\n').find(l => /^\s*chipText:\s*\{/.test(l)) ?? '';
+  assert.ok(chipText.includes('fontSize: 14'), chipText);
+  assert.ok(sheet.includes('<ActivityIcon activity={a} size={24} flat={!tokens.tintCards}'));
+  const chips = sheet.split('\n').find(l => /^\s*chips:\s*\{/.test(l)) ?? '';
+  assert.ok(chips.includes('gap: 8'), chips);
+});
