@@ -57,7 +57,7 @@ test('ios and android version settings match app.json 1.3.0 (8)', () => {
   assert.equal(app.expo.version, '1.3.1');
   assert.equal(app.expo.ios.buildNumber, '8');
   const plist = read('ios/i/Info.plist');
-  assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.3\.0<\/string>/);
+  assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.3\.1<\/string>/);
   assert.match(plist, /<key>CFBundleVersion<\/key>\s*<string>8<\/string>/);
   const pbx = read('ios/i.xcodeproj/project.pbxproj');
   assert.deepEqual(pbx.match(/MARKETING_VERSION = [^;]+;/g), [
