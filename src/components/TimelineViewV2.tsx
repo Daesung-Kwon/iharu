@@ -10,8 +10,7 @@ import { TIMELINE_CONFIG } from '../constants/config';
 import { ScheduleItem, Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
 import IconTile from './IconTile';
-import { ActivityMaterialColors } from '../constants/materialDesign';
-import { activityMarker, slotLabelCollidesWithNow } from '../constants/designTokens';
+import { categoryBarColor, categoryCardSurface, slotLabelCollidesWithNow } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { uiGlyph } from '../constants/activityIcons';
@@ -277,8 +276,6 @@ export default function TimelineViewV2({
         {blocks.map(block => {
           const scheduleItem = itemById.get(block.id);
           if (!scheduleItem) return null;
-          const marker = activityMarker(scheduleItem.activity?.category, tokens);
-          const colorScheme = ActivityMaterialColors[scheduleItem.activity?.colorKey || 'blue'];
           const blockHeight = block.height;
           const isShort = blockHeight < FULL_BLOCK_MIN_HEIGHT;
           return (
@@ -299,11 +296,11 @@ export default function TimelineViewV2({
                 styles.scheduleBlock,
                 isShort && styles.scheduleBlockShort,
                 {
-                  backgroundColor: tokens.tintCards ? colorScheme.surface : '#F7F9F9',
-                  borderLeftColor: tokens.tintCards ? colorScheme.main : marker.ink,
-                  borderLeftWidth: tokens.tintCards ? 6 : 4,
-                  borderWidth: tokens.tintCards ? 2 : 1,
-                  borderColor: tokens.tintCards ? SoftPopColors.white : tokens.border.subtle,
+                  backgroundColor: categoryCardSurface(tokens),
+                  borderLeftColor: categoryBarColor(scheduleItem.activity?.category),
+                  borderLeftWidth: 4,
+                  borderWidth: 1,
+                  borderColor: tokens.border.subtle,
                   flex: 1,
                 }
               ]}>
@@ -313,7 +310,7 @@ export default function TimelineViewV2({
                       activity={scheduleItem.activity}
                       size={isShort ? 22 : 36}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : marker.ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                   </View>
                   <View style={[styles.scheduleInfo, isShort && styles.scheduleInfoShort]}>

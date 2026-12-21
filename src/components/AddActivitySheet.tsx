@@ -19,7 +19,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import ActivityIcon from './ActivityIcon';
-import { activityMarker } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { Activity } from '../types';
 import { SealButtonColors, SoftPopColors } from '../constants/theme';
@@ -31,6 +30,8 @@ import {
   clampDuration, defaultStart, formatRange, fromMinutes, validateSlot,
 } from '../utils/planList';
 import { filterActivities, shouldShowSearch } from '../utils/activityPicker';
+import { computeSwipedStartMin, stepStartBy } from '../utils/startTimeSwipe';
+import { playSelectionTick } from '../utils/feedback';
 
 type Props = {
   visible: boolean;
@@ -121,11 +122,40 @@ export default function AddActivitySheet({
     },
   })).current;
 
+  const startRef = useRef(start);
+  startRef.current = start;
+  const swipeOriginRef = useRef(start);
+  const swipeLastRef = useRef(start);
+  const startSwipe = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      swipeOriginRef.current = startRef.current;
+      swipeLastRef.current = startRef.current;
+    },
+    onPanResponderMove: (_, g) => {
+      const next = computeSwipedStartMin(swipeOriginRef.current, g.dx);
+      if (next === swipeLastRef.current) return;
+      swipeLastRef.current = next;
+      setStart(next);
+      playSelectionTick();
+    },
+  })).current;
+
+  const onStartAdjust = (event: { nativeEvent: { actionName: string } }) => {
+    const name = event.nativeEvent.actionName;
+    if (name === 'increment') setStart(s => stepStartBy(s, 1));
+    if (name === 'decrement') setStart(s => stepStartBy(s, -1));
+  };
+
   const Step = ({ icon, label, onPress, disabled }: { icon: 'remove' | 'add'; label: string; onPress: () => void; disabled?: boolean }) => (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
       style={({ pressed }) => [styles.step, disabled && styles.disabled, pressed && styles.pressed]}
     >
       <UiIcon name={icon} size={22} color={SoftPopColors.text} />
@@ -216,10 +246,7 @@ export default function AddActivitySheet({
                   >
                     {on
                       ? <UiIcon name="check" size={16} color="#FFFFFF" />
-                      : <ActivityIcon activity={a} size={28} 
-                      flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(a.category, tokens).ink}
-                    />}
+                      : <ActivityIcon activity={a} size={24} flat={!tokens.tintCards} color={tokens.id === 'kids' ? undefined : '#0F1419'} />}
                     <Text style={[styles.chipText, { color: on ? '#FFFFFF' : tokens.text.primary }]} numberOfLines={1}>{a.name}</Text>
                   </Pressable>
                 );
@@ -235,9 +262,22 @@ export default function AddActivitySheet({
             <Text style={styles.label}>시작 시간</Text>
             <View style={styles.stepper}>
               <Step icon="remove" label="10분 앞으로" onPress={() => moveStart(-TIME_STEP_MIN)} disabled={start <= 0} />
-              <Text style={styles.value}>{fromMinutes(start)}</Text>
+              <View
+                testID="start-time-swipe"
+                style={[styles.swipeValue, { borderColor: tokens.border.strong }]}
+                {...startSwipe.panHandlers}
+                accessible
+                accessibilityRole="adjustable"
+                accessibilityLabel="시작 시간"
+                accessibilityValue={{ text: fromMinutes(start) }}
+                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                onAccessibilityAction={onStartAdjust}
+              >
+                <Text style={styles.value}>{fromMinutes(start)}</Text>
+              </View>
               <Step icon="add" label="10분 뒤로" onPress={() => moveStart(TIME_STEP_MIN)} />
             </View>
+            <Text style={[styles.swipeHint, { color: tokens.text.secondary }]} numberOfLines={1}>좌우로 밀어 15분 조절</Text>
             <View style={styles.hourRow}>
               <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(-STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 앞</Text></Pressable>
               <Pressable style={[styles.hourBtn, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} onPress={() => moveStart(STEP_HOUR)}><Text style={[styles.hourText, { color: tokens.text.primary }]}>1시간 뒤</Text></Pressable>
@@ -335,16 +375,18 @@ const styles = StyleSheet.create({
   searchInput: { ...font, flex: 1, fontSize: 16, color: SoftPopColors.text, paddingVertical: 8 },
   searchClear: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   empty: { ...font, fontSize: 14, color: SoftPopColors.textSecondary, paddingVertical: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 12, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 1, borderColor: 'transparent' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: MIN_TOUCH_TARGET, paddingHorizontal: 8, borderRadius: 22, backgroundColor: SoftPopColors.background, maxWidth: 160, borderWidth: 1, borderColor: 'transparent' },
   chipOn: { backgroundColor: SoftPopColors.primary, borderColor: SoftPopColors.text },
-  chipText: { ...font, fontSize: 15, color: SoftPopColors.text, flexShrink: 1 },
+  chipText: { ...font, fontSize: 14, color: SoftPopColors.text, flexShrink: 1 },
   chipTextOn: { color: SoftPopColors.white },
   row: { flexDirection: 'row', gap: 12 },
   col: { flex: 1 },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: SoftPopColors.background, borderRadius: 16 },
   step: { width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  value: { ...font, fontSize: 20, color: SoftPopColors.text },
-  hourRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
+  value: { ...font, fontSize: 20, color: SoftPopColors.text, fontVariant: ['tabular-nums'] },
+  swipeValue: { flex: 1, alignSelf: 'stretch', marginVertical: 4, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  swipeHint: { ...font, fontSize: 13, textAlign: 'center', marginTop: 4 },
+  hourRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   hourBtn: { flex: 1, minHeight: MIN_TOUCH_TARGET, borderRadius: 12, borderWidth: 1, borderColor: SoftPopColors.background, alignItems: 'center', justifyContent: 'center' },
   hourText: { ...font, fontSize: 13, color: SoftPopColors.textSecondary },
   segment: { flexDirection: 'row', gap: 8 },

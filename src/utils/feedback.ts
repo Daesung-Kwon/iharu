@@ -20,3 +20,8 @@ export function playCompleteFeedback(kind: CompletionFeedback = 'light'): void {
     }
   });
 }
+
+/** Light tick when a dragged value crosses one step. Silent if haptics are unavailable. */
+export function playSelectionTick(): void {
+  Haptics.selectionAsync().catch(() => {});
+}

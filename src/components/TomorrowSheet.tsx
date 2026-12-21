@@ -5,9 +5,11 @@
  * The suggestion view sits on one iPhone SE screen (375 x 667) without a scroll.
  * On the list, only the activity list scrolls.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   findNodeHandle,
   Modal,
   PanResponder,
@@ -23,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { UiIcon } from './icons/UiIcon';
 import type { Activity } from '../types';
 import ActivityIcon from './ActivityIcon';
-import { activityMarker } from '../constants/designTokens';
+import { categoryBarColor } from '../constants/designTokens';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import ModalBackdrop, { sheetFrameStyle } from './ModalBackdrop';
 import { MODAL_SUPPORTED_ORIENTATIONS, modalStyles } from '../constants/modalStyle';
@@ -31,6 +33,7 @@ import { BrandAccent, SealButtonColors, SoftPopColors } from '../constants/theme
 import { Fonts } from '../constants/fonts';
 import { MIN_TOUCH_TARGET } from '../hooks/layoutMetrics';
 import { useReduceMotion } from '../hooks/useReduceMotion';
+import { playCompleteFeedback } from '../utils/feedback';
 import {
   REWARD_COPY,
   canFinishTomorrow,
@@ -53,9 +56,17 @@ import {
 
 /**
  * Link blue for this sheet only. SoftPopColors.link (#2196F3) is 3.12:1 on
- * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on #FFF9F0.
+ * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on the warm cream background.
  */
 const SHEET_LINK = '#1565C0';
+
+/** Hold time to seal when neither Reduce Motion nor a screen reader is on. */
+const HOLD_TO_SEAL_MS = 600;
+/** White veil over the ink seal button while the hold fills. Label stays above 4.5:1. */
+const SEAL_GAUGE_FILL = 'rgba(255,255,255,0.36)';
+const SEAL_HOLD_LABEL = '꾹 눌러 준비 끝';
+const SEAL_HOLD_HINT = '꾹 누르면 도장이 찍혀요';
+const SEAL_HOLD_HINT_MS = 1800;
 
 type PlacedItem = {
   id?: string;
@@ -206,6 +217,105 @@ export default function TomorrowSheet({
         setSealing(false);
       });
   };
+  // VoiceOver / TalkBack. Starts as true so the button stays a single tap
+  // until the OS answers; a screen reader user never meets the hold.
+  const [screenReader, setScreenReader] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isScreenReaderEnabled().then(v => { if (alive) setScreenReader(v); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  const holdToSeal = !reduceMotion && !screenReader;
+
+  const sealGauge = useRef(new Animated.Value(0)).current;
+  const sealHoldAnim = useRef<Animated.CompositeAnimation | null>(null);
+  // True once this hold reached the end, so the release that follows does not seal again.
+  const sealHoldDone = useRef(false);
+  // Set on a completed hold; the matching onPress (release) is swallowed once.
+  const sealHoldSwallowPress = useRef(false);
+
+  const resetSealHold = useCallback(() => {
+    sealHoldAnim.current?.stop();
+    sealHoldAnim.current = null;
+    sealGauge.stopAnimation();
+    sealGauge.setValue(0);
+  }, [sealGauge]);
+
+  const startSealHold = () => {
+    clearSealHoldHint();
+    if (!holdToSeal || !canSeal || sealingRef.current) return;
+    resetSealHold();
+    sealHoldDone.current = false;
+    const anim = Animated.timing(sealGauge, {
+      toValue: 1,
+      duration: HOLD_TO_SEAL_MS,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    });
+    sealHoldAnim.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished || sealHoldDone.current) return;
+      sealHoldDone.current = true;
+      sealHoldSwallowPress.current = true;
+      playCompleteFeedback('light');
+      clearSealHoldHint();
+      finish();
+    });
+  };
+
+  const endSealHold = () => {
+    if (!holdToSeal) return;
+    // Early release in hold mode: tell the user to keep pressing.
+    const earlyRelease = !sealHoldDone.current && canSeal && !sealingRef.current;
+    resetSealHold();
+    if (earlyRelease) showSealHoldHint();
+  };
+
+  const pressSeal = () => {
+    if (sealHoldSwallowPress.current) {
+      sealHoldSwallowPress.current = false;
+      return;
+    }
+    // Hold mode: a short tap does nothing. Tap mode (Reduce Motion or screen reader): seal.
+    if (holdToSeal) return;
+    finish();
+  };
+
+  const [sealHoldHint, setSealHoldHint] = useState(false);
+  const sealHoldHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSealHoldHint = useCallback(() => {
+    if (sealHoldHintTimer.current != null) {
+      clearTimeout(sealHoldHintTimer.current);
+      sealHoldHintTimer.current = null;
+    }
+    setSealHoldHint(false);
+  }, []);
+
+  const showSealHoldHint = () => {
+    if (sealHoldHintTimer.current != null) clearTimeout(sealHoldHintTimer.current);
+    setSealHoldHint(true);
+    sealHoldHintTimer.current = setTimeout(() => {
+      sealHoldHintTimer.current = null;
+      setSealHoldHint(false);
+    }, SEAL_HOLD_HINT_MS);
+  };
+
+  // Sheet closed, hold mode turned off, or unmount: stop and clear the gauge.
+  useEffect(() => {
+    if (!visible || !holdToSeal) {
+      resetSealHold();
+      sealHoldDone.current = false;
+      sealHoldSwallowPress.current = false;
+      clearSealHoldHint();
+    }
+  }, [visible, holdToSeal, resetSealHold, clearSealHoldHint]);
+  useEffect(() => () => {
+    sealHoldAnim.current?.stop();
+    if (sealHoldHintTimer.current != null) clearTimeout(sealHoldHintTimer.current);
+  }, []);
+
   const requestClose = () => {
     if (sealingRef.current) return;
     onClose();
@@ -327,7 +437,7 @@ export default function TomorrowSheet({
                     >
                       <ActivityIcon activity={activity} size={28}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <Text style={styles.chipName} numberOfLines={1}>{activity.name}</Text>
                     </View>
@@ -390,9 +500,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
+                      <View style={[styles.categoryBar, { backgroundColor: categoryBarColor(activity.category) }]} />
                       <ActivityIcon activity={activity} size={32}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <Text style={[styles.listName, blocked && styles.cardNameOff]} numberOfLines={1}>{activity.name}</Text>
                       <View
@@ -446,9 +557,10 @@ export default function TomorrowSheet({
                         pressed && !blocked && !reduceMotion && styles.cardPressed,
                       ]}
                     >
+                      <View style={[styles.categoryBar, { backgroundColor: categoryBarColor(activity.category) }]} />
                       <ActivityIcon activity={activity} size={compact ? 40 : 48}
                       flat={!tokens.tintCards}
-                      color={tokens.tintCards ? undefined : activityMarker(activity.category, tokens).ink}
+                      color={tokens.id === 'kids' ? undefined : '#0F1419'}
                     />
                       <View style={styles.cardText}>
                         <Text
@@ -488,8 +600,8 @@ export default function TomorrowSheet({
                 <Text style={[styles.otherText, !otherEnabled && styles.otherTextOff]}>{SHEET_OTHER_ACTIVITY}</Text>
               </Pressable>
 
-              <Text testID="tomorrow-progress" style={styles.hint}>
-                {placedProgressCopy(distinctIds.length)}
+              <Text testID="tomorrow-progress" style={styles.hint} numberOfLines={1}>
+                {sealHoldHint && holdToSeal ? SEAL_HOLD_HINT : placedProgressCopy(distinctIds.length)}
               </Text>
               {capLine}
               {note ? <Text style={styles.note}>{note}</Text> : null}
@@ -498,10 +610,13 @@ export default function TomorrowSheet({
               {allowSeal ? (
               <Pressable
                 testID="tomorrow-seal"
-                onPress={finish}
+                onPress={pressSeal}
+                onPressIn={holdToSeal ? startSealHold : undefined}
+                onPressOut={holdToSeal ? endSealHold : undefined}
                 disabled={!canSeal}
                 accessibilityRole="button"
                 accessibilityLabel={REWARD_COPY.seal}
+                accessibilityHint={holdToSeal ? '꾹 누르면 내일 준비가 끝나요' : undefined}
                 accessibilityState={{ disabled: !canSeal }}
                 style={({ pressed }) => [
                   styles.seal,
@@ -512,7 +627,22 @@ export default function TomorrowSheet({
                   pressed && canSeal && !reduceMotion && styles.cardPressed,
                 ]}
               >
-                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
+                {holdToSeal && canSeal ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    testID="tomorrow-seal-gauge"
+                    style={[
+                      styles.sealGauge,
+                      {
+                        backgroundColor: SEAL_GAUGE_FILL,
+                        width: sealGauge.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+                      },
+                    ]}
+                  />
+                ) : null}
+                <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>
+                  {holdToSeal && canSeal ? SEAL_HOLD_LABEL : REWARD_COPY.seal}
+                </Text>
               </Pressable>
               ) : (
               <Pressable
@@ -581,6 +711,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: SoftPopColors.background,
     minHeight: MIN_TOUCH_TARGET,
+    overflow: 'hidden',
+    paddingLeft: 16,
   },
   cardPressed: {
     opacity: 0.85,
@@ -696,6 +828,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 16,
     backgroundColor: SoftPopColors.background,
+    overflow: 'hidden',
+    paddingLeft: 16,
   },
   listName: {
     flex: 1,
@@ -704,6 +838,15 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: SoftPopColors.text,
     fontWeight: '700',
+  },
+  categoryBar: {
+    position: 'absolute',
+    left: 0,
+    top: 10,
+    bottom: 10,
+    width: 4,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
   },
   hint: {
     fontFamily: Fonts.jua,
@@ -751,6 +894,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: SealButtonColors.fill,
     paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  sealGauge: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
   },
   sealDisabled: {
     backgroundColor: SealButtonColors.disabledFill,
