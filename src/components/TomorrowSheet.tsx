@@ -5,9 +5,11 @@
  * The suggestion view sits on one iPhone SE screen (375 x 667) without a scroll.
  * On the list, only the activity list scrolls.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   findNodeHandle,
   Modal,
   PanResponder,
@@ -53,9 +55,14 @@ import {
 
 /**
  * Link blue for this sheet only. SoftPopColors.link (#2196F3) is 3.12:1 on
- * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on #FFF9F0.
+ * the white sheet. #1565C0 is 5.75:1 on white and 5.49:1 on the warm cream background.
  */
 const SHEET_LINK = '#1565C0';
+
+/** Hold time to seal when neither Reduce Motion nor a screen reader is on. */
+const HOLD_TO_SEAL_MS = 600;
+/** White veil over the ink seal button while the hold fills. Label stays above 4.5:1. */
+const SEAL_GAUGE_FILL = 'rgba(255,255,255,0.36)';
 
 type PlacedItem = {
   id?: string;
@@ -206,6 +213,76 @@ export default function TomorrowSheet({
         setSealing(false);
       });
   };
+  // VoiceOver / TalkBack. Starts as true so the button stays a single tap
+  // until the OS answers; a screen reader user never meets the hold.
+  const [screenReader, setScreenReader] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isScreenReaderEnabled().then(v => { if (alive) setScreenReader(v); }).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  const holdToSeal = !reduceMotion && !screenReader;
+
+  const sealGauge = useRef(new Animated.Value(0)).current;
+  const sealHoldAnim = useRef<Animated.CompositeAnimation | null>(null);
+  // True once this hold reached the end, so the release that follows does not seal again.
+  const sealHoldDone = useRef(false);
+  // Set on a completed hold; the matching onPress (release) is swallowed once.
+  const sealHoldSwallowPress = useRef(false);
+
+  const resetSealHold = useCallback(() => {
+    sealHoldAnim.current?.stop();
+    sealHoldAnim.current = null;
+    sealGauge.stopAnimation();
+    sealGauge.setValue(0);
+  }, [sealGauge]);
+
+  const startSealHold = () => {
+    if (!holdToSeal || !canSeal || sealingRef.current) return;
+    resetSealHold();
+    sealHoldDone.current = false;
+    const anim = Animated.timing(sealGauge, {
+      toValue: 1,
+      duration: HOLD_TO_SEAL_MS,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    });
+    sealHoldAnim.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished || sealHoldDone.current) return;
+      sealHoldDone.current = true;
+      sealHoldSwallowPress.current = true;
+      finish();
+    });
+  };
+
+  const endSealHold = () => {
+    if (!holdToSeal) return;
+    // Early release: cancel and clear. Completed hold: keep nothing, just clear the fill.
+    resetSealHold();
+  };
+
+  const pressSeal = () => {
+    if (sealHoldSwallowPress.current) {
+      sealHoldSwallowPress.current = false;
+      return;
+    }
+    // Hold mode: a short tap does nothing. Tap mode (Reduce Motion or screen reader): seal.
+    if (holdToSeal) return;
+    finish();
+  };
+
+  // Sheet closed, hold mode turned off, or unmount: stop and clear the gauge.
+  useEffect(() => {
+    if (!visible || !holdToSeal) {
+      resetSealHold();
+      sealHoldDone.current = false;
+      sealHoldSwallowPress.current = false;
+    }
+  }, [visible, holdToSeal, resetSealHold]);
+  useEffect(() => () => { sealHoldAnim.current?.stop(); }, []);
+
   const requestClose = () => {
     if (sealingRef.current) return;
     onClose();
@@ -498,10 +575,13 @@ export default function TomorrowSheet({
               {allowSeal ? (
               <Pressable
                 testID="tomorrow-seal"
-                onPress={finish}
+                onPress={pressSeal}
+                onPressIn={holdToSeal ? startSealHold : undefined}
+                onPressOut={holdToSeal ? endSealHold : undefined}
                 disabled={!canSeal}
                 accessibilityRole="button"
                 accessibilityLabel={REWARD_COPY.seal}
+                accessibilityHint={holdToSeal ? '꾹 누르면 내일 준비가 끝나요' : undefined}
                 accessibilityState={{ disabled: !canSeal }}
                 style={({ pressed }) => [
                   styles.seal,
@@ -512,6 +592,19 @@ export default function TomorrowSheet({
                   pressed && canSeal && !reduceMotion && styles.cardPressed,
                 ]}
               >
+                {holdToSeal && canSeal ? (
+                  <Animated.View
+                    pointerEvents="none"
+                    testID="tomorrow-seal-gauge"
+                    style={[
+                      styles.sealGauge,
+                      {
+                        backgroundColor: SEAL_GAUGE_FILL,
+                        width: sealGauge.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+                      },
+                    ]}
+                  />
+                ) : null}
                 <Text style={[styles.sealText, canSeal && { color: '#FFFFFF' }, !canSeal && styles.sealTextDisabled]}>{REWARD_COPY.seal}</Text>
               </Pressable>
               ) : (
@@ -751,6 +844,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: SealButtonColors.fill,
     paddingHorizontal: 16,
+    overflow: 'hidden',
+  },
+  sealGauge: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
   },
   sealDisabled: {
     backgroundColor: SealButtonColors.disabledFill,
