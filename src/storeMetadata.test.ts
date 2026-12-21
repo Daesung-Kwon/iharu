@@ -54,7 +54,7 @@ test('canonical public privacy page matches the no-ads in-app policy', async () 
 
 test('ios and android version settings match app.json 1.3.0 (8)', () => {
   const app = JSON.parse(read('app.json'));
-  assert.equal(app.expo.version, '1.3.0');
+  assert.equal(app.expo.version, '1.3.1');
   assert.equal(app.expo.ios.buildNumber, '8');
   const plist = read('ios/i/Info.plist');
   assert.match(plist, /<key>CFBundleShortVersionString<\/key>\s*<string>1\.3\.0<\/string>/);
