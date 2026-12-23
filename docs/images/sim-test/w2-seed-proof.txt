@@ -12,7 +12,7 @@ branch cursor/w2-device-seed-pack-92c6 @ f7a44d264b21fd5f48d3e7d95d73b5c174b80d3
   "nextMonday0800": "2026-11-09",
   "todayProgress": "1/2 (50%)",
   "lastWeekRate": "3/5 = 60%",
-  "wrote": "/Users/malife/Library/Developer/CoreSimulator/Devices/A3FB3EC7-70FA-41E0-8BAF-CF7C0D33E19E/data/Containers/Data/Application/91168DE2-3A00-4E22-A92C-1D9F37D88A0C/Library/Application Support/com.dailyschedule.app/RCTAsyncLocalStorage_V1",
+  "wrote": "<simulator-container>/A3FB3EC7-70FA-41E0-8BAF-CF7C0D33E19E/data/Containers/Data/Application/91168DE2-3A00-4E22-A92C-1D9F37D88A0C/Library/Application Support/com.dailyschedule.app/RCTAsyncLocalStorage_V1",
   "layout": {
     "@app_version": "inline",
     "@daily_schedule_activities": "inline",

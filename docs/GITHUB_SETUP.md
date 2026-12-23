@@ -9,7 +9,7 @@
 ### 1단계: Git 저장소 초기화
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # Git 초기화
 git init
