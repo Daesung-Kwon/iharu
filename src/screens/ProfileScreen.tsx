@@ -311,7 +311,14 @@ export default function ProfileScreen() {
     if (value) {
       const hasPermission = await requestNotificationPermissions();
       if (!hasPermission) {
-        Alert.alert('알림 권한 필요', '알림을 사용하려면 알림 권한이 필요합니다.');
+        Alert.alert(
+          '알림 권한 필요',
+          '알림을 사용하려면 설정에서 권한을 허용해주세요.',
+          [
+            { text: '취소', style: 'cancel' },
+            { text: '설정 열기', onPress: () => Linking.openSettings() },
+          ]
+        );
         return;
       }
       setNotificationEnabled(true);
