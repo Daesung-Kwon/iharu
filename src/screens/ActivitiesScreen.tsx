@@ -139,9 +139,10 @@ export default function ActivitiesScreen() {
           clayShadow,
           {
             padding: space,
+            paddingTop: isCompact ? space : 4,
             paddingBottom: isCompact ? 12 : 20,
             marginHorizontal: space,
-            marginTop: space,
+            marginTop: isCompact ? space : 4,
             borderRadius: cardRadius,
           },
         ]}
@@ -167,7 +168,7 @@ export default function ActivitiesScreen() {
           testID="activity-list"
           style={styles.scrollView}
           contentContainerStyle={{
-            paddingTop: space,
+            paddingTop: isCompact ? space : 24,
             paddingHorizontal: space,
             paddingBottom: scrollEndPadding,
           }}

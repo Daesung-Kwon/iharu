@@ -40,6 +40,8 @@ export const TODAY_COMPACT_PADDING_V = 4;
 /** Week strip is faint and non-interactive once the bar has nearly taken over. */
 export const TODAY_ACCESSORY_FADE_AT = 0.75;
 export const TODAY_DATE_PICKER_MARGIN_TOP = 20;
+/** iPad only: top inset under the safe area, above the header card. */
+export const TODAY_TABLET_INSET_TOP = 12;
 
 /**
  * Week strip leaves with its space. Opacity is still high while the strip is
@@ -226,7 +228,7 @@ export function horizontalDatePickerHeight(): number {
 }
 
 export function todayListGap(isPhone: boolean, space: number): number {
-  return isPhone ? space : 20;
+  return isPhone ? space : 24;
 }
 
 function headerPadding(input: TodayHeaderInput): { top: number; bottom: number; horizontal: number } {
@@ -320,7 +322,8 @@ export function todayCollapsingMetrics(input: TodayHeaderInput): TodayHeaderMetr
     borderWidth: TODAY_HEADER_BORDER,
     paddingHorizontal: padding.horizontal,
     radius: input.cardRadius,
-    insetTop: input.space,
+    // iPad: 12pt between the status bar and the header card (was space 32).
+    insetTop: input.isPhone ? input.space : TODAY_TABLET_INSET_TOP,
     insetHorizontal: input.space,
     accessoryHeight,
     titleBlockHeight,

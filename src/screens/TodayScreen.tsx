@@ -762,6 +762,8 @@ export default function TodayScreen() {
             listGap: headerMetrics.listGap,
             scrollEndPadding,
           }),
+          // Follow the header's own top inset so the 24pt gap under the card holds on iPad.
+          { paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },
           { minHeight: contentMinHeight },
           wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) },
           bodyColumn,
@@ -852,7 +854,7 @@ export default function TodayScreen() {
             onPress={openTomorrow}
             accessibilityRole="button"
             accessibilityLabel={REWARD_COPY.tomorrowLink}
-            style={({ pressed }) => [styles.tomorrowLink, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
+            style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
           >
             <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
             <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
@@ -1832,6 +1834,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   // A real button (same look as 계획's 내일 준비), not quiet underlined text.
+  tomorrowLinkWide: {
+    alignSelf: 'stretch',
+  },
   tomorrowLink: {
     minHeight: MIN_TOUCH_TARGET,
     flexDirection: 'row',

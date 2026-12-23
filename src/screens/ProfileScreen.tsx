@@ -311,7 +311,14 @@ export default function ProfileScreen() {
     if (value) {
       const hasPermission = await requestNotificationPermissions();
       if (!hasPermission) {
-        Alert.alert('알림 권한 필요', '알림을 사용하려면 알림 권한이 필요합니다.');
+        Alert.alert(
+          '알림 권한 필요',
+          '알림을 사용하려면 설정에서 권한을 허용해주세요.',
+          [
+            { text: '취소', style: 'cancel' },
+            { text: '설정 열기', onPress: () => Linking.openSettings() },
+          ]
+        );
         return;
       }
       setNotificationEnabled(true);
@@ -752,9 +759,9 @@ export default function ProfileScreen() {
               prev && prev.y === next.y && prev.height === next.height ? prev : next
             ));
           }}
-          style={[styles.section, isCompact && styles.sectionCompact]}
+          style={[styles.section, isCompact && styles.sectionCompact, !isCompact && styles.sectionTabletTop]}
         >
-          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>설정</Text>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }, !isCompact && styles.sectionTitleTabletTop]}>설정</Text>
 
           {/* 알림 설정 */}
           <Pressable
@@ -1455,6 +1462,14 @@ const styles = StyleSheet.create({
   },
   sectionCompact: {
     marginBottom: 24,
+  },
+  // iPad: top inset 32 (space) - 8 = 24 above the "설정" title.
+  sectionTabletTop: {
+    marginTop: -8,
+  },
+  // iPad r2 area A: 12 more off the "설정" title, so 32 - 8 - 12 = 12 below the safe area.
+  sectionTitleTabletTop: {
+    marginTop: -12,
   },
   sectionTitle: {
     fontSize: 18,
