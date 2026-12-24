@@ -9,7 +9,7 @@ type SettingsOptionChipProps = {
   accessibilityLabel?: string;
 };
 
-/** Shared settings chip for 미리 알림 and 용돈. Selected: surface fill, 2pt ink outline, bold ink text. */
+/** Shared settings chip for 알림 미리 받기 and 용돈. Selected: surface fill, 2pt ink outline, bold ink text. */
 export default function SettingsOptionChip({ label, selected, onPress, accessibilityLabel }: SettingsOptionChipProps) {
   const { tokens } = useDesignTheme();
   return (

@@ -14,7 +14,7 @@ import { cancelActivityNotification, clearItemNotifications } from '../services/
 import { syncPlanAheadNotifications } from '../services/planAheadNotification';
 import { KEYS, ensureSchema } from '../services/storage';
 import { reconcilePlanSeals, type PlanSealSchedule } from '../utils/planAhead';
-import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from '../utils/scheduleUpdates';
+import { applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem, restoreScheduleItemTo } from '../utils/scheduleUpdates';
 
 const createScheduleItemId = (): string =>
   `item-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -63,6 +63,8 @@ interface ScheduleContextType {
   ) => boolean;
   updateScheduleItem: (itemId: string, updates: Partial<ScheduleItem>) => void;
   removeScheduleItem: (itemId: string) => void;
+  /** Put a just-removed item back with the same id. False when the slot is taken. */
+  restoreScheduleItem: (date: Date, item: ScheduleItem) => boolean;
   removeAllScheduleItems: (date: Date) => void;
   checkTimeConflict: (date: Date, startTime: string, endTime: string, excludeItemId?: string) => boolean;
   copyScheduleToDate: (sourceDate: Date, targetDate: Date, options?: CopyScheduleOptions) => boolean;
@@ -74,6 +76,8 @@ const ScheduleContext = createContext<ScheduleContextType | undefined>(undefined
 
 export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const schedulesRef = useRef(schedules);
+  schedulesRef.current = schedules;
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [selectedChildProfileId, setSelectedChildProfileId] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -316,6 +320,25 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setSchedules(prev => removeScheduleItemFrom(prev, itemId, new Date().toISOString()));
   }, []);
 
+  const restoreScheduleItem = useCallback((date: Date, item: ScheduleItem) => {
+    const current = schedulesRef.current;
+    if (current.some(schedule => schedule.items.some(row => row.id === item.id))) {
+      return true;
+    }
+    const dateString = toLocalDateString(date);
+    const next = restoreScheduleItemTo(
+      current,
+      dateString,
+      item,
+      new Date().toISOString(),
+      selectedChildProfileId || 'default',
+    );
+    if (next === current) return false;
+    schedulesRef.current = next;
+    setSchedules(next);
+    return true;
+  }, [selectedChildProfileId]);
+
   const removeAllScheduleItems = useCallback((date: Date) => {
     const dateString = toLocalDateString(date);
     const ids = schedules.find(s => s.date === dateString)?.items.map(item => item.id) ?? [];
@@ -402,6 +425,7 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addScheduleItem,
         updateScheduleItem,
         removeScheduleItem,
+        restoreScheduleItem,
         removeAllScheduleItems,
         checkTimeConflict,
         copyScheduleToDate,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyItemUpdate, applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem } from './scheduleUpdates';
+import { applyItemUpdate, applyScheduleItemUpdate, removeScheduleItemFrom, resetCopiedItem, restoreScheduleItemTo } from './scheduleUpdates';
 import type { Schedule, ScheduleItem } from '../types';
 
 const item = (id: string, extra: Partial<ScheduleItem> = {}): ScheduleItem => ({
@@ -47,6 +47,22 @@ test('removing an item bumps only its own schedule', () => {
   assert.equal(next[0], a);
   assert.deepEqual(next[1].items.map(i => i.id), ['b2']);
   assert.equal(next[1].updatedAt, 'NOW');
+});
+
+test('undo restore puts the same item id back unless the slot is taken', () => {
+  const kept = item('b2', { startTime: '10:00', endTime: '10:30' });
+  const gone = item('b1');
+  const day = schedule('2026-10-20', [kept]);
+  const restored = restoreScheduleItemTo([day], '2026-10-20', gone, 'NOW', 'c');
+  assert.deepEqual(restored[0].items.map(row => row.id), ['b2', 'b1']);
+  const blocked = restoreScheduleItemTo(
+    [schedule('2026-10-20', [item('other')])],
+    '2026-10-20',
+    gone,
+    'NOW',
+    'c',
+  );
+  assert.deepEqual(blocked[0].items.map(row => row.id), ['other']);
 });
 
 test('a copied item starts fresh: planned, no completedAt', () => {

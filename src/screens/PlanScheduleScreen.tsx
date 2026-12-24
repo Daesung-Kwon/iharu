@@ -4,7 +4,7 @@
  * Soft Pop 3D (Claymorphism) 디자인 적용
  */
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, Pressable, Platform, Animated } from 'react-native';
 import ScreenContainer from '../components/ScreenContainer';
 import { UiIcon as MaterialIcons } from '../components/icons/UiIcon';
@@ -17,6 +17,13 @@ import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import ScheduleItemCard from '../components/ScheduleItemCard';
 import TimelineViewV2, { TIMELINE_TOP_PADDING } from '../components/TimelineViewV2';
+import Toast from '../components/Toast';
+import {
+  PLAN_REMOVE_TOAST,
+  PLAN_REMOVE_TOAST_MS,
+  PLAN_REMOVE_UNDO,
+  PLAN_REMOVE_UNDO_BLOCKED,
+} from '../utils/planRemoveUndo';
 import { Activity } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
@@ -130,9 +137,15 @@ export default function PlanScheduleScreen() {
     schedules,
     addScheduleItem,
     removeScheduleItem,
+    restoreScheduleItem,
     removeAllScheduleItems,
     copyScheduleToDate,
   } = useSchedule();
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastActionLabel, setToastActionLabel] = useState<string | undefined>();
+  const toastActionRef = useRef<(() => void) | undefined>(undefined);
+  const [toastDuration, setToastDuration] = useState(2000);
   const [viewMode, setViewMode] = useState<'summary' | 'timeline'>('timeline');
   const [draggingActivity, setDraggingActivity] = useState<Activity | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -203,7 +216,32 @@ export default function PlanScheduleScreen() {
     });
   };
 
-  const removeItem = canEdit ? removeScheduleItem : undefined;
+  const showToast = (
+    message: string,
+    action?: { label: string; onPress: () => void },
+    duration = 2000,
+  ) => {
+    setToastMessage(message);
+    setToastActionLabel(action?.label);
+    toastActionRef.current = action?.onPress;
+    setToastDuration(action ? PLAN_REMOVE_TOAST_MS : duration);
+    setToastVisible(true);
+  };
+  const handleRemoveItem = (itemId: string) => {
+    const item = scheduleItems.find(row => row.id === itemId);
+    if (!item) return;
+    const date = selectedDate;
+    removeScheduleItem(itemId);
+    showToast(PLAN_REMOVE_TOAST, {
+      label: PLAN_REMOVE_UNDO,
+      onPress: () => {
+        if (!restoreScheduleItem(date, item)) {
+          showToast(PLAN_REMOVE_UNDO_BLOCKED);
+        }
+      },
+    });
+  };
+  const removeItem = canEdit ? handleRemoveItem : undefined;
   const pickerActivities = useMemo(() => orderByUsage(activities, schedules), [activities, schedules]);
 
   const openTomorrowPrep = () => {
@@ -240,8 +278,8 @@ export default function PlanScheduleScreen() {
       const endMins = endMinutes % 60;
       const endTime = `${endHours.toString().padStart(2, '0')}:${endMins.toString().padStart(2, '0')}`;
       Alert.alert(
-        '시간 중복',
-        `${time}부터 ${endTime}까지 다른 활동과 겹칩니다.\n\n다른 시간을 선택해주세요.`
+        '시간이 겹쳐요',
+        '다른 활동과 시간이 겹쳐요. 다른 시간을 골라 주세요',
       );
     }
   };
@@ -887,6 +925,19 @@ export default function PlanScheduleScreen() {
         onClose={closeSheet}
         onSave={saveFromSheet}
         onManageActivities={() => { closeSheet(); navigation.navigate('Activities' as never); }}
+      />
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        duration={toastDuration}
+        actionLabel={toastActionLabel}
+        onAction={toastActionRef.current}
+        bottomOffset={tabBarOffset + 12}
+        onHide={() => {
+          setToastVisible(false);
+          setToastActionLabel(undefined);
+          toastActionRef.current = undefined;
+        }}
       />
     </ScreenContainer>
   );
