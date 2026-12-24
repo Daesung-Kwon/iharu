@@ -1,0 +1,175 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DIAL_VIEWPORTS,
+  FOCUS_SCALE_MAX,
+  FOCUS_SCALE_MIN,
+  applyCameraPoint,
+  cameraForSlice,
+  defaultCameraMode,
+  fitDialSize,
+  focusCamera,
+  focusScaleForSlice,
+  focusedPointInGoldenZone,
+  focusedPointInViewport,
+  goldenZonePoint,
+  invertCameraPoint,
+  overviewCamera,
+} from './camera';
+import { buildDialModel, dialRadii, minuteToAngle, polarPoint } from './geometry';
+import { hitTestDial, pointToMinute } from './hitTest';
+import { dialLayoutForWindow } from './layout';
+import {
+  ICON_MIN,
+  OVERVIEW_TEXT_MIN,
+  overviewShowsText,
+  sliceLabelMode,
+  sliceSweepDegrees,
+} from './labels';
+
+const frames = Object.entries(DIAL_VIEWPORTS).map(([name, viewport]) => ({
+  name,
+  viewport,
+  dialSize: fitDialSize(viewport),
+}));
+
+describe('default camera mode', () => {
+  it('zooms in on today and opens overview on other days', () => {
+    assert.equal(defaultCameraMode(true), 'focus');
+    assert.equal(defaultCameraMode(false), 'overview');
+  });
+});
+
+describe('overview camera', () => {
+  it('keeps scale 1 and no translation', () => {
+    for (const frame of frames) {
+      const camera = overviewCamera(frame, 9 * 60);
+      assert.equal(camera.mode, 'overview');
+      assert.equal(camera.scale, 1);
+      assert.equal(camera.translateX, 0);
+      assert.equal(camera.translateY, 0);
+      assert.equal(camera.rotation, 0);
+    }
+  });
+});
+
+describe('Focus Arc camera pan and scale', () => {
+  it('keeps focus scale inside 1.65x to 1.85x', () => {
+    assert.equal(focusScaleForSlice(30), FOCUS_SCALE_MAX);
+    assert.equal(focusScaleForSlice(60), 1.75);
+    assert.equal(focusScaleForSlice(240), FOCUS_SCALE_MIN);
+  });
+
+  for (const minute of [0, 9 * 60, 12 * 60, 23 * 60 + 55]) {
+    it(`pans ${minute} into the upper-center golden zone on every viewport`, () => {
+      for (const frame of frames) {
+        const camera = focusCamera(frame, minute, 40);
+        assert.equal(camera.mode, 'focus');
+        assert.ok(camera.scale >= FOCUS_SCALE_MIN && camera.scale <= FOCUS_SCALE_MAX, `${camera.scale}`);
+        assert.equal(camera.focusMinute, minute);
+        assert.equal(focusedPointInViewport(camera, frame.viewport), true, `${frame.name} @ ${minute}`);
+        assert.equal(focusedPointInGoldenZone(camera, frame.viewport), true, `${frame.name} golden @ ${minute}`);
+        const zone = goldenZonePoint(frame.viewport);
+        assert.equal(camera.frameX, zone.x);
+        assert.equal(camera.frameY, zone.y);
+        assert.ok(camera.visibleEndMin !== camera.visibleStartMin);
+      }
+    });
+  }
+
+  it('does not leave the focused sector in a corner', () => {
+    const frame = frames[0];
+    const camera = focusCamera(frame, 9 * 60, 40);
+    const naive = overviewCamera(frame, 9 * 60);
+    assert.notEqual(camera.translateX, naive.translateX);
+    assert.ok(Math.abs(camera.translateX) > 1 || Math.abs(camera.translateY) > 1);
+  });
+});
+
+describe('camera invert and hit test', () => {
+  it('round-trips a dial point through the focus transform', () => {
+    const frame = frames[0];
+    const camera = focusCamera(frame, 9 * 60, 40);
+    const originX = (frame.viewport.width - frame.dialSize) / 2;
+    const originY = (frame.viewport.height - frame.dialSize) / 2;
+    const { cx, cy, outerR, innerR } = dialRadii(frame.dialSize);
+    const point = polarPoint(cx, cy, (outerR + innerR) / 2, minuteToAngle(9 * 60));
+    const screen = applyCameraPoint(originX + point.x, originY + point.y, camera, frame.viewport);
+    const back = invertCameraPoint(screen.x, screen.y, camera, frame.viewport);
+    assert.ok(Math.abs(back.x - (originX + point.x)) < 0.01);
+    assert.ok(Math.abs(back.y - (originY + point.y)) < 0.01);
+  });
+
+  it('hits the focused activity after zoom', () => {
+    const frame = frames[1];
+    const model = buildDialModel([
+      { id: 'hw', startTime: '09:00', endTime: '09:40', name: '숙제하기', category: 'study' },
+    ]);
+    const slice = model.activities[0];
+    const camera = cameraForSlice(frame, slice);
+    const originX = (frame.viewport.width - frame.dialSize) / 2;
+    const originY = (frame.viewport.height - frame.dialSize) / 2;
+    const { cx, cy, outerR, innerR } = dialRadii(frame.dialSize);
+    const point = polarPoint(cx, cy, (outerR + innerR) / 2, slice.midAngle);
+    const screen = applyCameraPoint(originX + point.x, originY + point.y, camera, frame.viewport);
+    const hit = hitTestDial({
+      x: screen.x,
+      y: screen.y,
+      model,
+      camera,
+      viewport: frame.viewport,
+    });
+    assert.equal(hit?.sourceId, 'hw');
+  });
+
+  it('reads 00:00 from the top of an untransformed dial', () => {
+    const size = 280;
+    const { cx, cy, outerR, innerR } = dialRadii(size);
+    const top = polarPoint(cx, cy, (outerR + innerR) / 2, 0);
+    const hit = pointToMinute(top.x, top.y, size);
+    assert.ok(hit);
+    assert.ok(Math.abs((hit?.minute ?? 99) - 0) < 1 || Math.abs((hit?.minute ?? 0) - 1440) < 1);
+  });
+});
+
+describe('label thresholds', () => {
+  it('treats 90 minutes as 22.5 degrees', () => {
+    assert.equal(OVERVIEW_TEXT_MIN, 90);
+    assert.equal(sliceSweepDegrees(90), 22.5);
+    assert.equal(ICON_MIN, 30);
+  });
+
+  it('shows icon and text in overview only at 90 minutes or longer', () => {
+    assert.equal(overviewShowsText(90), true);
+    assert.equal(overviewShowsText(89), false);
+    assert.equal(sliceLabelMode({ durationMin: 90, scale: 1, isFocused: false }), 'icon-text');
+    assert.equal(sliceLabelMode({ durationMin: 45, scale: 1, isFocused: false }), 'icon');
+    assert.equal(sliceLabelMode({ durationMin: 20, scale: 1, isFocused: false }), 'none');
+  });
+
+  it('shows labels down to 30 minutes when zoomed to 1.7x or more', () => {
+    assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: true }), 'center');
+    assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: false }), 'callout');
+    assert.equal(sliceLabelMode({ durationMin: 20, scale: 1.75, isFocused: false }), 'none');
+  });
+});
+
+describe('responsive dial layout', () => {
+  it('caps compact phones and uses 16pt padding', () => {
+    const se = dialLayoutForWindow(375, 667);
+    assert.equal(se.pad, 16);
+    assert.equal(se.dialSize, 300);
+    assert.equal(se.twoColumn, false);
+    const compact = dialLayoutForWindow(390, 844);
+    assert.equal(compact.dialSize, 320);
+  });
+
+  it('uses a mandatory 2-column split on iPad landscape', () => {
+    const land = dialLayoutForWindow(1180, 820);
+    assert.equal(land.twoColumn, true);
+    assert.equal(land.pad, 24);
+    assert.equal(land.dialShare, 0.58);
+    assert.equal(land.panelShare, 0.42);
+    assert.ok(land.dialSize >= 460 && land.dialSize <= 500);
+  });
+});

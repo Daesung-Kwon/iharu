@@ -1,0 +1,460 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import ActivityIcon from '../../components/ActivityIcon';
+import { categoryGlyphColor } from '../../constants/designTokens';
+import { useDesignTheme } from '../../contexts/ThemeContext';
+import { useMinuteClock } from '../../hooks/useMinuteClock';
+import { useReduceMotion } from '../../hooks/useReduceMotion';
+import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
+import type { Activity, ScheduleItem } from '../../types';
+import { playSelectionTick } from '../../utils/feedback';
+import { fromMinutes } from '../../utils/planList';
+import {
+  cameraForSlice,
+  defaultCameraMode,
+  focusCamera,
+  overviewCamera,
+  type DialCamera,
+} from './camera';
+import {
+  CLOCK_LABEL,
+  EDIT_ACTION,
+  EMPTY_CLOCK_TITLE,
+  EMPTY_PRESET_CTA,
+  GAP_ACTION,
+  NOW_VIEW_LABEL,
+  OVERVIEW_LABEL,
+  focusTitle,
+  liveStateForSlice,
+  minutesUntilNext,
+  nextSummaryLine,
+  remainingLabel,
+  untilNextLabel,
+} from './focus';
+import { buildDialModel, findSliceAtMinute, type DialSlice } from './geometry';
+import { dialLayoutForWindow } from './layout';
+import {
+  PRESET_APPLY,
+  PRESET_CANCEL,
+  PRESET_CONFIRM_TITLE,
+  PRESET_FILL,
+  PRESET_REPLACE,
+  VACATION_PRESETS,
+  planPresetApplication,
+  presetConfirmMessage,
+  type VacationPreset,
+} from './presets';
+import VacationDial from './VacationDial';
+
+type Props = {
+  width: number;
+  height: number;
+  items: ScheduleItem[];
+  activities: Activity[];
+  isToday: boolean;
+  canEdit: boolean;
+  pastEmpty: boolean;
+  onAddAt: (startMin: number) => void;
+  onEditItem: (item: ScheduleItem) => void;
+  onApplyPreset: (preset: VacationPreset, mode: 'replace' | 'fill') => void;
+};
+
+function nowMinutes(date: Date): number {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+export default function VacationDialPanel({
+  width,
+  height,
+  items,
+  activities,
+  isToday,
+  canEdit,
+  pastEmpty,
+  onAddAt,
+  onEditItem,
+  onApplyPreset,
+}: Props) {
+  const { tokens } = useDesignTheme();
+  const reduceMotion = useReduceMotion();
+  const clock = useMinuteClock(isToday);
+  const nowMin = isToday ? nowMinutes(clock) : null;
+  const layout = dialLayoutForWindow(width, height);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState(false);
+  const [mode, setMode] = useState<'overview' | 'focus'>(defaultCameraMode(isToday));
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    setMode(defaultCameraMode(isToday));
+    setFocusedId(null);
+  }, [isToday]);
+
+  const model = useMemo(() => {
+    try {
+      return buildDialModel(items.map(item => ({
+        id: item.id,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        durationMinutes: item.activity?.durationMinutes,
+        orderIndex: item.orderIndex,
+        name: item.activity?.name,
+        category: item.activity?.category,
+      })));
+    } catch {
+      setError(true);
+      return buildDialModel([]);
+    }
+  }, [items]);
+
+  const currentSlice = useMemo(() => {
+    if (focusedId) {
+      return model.slices.find(slice => slice.id === focusedId) ?? null;
+    }
+    if (nowMin != null) return findSliceAtMinute(model, nowMin);
+    return model.activities[0] ?? model.gaps[0] ?? null;
+  }, [focusedId, model, nowMin]);
+
+  const viewport = {
+    width: layout.twoColumn ? Math.max(280, width * layout.dialShare - layout.pad) : Math.max(280, width - layout.pad * 2),
+    height: layout.twoColumn ? Math.max(320, height - 160) : Math.max(280, Math.min(height - 220, layout.dialSize + 48)),
+  };
+
+  const camera: DialCamera = useMemo(() => {
+    const frame = { viewport, dialSize: layout.dialSize };
+    if (mode === 'overview' || !currentSlice) return overviewCamera(frame, nowMin ?? 0);
+    if (focusedId) return cameraForSlice(frame, currentSlice);
+    return focusCamera(frame, nowMin ?? currentSlice.midMinute, currentSlice.durationMin);
+  }, [mode, currentSlice, focusedId, layout.dialSize, nowMin, viewport.height, viewport.width]);
+
+  const live = currentSlice ? liveStateForSlice(currentSlice, nowMin) : null;
+  const nextActivity = useMemo(() => {
+    const from = nowMin ?? 0;
+    return [...model.activities]
+      .sort((a, b) => a.startMin - b.startMin)
+      .find(slice => slice.startMin > from) ?? null;
+  }, [model.activities, nowMin]);
+
+  const toggleMode = () => {
+    playSelectionTick();
+    setMode(current => (current === 'overview' ? 'focus' : 'overview'));
+    if (mode === 'overview') setFocusedId(null);
+  };
+
+  const onSlicePress = (slice: DialSlice) => {
+    playSelectionTick();
+    setFocusedId(slice.id);
+    setMode('focus');
+  };
+
+  const confirmPreset = (preset: VacationPreset) => {
+    if (!canEdit) return;
+    Alert.alert(
+      PRESET_CONFIRM_TITLE,
+      presetConfirmMessage(preset.title, items.length),
+      items.length > 0
+        ? [
+          { text: PRESET_CANCEL, style: 'cancel' },
+          { text: PRESET_FILL, onPress: () => onApplyPreset(preset, 'fill') },
+          { text: PRESET_REPLACE, style: 'destructive', onPress: () => onApplyPreset(preset, 'replace') },
+        ]
+        : [
+          { text: PRESET_CANCEL, style: 'cancel' },
+          { text: PRESET_APPLY, onPress: () => onApplyPreset(preset, 'replace') },
+        ],
+    );
+  };
+
+  const editingItem = currentSlice?.kind === 'activity'
+    ? items.find(item => item.id === currentSlice.sourceId) ?? null
+    : null;
+
+  if (!ready) {
+    return (
+      <View testID="vacation-dial-loading" style={[styles.shell, { paddingHorizontal: layout.pad }]}>
+        <View style={[styles.skeleton, { width: layout.dialSize, height: layout.dialSize, borderColor: tokens.border.subtle, backgroundColor: tokens.bg.surface }]} />
+        <View style={[styles.skeletonBar, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View testID="vacation-dial-error" style={[styles.shell, { paddingHorizontal: layout.pad }]}>
+        <Text style={[styles.errorTitle, { color: tokens.text.primary }]}>시계를 불러오지 못했어요</Text>
+        <Pressable
+          onPress={() => setError(false)}
+          accessibilityRole="button"
+          accessibilityLabel="다시 시도"
+          style={[styles.primary, { backgroundColor: tokens.action.primary }]}
+        >
+          <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>다시 시도</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const focusBlock = (
+    <View testID="vacation-dial-focus" style={styles.focusBlock}>
+      {currentSlice?.kind === 'gap' || items.length === 0 ? (
+        <>
+          <Text style={[styles.focusTitle, { color: tokens.text.primary }]}>
+            {items.length === 0 ? EMPTY_CLOCK_TITLE : '자유 시간'}
+          </Text>
+          {nextActivity && nowMin != null ? (
+            <Text style={[styles.remain, { color: tokens.text.primary }]}>
+              {untilNextLabel(minutesUntilNext(nowMin, nextActivity.startMin))}
+            </Text>
+          ) : null}
+          {canEdit ? (
+            <Pressable
+              onPress={() => onAddAt(currentSlice?.kind === 'gap' ? currentSlice.startMin : (nowMin ?? 9 * 60))}
+              accessibilityRole="button"
+              accessibilityLabel={GAP_ACTION}
+              style={[styles.primary, { backgroundColor: tokens.action.primary }]}
+            >
+              <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{GAP_ACTION}</Text>
+            </Pressable>
+          ) : null}
+        </>
+      ) : currentSlice ? (
+        <>
+          <ActivityIcon
+            activity={editingItem?.activity}
+            size={24}
+            flat
+            color={categoryGlyphColor(editingItem?.activity?.category, tokens)}
+          />
+          <Text style={[styles.focusTitle, { color: tokens.text.primary }]} numberOfLines={2}>
+            {focusTitle(currentSlice)}
+          </Text>
+          <Text style={[styles.remain, { color: tokens.text.primary }]}>
+            {live?.isNow ? remainingLabel(live.remainingMin) : fromMinutes(currentSlice.startMin)}
+          </Text>
+          {canEdit && editingItem ? (
+            <Pressable
+              onPress={() => onEditItem(editingItem)}
+              accessibilityRole="button"
+              accessibilityLabel={EDIT_ACTION}
+              style={[styles.secondary, { borderColor: tokens.border.strong }]}
+            >
+              <Text style={[styles.secondaryText, { color: tokens.text.primary }]}>{EDIT_ACTION}</Text>
+            </Pressable>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+
+  const presetRow = canEdit ? (
+    <View style={styles.presetRow}>
+      {items.length === 0 && !pastEmpty ? (
+        <Pressable
+          onPress={() => confirmPreset(VACATION_PRESETS[0])}
+          accessibilityRole="button"
+          accessibilityLabel={EMPTY_PRESET_CTA}
+          style={[styles.primary, { backgroundColor: tokens.action.primary }]}
+        >
+          <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{EMPTY_PRESET_CTA}</Text>
+        </Pressable>
+      ) : null}
+      {VACATION_PRESETS.map(preset => (
+        <Pressable
+          key={preset.id}
+          onPress={() => confirmPreset(preset)}
+          accessibilityRole="button"
+          accessibilityLabel={preset.title}
+          style={[styles.presetChip, { borderColor: tokens.border.strong }]}
+        >
+          <Text style={[styles.presetTitle, { color: tokens.text.primary }]}>{preset.title}</Text>
+        </Pressable>
+      ))}
+    </View>
+  ) : null;
+
+  const bottomBar = (
+    <View testID="vacation-dial-bar" style={[styles.bottomBar, { borderColor: tokens.border.subtle }]}>
+      <Text numberOfLines={1} style={[styles.nextLine, { color: tokens.text.primary }]}>
+        {nextActivity
+          ? nextSummaryLine(nextActivity.name ?? '활동', fromMinutes(nextActivity.startMin))
+          : CLOCK_LABEL}
+      </Text>
+      <Pressable
+        onPress={toggleMode}
+        accessibilityRole="button"
+        accessibilityLabel={mode === 'overview' ? NOW_VIEW_LABEL : OVERVIEW_LABEL}
+        style={styles.toggle}
+      >
+        <Text style={[styles.toggleText, { color: tokens.text.primary }]}>
+          {mode === 'overview' ? NOW_VIEW_LABEL : OVERVIEW_LABEL}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
+  const dial = (
+    <View
+      testID="vacation-dial-clip"
+      style={[styles.clip, { width: viewport.width, height: viewport.height }]}
+    >
+      <VacationDial
+        model={model}
+        camera={camera}
+        viewport={viewport}
+        nowMin={nowMin}
+        focusedId={currentSlice?.id ?? null}
+        reduceMotion={reduceMotion}
+        onSlicePress={onSlicePress}
+        onToggleMode={toggleMode}
+        onPinchEnd={(nextScale) => {
+          playSelectionTick();
+          setMode(nextScale < 1.3 ? 'overview' : 'focus');
+        }}
+      />
+    </View>
+  );
+
+  if (layout.twoColumn) {
+    return (
+      <View testID="vacation-dial-panel" style={[styles.twoCol, { paddingHorizontal: layout.pad }]}>
+        <View style={{ width: `${layout.dialShare * 100}%` }}>{dial}{bottomBar}</View>
+        <View style={[styles.sidePanel, { width: `${layout.panelShare * 100}%`, borderLeftColor: tokens.border.subtle }]}>
+          {focusBlock}
+          {presetRow}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View testID="vacation-dial-panel" style={[styles.shell, { paddingHorizontal: layout.pad }]}>
+      {dial}
+      {focusBlock}
+      {bottomBar}
+      {presetRow}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  shell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 12,
+  },
+  twoCol: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 16,
+  },
+  clip: {
+    overflow: 'hidden',
+    alignSelf: 'center',
+  },
+  focusBlock: {
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 88,
+    paddingHorizontal: 16,
+  },
+  focusTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  remain: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  bottomBar: {
+    width: '100%',
+    minHeight: MIN_TOUCH_TARGET,
+    borderTopWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  nextLine: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  toggle: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  toggleText: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  presetRow: {
+    width: '100%',
+    gap: 8,
+  },
+  presetChip: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
+  presetTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  primary: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  secondary: {
+    minHeight: MIN_TOUCH_TARGET,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  skeleton: {
+    borderRadius: 160,
+    borderWidth: 1,
+  },
+  skeletonBar: {
+    width: '100%',
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  errorTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  sidePanel: {
+    borderLeftWidth: 1,
+    paddingLeft: 16,
+    gap: 16,
+    justifyContent: 'center',
+  },
+});

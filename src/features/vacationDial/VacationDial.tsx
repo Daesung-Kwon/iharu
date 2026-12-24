@@ -1,0 +1,335 @@
+import React, { useEffect, useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Circle, G, Line, Path } from 'react-native-svg';
+import { categoryColor } from '../../constants/designTokens';
+import { useDesignTheme } from '../../contexts/ThemeContext';
+import ActivityIcon from '../../components/ActivityIcon';
+import {
+  DIAL_SPRING,
+  type DialCamera,
+  type ViewportSize,
+} from './camera';
+import {
+  donutSlicePath,
+  dialRadii,
+  minuteToAngle,
+  modelHasOverlap,
+  polarPoint,
+  trackRadii,
+  type DialModel,
+  type DialSlice,
+} from './geometry';
+import { hitTestDial } from './hitTest';
+import { sliceLabelMode } from './labels';
+import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
+
+type Props = {
+  model: DialModel;
+  camera: DialCamera;
+  viewport: ViewportSize;
+  nowMin: number | null;
+  focusedId: string | null;
+  reduceMotion: boolean;
+  onSlicePress: (slice: DialSlice) => void;
+  onToggleMode: () => void;
+  onPinchEnd: (scale: number) => void;
+};
+
+function sliceFill(slice: DialSlice, canvas: string, surface: string): string {
+  if (slice.kind === 'gap') return surface;
+  return categoryColor(slice.category).ink;
+}
+
+function sliceOpacity(
+  slice: DialSlice,
+  camera: DialCamera,
+  nowMin: number | null,
+  focusedId: string | null,
+): number {
+  if (camera.mode !== 'focus') return 1;
+  if (slice.id === focusedId) return 1;
+  if (nowMin == null) return UPCOMING_OPACITY;
+  const end = slice.endMin > 1440 ? slice.endMin : slice.endMin;
+  const past = slice.kind === 'activity' && (
+    slice.wrapsMidnight
+      ? false
+      : end <= nowMin
+  );
+  if (past) return PAST_OPACITY;
+  return UPCOMING_OPACITY;
+}
+
+export default function VacationDial({
+  model,
+  camera,
+  viewport,
+  nowMin,
+  focusedId,
+  reduceMotion,
+  onSlicePress,
+  onToggleMode,
+  onPinchEnd,
+}: Props) {
+  const { tokens } = useDesignTheme();
+  const scale = useSharedValue(camera.scale);
+  const tx = useSharedValue(camera.translateX);
+  const ty = useSharedValue(camera.translateY);
+  const pinchStart = useSharedValue(camera.scale);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      scale.set(camera.scale);
+      tx.set(camera.translateX);
+      ty.set(camera.translateY);
+      return;
+    }
+    scale.set(withSpring(camera.scale, DIAL_SPRING));
+    tx.set(withSpring(camera.translateX, DIAL_SPRING));
+    ty.set(withSpring(camera.translateY, DIAL_SPRING));
+  }, [camera.scale, camera.translateX, camera.translateY, reduceMotion, scale, tx, ty]);
+
+  const twoTrack = modelHasOverlap(model);
+  const { cx, cy, outerR, innerR, labelR } = dialRadii(camera.dialSize);
+  const originX = (viewport.width - camera.dialSize) / 2;
+  const originY = (viewport.height - camera.dialSize) / 2;
+
+  const handleTap = (x: number, y: number) => {
+    const hit = hitTestDial({ x, y, model, camera, viewport });
+    if (hit) onSlicePress(hit);
+  };
+
+  const tap = Gesture.Tap()
+    .maxDuration(250)
+    .onEnd(event => {
+      scheduleOnRN(handleTap, event.x, event.y);
+    });
+  const doubleTap = Gesture.Tap()
+    .numberOfTaps(2)
+    .onEnd(() => {
+      scheduleOnRN(onToggleMode);
+    });
+  const pinch = Gesture.Pinch()
+    .onBegin(() => {
+      pinchStart.set(scale.get());
+    })
+    .onUpdate(event => {
+      const next = Math.min(1.85, Math.max(1, pinchStart.get() * event.scale));
+      scale.set(next);
+    })
+    .onEnd(() => {
+      scheduleOnRN(onPinchEnd, scale.get());
+    });
+  const pan = Gesture.Pan()
+    .onUpdate(event => {
+      if (scale.get() <= 1.05) return;
+      tx.set(camera.translateX + event.translationX);
+      ty.set(camera.translateY + event.translationY);
+    })
+    .onEnd(() => {
+      if (reduceMotion) {
+        tx.set(camera.translateX);
+        ty.set(camera.translateY);
+        return;
+      }
+      tx.set(withSpring(camera.translateX, DIAL_SPRING));
+      ty.set(withSpring(camera.translateY, DIAL_SPRING));
+    });
+
+  const gesture = Gesture.Simultaneous(
+    pinch,
+    pan,
+    Gesture.Exclusive(doubleTap, tap),
+  );
+
+  const motion = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: tx.get() },
+      { translateY: ty.get() },
+      { scale: scale.get() },
+    ],
+  }));
+
+  const hours = [0, 6, 12, 18];
+  const needle = nowMin == null ? null : polarPoint(cx, cy, outerR + 4, minuteToAngle(nowMin));
+
+  const labels = useMemo(() => {
+    return model.activities.flatMap(slice => {
+      const mode = sliceLabelMode({
+        durationMin: slice.durationMin,
+        scale: camera.scale,
+        isFocused: slice.id === focusedId,
+        narrow: slice.durationMin < 90,
+      });
+      if (mode === 'none' || mode === 'center') return [];
+      const radii = trackRadii(camera.dialSize, slice.track, twoTrack);
+      const midR = (radii.outerR + radii.innerR) / 2;
+      const point = polarPoint(cx, cy, mode === 'callout' ? radii.outerR + 16 : midR, slice.midAngle);
+      return [{ slice, mode, point }];
+    });
+  }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy]);
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        testID="vacation-dial"
+        style={[styles.stage, { width: viewport.width, height: viewport.height }]}
+      >
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              left: originX,
+              top: originY,
+              width: camera.dialSize,
+              height: camera.dialSize,
+            },
+            motion,
+          ]}
+        >
+          <Svg width={camera.dialSize} height={camera.dialSize}>
+            <Circle cx={cx} cy={cy} r={outerR} fill={tokens.bg.surface} />
+            {model.gaps.flatMap(gap => gap.pieces.map(piece => (
+              <Path
+                key={`${gap.id}-${piece.startMin}`}
+                d={donutSlicePath(cx, cy, outerR, innerR, minuteToAngle(piece.startMin), minuteToAngle(piece.endMin === 1440 ? 0 : piece.endMin))}
+                fill={tokens.bg.canvas}
+                stroke={tokens.border.subtle}
+                strokeWidth={1}
+                opacity={camera.mode === 'focus' ? 0.9 : 1}
+              />
+            )))}
+            {model.activities.flatMap(slice => {
+              const focused = slice.id === focusedId && camera.mode === 'focus';
+              const radii = trackRadii(camera.dialSize, slice.track, twoTrack);
+              const outer = focused ? radii.outerR + ACTIVE_POP_OUT : radii.outerR;
+              return slice.pieces.map(piece => (
+                <Path
+                  key={`${slice.id}-${piece.startMin}`}
+                  d={donutSlicePath(
+                    cx,
+                    cy,
+                    outer,
+                    radii.innerR,
+                    minuteToAngle(piece.startMin),
+                    minuteToAngle(piece.endMin >= 1440 && piece.endMin % 1440 === 0 ? 0 : piece.endMin),
+                  )}
+                  fill={sliceFill(slice, tokens.bg.canvas, tokens.bg.surface)}
+                  opacity={sliceOpacity(slice, camera, nowMin, focusedId)}
+                />
+              ));
+            })}
+            {hours.map(hour => {
+              const inner = polarPoint(cx, cy, outerR - 4, minuteToAngle(hour * 60));
+              const outer = polarPoint(cx, cy, outerR + 2, minuteToAngle(hour * 60));
+              return (
+                <Line
+                  key={`tick-${hour}`}
+                  x1={inner.x}
+                  y1={inner.y}
+                  x2={outer.x}
+                  y2={outer.y}
+                  stroke={tokens.text.muted}
+                  strokeWidth={1}
+                />
+              );
+            })}
+            {needle && nowMin != null ? (
+              <G>
+                <Line
+                  x1={cx}
+                  y1={cy}
+                  x2={needle.x}
+                  y2={needle.y}
+                  stroke="#0F1419"
+                  strokeWidth={2}
+                />
+                <Circle cx={needle.x} cy={needle.y} r={4} fill="#0F1419" />
+              </G>
+            ) : null}
+          </Svg>
+          {hours.map(hour => {
+            const point = polarPoint(cx, cy, labelR, minuteToAngle(hour * 60));
+            return (
+              <Text
+                key={`hour-${hour}`}
+                style={[
+                  styles.hour,
+                  {
+                    color: tokens.text.secondary,
+                    left: point.x - 12,
+                    top: point.y - 8,
+                  },
+                ]}
+              >
+                {String(hour).padStart(2, '0')}
+              </Text>
+            );
+          })}
+          {labels.map(({ slice, mode, point }) => (
+            <View
+              key={`label-${slice.id}`}
+              pointerEvents="none"
+              style={[
+                styles.sliceLabel,
+                {
+                  left: point.x - (mode === 'callout' ? 36 : 20),
+                  top: point.y - 10,
+                },
+              ]}
+            >
+              {mode === 'callout' ? <View style={[styles.leader, { backgroundColor: tokens.border.strong }]} /> : null}
+              <ActivityIcon
+                activity={{ emojiKey: slice.category ?? 'rest', category: (slice.category ?? 'rest') as never }}
+                size={mode === 'icon' ? 16 : 16}
+                flat
+                color={tokens.text.primary}
+              />
+              {mode === 'icon-text' || mode === 'callout' ? (
+                <Text numberOfLines={1} style={[styles.sliceName, { color: tokens.text.primary }]}>
+                  {slice.name ?? ''}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+const styles = StyleSheet.create({
+  stage: {
+    overflow: 'hidden',
+  },
+  hour: {
+    position: 'absolute',
+    width: 24,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  sliceLabel: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 88,
+  },
+  sliceName: {
+    fontSize: 13,
+    fontWeight: '600',
+    maxWidth: 64,
+  },
+  leader: {
+    width: 8,
+    height: 1,
+  },
+});

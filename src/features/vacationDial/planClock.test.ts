@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SRC = join(__dirname, '../..');
+const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
+
+test('Plan switches list and clock with one header icon, not a 목록/시계 segment', () => {
+  const plan = read('screens/PlanScheduleScreen.tsx');
+  assert.ok(plan.includes('PlanClockToggle'));
+  assert.ok(plan.includes('VacationDialPanel'));
+  assert.equal(plan.includes('목록 / 시계') || plan.includes('목록/시계'), false);
+  assert.equal(plan.includes('원판'), false);
+  const toggle = read('features/vacationDial/PlanClockToggle.tsx');
+  assert.ok(toggle.includes('plan-clock-toggle'));
+  assert.ok(toggle.includes('MIN_TOUCH_TARGET'));
+});
+
+test('clock chrome avoids banned symbols, shadows, and the word 원판', () => {
+  const files = [
+    'features/vacationDial/VacationDial.tsx',
+    'features/vacationDial/VacationDialPanel.tsx',
+    'features/vacationDial/PlanClockToggle.tsx',
+    'features/vacationDial/focus.ts',
+  ];
+  for (const file of files) {
+    const text = read(file);
+    assert.equal(text.includes('원판'), false, file);
+    assert.equal(text.includes('\u00B7'), false, file);
+    assert.equal(text.includes('\u2192'), false, file);
+    assert.equal(/fontWeight:\s*'500'/.test(text), false, file);
+    assert.equal(/shadowOpacity:\s*0\.[1-9]/.test(text), false, file);
+    assert.equal(text.includes('LinearGradient'), false, file);
+  }
+});
