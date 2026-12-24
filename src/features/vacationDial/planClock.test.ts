@@ -31,6 +31,8 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   assert.ok(dial.includes('testID="vacation-dial-labels"'));
   assert.ok(dial.includes('StyleSheet.absoluteFill'));
   assert.ok(dial.includes('needleTipRadius'));
+  assert.ok(dial.includes('needleStartRadius'));
+  assert.ok(dial.includes('adjustsFontSizeToFit'));
   assert.ok(dial.includes('NEEDLE_DOT_RADIUS'));
   assert.ok(dial.includes('sliceIconSizeForChord'));
   assert.ok(dial.includes('focusTitleAnchorId'));

@@ -50,6 +50,7 @@ import {
   focusTitleCandidateIds,
   hourLabelRadius,
   iconOverlayOrigin,
+  needleStartRadius,
   needleTipRadius,
   nudgeTitleFromNeedle,
   sliceChordWidth,
@@ -221,7 +222,10 @@ export default function VacationDial({
       const chord = sliceChordWidth(midR, slice.durationMin);
       const iconSize = sliceIconSizeForChord(chord, camera.scale);
       const iconPoint = polarPoint(cx, cy, midR, slice.midAngle);
-      const calloutPoint = polarPoint(cx, cy, radii.outerR + 18, slice.midAngle);
+      const pop = camera.mode === 'focus' && spanOverlapsFocalWindow(slice.startMin, slice.endMin, camera.focusMinute)
+        ? FOCAL_POP_OUT
+        : 0;
+      const calloutPoint = polarPoint(cx, cy, radii.outerR + pop + 14, slice.midAngle);
       return [{
         slice,
         mode: fitted,
@@ -232,7 +236,7 @@ export default function VacationDial({
         fill: sliceFill(slice, tokens.bg.canvas, tokens.bg.surface),
       }];
     });
-  }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy, tokens.bg.canvas, tokens.bg.surface]);
+  }, [model.activities, camera.scale, camera.dialSize, camera.mode, camera.focusMinute, focusedId, twoTrack, cx, cy, tokens.bg.canvas, tokens.bg.surface]);
   const titleAnchorId = camera.mode === 'focus'
     ? focusTitleAnchorId({ focusedId, activities: model.activities, nowMin })
     : focusedId;
@@ -253,6 +257,7 @@ export default function VacationDial({
     for (const id of candidates) {
       const row = labels.find(item => item.slice.id === id);
       if (!row) continue;
+      if (!spanOverlapsFocalWindow(row.slice.startMin, row.slice.endMin, camera.focusMinute)) continue;
       const local = row.mode === 'callout' ? row.calloutPoint : row.iconPoint;
       if (hourPoints.some(hour => titleHitsPoint(local, hour, HOUR_TITLE_GAP))) continue;
       const projected = applyCameraPoint(originX + local.x, originY + local.y, camera, viewport);
@@ -402,8 +407,8 @@ export default function VacationDial({
             {needle && nowMin != null ? (
               <G>
                 <Line
-                  x1={cx}
-                  y1={cy}
+                  x1={polarPoint(cx, cy, needleStartRadius(innerR), minuteToAngle(nowMin)).x}
+                  y1={polarPoint(cx, cy, needleStartRadius(innerR), minuteToAngle(nowMin)).y}
                   x2={needle.x}
                   y2={needle.y}
                   stroke="#0F1419"
@@ -520,10 +525,10 @@ export default function VacationDial({
             style={[
               styles.centerHole,
               {
-                left: cx - innerR + 10,
-                top: cy - innerR + 10,
-                width: (innerR - 10) * 2,
-                height: (innerR - 10) * 2,
+                left: cx - innerR + 4,
+                top: cy - innerR + 4,
+                width: (innerR - 4) * 2,
+                height: (innerR - 4) * 2,
               },
             ]}
           >
@@ -555,7 +560,15 @@ export default function VacationDial({
                       color={tokens.text.primary}
                     />
                   ) : null}
-                  <Text numberOfLines={1} style={[styles.centerTitle, { color: tokens.text.primary }]}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                    style={[
+                      styles.centerTitle,
+                      { color: tokens.text.primary, fontSize: camera.dialSize <= 240 ? 12 : 13 },
+                    ]}
+                  >
                     {gap ? '자유 시간' : focusTitle(current)}
                   </Text>
                   {remain != null ? (
@@ -642,12 +655,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
   },
   centerTitle: {
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
+    width: '100%',
   },
   centerRemain: {
     fontSize: 22,

@@ -17,8 +17,12 @@ import {
   clockFitForAvailable,
   clockShowsNextBar,
   clockShowsScheduleSummary,
+  clockSummaryLineCount,
   focusClipHeight,
 } from './layout';
+import { needleStartRadius, needleTipRadius } from './labels';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('r8 remaining-time wedge and free-time arc', () => {
   it('splits an active slice at now into elapsed and remaining', () => {
@@ -84,8 +88,33 @@ describe('r8 night arc and layout modes', () => {
     assert.equal(clockShowsNextBar(390, 844, 4), false);
     assert.equal(clockShowsScheduleSummary(820, 1180, false), true);
     assert.equal(clockShowsScheduleSummary(1180, 820, true), false);
+    assert.equal(clockSummaryLineCount(390, 844, false), 2);
+    assert.equal(clockSummaryLineCount(820, 1180, false), 3);
+    assert.equal(clockSummaryLineCount(375, 667, false), 0);
     const se = clockFitForAvailable(375, 667 - 200 - 68, false, 667);
     assert.equal(se.clipHeight, focusClipHeight(se.dialSize));
     assert.ok(se.clipHeight + se.reservedHeight <= 667 - 200 - 68 + 0.5);
+  });
+});
+
+describe('r9 needle and focal labels', () => {
+  it('starts the needle on the inner donut edge, not the center', () => {
+    const { innerR, outerR } = dialRadii(300);
+    assert.equal(needleStartRadius(innerR), innerR);
+    assert.ok(needleStartRadius(innerR) > 0);
+    assert.equal(needleTipRadius(outerR, 16), outerR + 16 + 4);
+    const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
+    assert.ok(dial.includes('needleStartRadius(innerR)'));
+    assert.equal(dial.includes('x1={cx}'), false);
+    assert.equal(dial.includes('y1={cy}'), false);
+  });
+
+  it('shows outer titles only for slices inside the focal window', () => {
+    const now = 13 * 60 + 16;
+    assert.equal(minuteInFocalWindow(13 * 60 + 20, now), true);
+    assert.equal(minuteInFocalWindow(16 * 60 + 30, now), false);
+    const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
+    assert.ok(dial.includes('spanOverlapsFocalWindow(row.slice.startMin, row.slice.endMin, camera.focusMinute)'));
+    assert.ok(dial.includes('radii.outerR + pop + 14'));
   });
 });

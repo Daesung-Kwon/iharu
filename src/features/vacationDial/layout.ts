@@ -64,6 +64,12 @@ export function clockShowsNextBar(width: number, windowHeight: number, itemCount
   return itemCount > 0 && (width <= 375 || windowHeight <= 667);
 }
 
+/** iPhone 390 shows two summary rows. iPad portrait keeps three. */
+export function clockSummaryLineCount(width: number, windowHeight: number, twoColumn: boolean): number {
+  if (!clockShowsScheduleSummary(width, windowHeight, twoColumn)) return 0;
+  return width >= 600 ? 3 : 2;
+}
+
 export function dialLayoutForWindow(width: number, height: number): DialLayout {
   if (width >= 840) {
     const pad = EXPANDED_PAD;

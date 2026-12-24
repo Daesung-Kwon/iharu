@@ -31,6 +31,7 @@ import {
   clockShowsBottomBar,
   clockShowsNextBar,
   clockShowsScheduleSummary,
+  clockSummaryLineCount,
 } from './layout';
 import { categoryBarColor } from '../../constants/designTokens';
 import {
@@ -211,7 +212,7 @@ export default function VacationDialPanel({
   const emptyCompact = items.length === 0 && shortScreen;
   const showSummary = clockShowsScheduleSummary(width, height, layout.twoColumn) && items.length > 0;
   const focusBlock = (
-    <View testID="vacation-dial-focus" style={[styles.focusBlock, shortScreen && styles.focusBlockShort]}>
+    <View testID="vacation-dial-focus" style={[styles.focusBlock, (shortScreen || showSummary) && styles.focusBlockShort]}>
       {items.length === 0 ? (
         <Text style={[styles.focusTitle, { color: tokens.text.primary }]}>{EMPTY_CLOCK_TITLE}</Text>
       ) : null}
@@ -322,7 +323,7 @@ export default function VacationDialPanel({
   const summaryItems = (() => {
     if (!showSummary) return [];
     const activeIndex = Math.max(0, orderedItems.findIndex(item => item.id === currentSlice?.sourceId || item.id === nextActivity?.sourceId));
-    return orderedItems.slice(activeIndex, activeIndex + 3);
+    return orderedItems.slice(activeIndex, activeIndex + clockSummaryLineCount(width, height, layout.twoColumn));
   })();
 
   const scheduleFlow = items.length > 0 ? (
@@ -429,11 +430,11 @@ export default function VacationDialPanel({
         {dial}
         {focusBlock}
         {showSummary ? (
-          <View testID="vacation-dial-summary" style={[styles.flow, width >= 600 && styles.summaryRoomy]}>
+          <View testID="vacation-dial-summary" style={[styles.flow, styles.summaryCompact, width >= 600 && styles.summaryRoomy]}>
             {summaryItems.map(item => {
               const active = currentSlice?.sourceId === item.id || nextActivity?.sourceId === item.id;
               return (
-                <View key={item.id} style={styles.flowRow}>
+                <View key={item.id} style={[styles.flowRow, styles.summaryRow]}>
                   <View style={[styles.flowBar, { backgroundColor: categoryBarColor(item.activity?.category) }]} />
                   <Text style={[styles.flowTime, { color: tokens.text.secondary }]}>{item.startTime}</Text>
                   <Text numberOfLines={1} style={[styles.flowName, { color: tokens.text.primary, fontWeight: active ? '700' : '600' }]}>
@@ -478,8 +479,8 @@ const styles = StyleSheet.create({
   },
   scrollInner: {
     alignItems: 'center',
-    gap: 8,
-    paddingBottom: 8,
+    gap: 4,
+    paddingBottom: 4,
   },
   twoCol: {
     flex: 1,
@@ -497,14 +498,14 @@ const styles = StyleSheet.create({
   },
   focusBlock: {
     alignItems: 'center',
-    gap: 8,
-    minHeight: 88,
+    gap: 4,
+    minHeight: 44,
     paddingHorizontal: 16,
   },
   focusBlockShort: {
     minHeight: 0,
-    gap: 8,
-    paddingBottom: 12,
+    gap: 4,
+    paddingBottom: 4,
   },
   directAdd: {
     minHeight: 44,
@@ -615,10 +616,18 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 4,
   },
+  summaryCompact: {
+    gap: 0,
+    marginTop: 0,
+  },
   summaryRoomy: {
     paddingHorizontal: 24,
-    gap: 8,
-    marginTop: 8,
+    gap: 4,
+    marginTop: 4,
+  },
+  summaryRow: {
+    minHeight: 32,
+    paddingVertical: 2,
   },
   flowRow: {
     minHeight: 44,

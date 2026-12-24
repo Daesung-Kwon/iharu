@@ -205,7 +205,21 @@ export function needleOuterRadius(outerR: number, popOut = 0): number {
 }
 
 export function needleTipRadius(outerR: number, popOut = 0): number {
-  return outerR + popOut + NEEDLE_TIP_EXTRA;
+  return outerR + popOut + 4;
+}
+
+/** Needle starts on the inner donut edge so the center text stays clear. */
+export function needleStartRadius(innerR: number): number {
+  return innerR;
+}
+
+export function focusOuterLabelVisible(
+  startMin: number,
+  endMin: number,
+  focusMinute: number,
+  inFocalWindow: (startMin: number, endMin: number, focusMinute: number) => boolean,
+): boolean {
+  return inFocalWindow(startMin, endMin, focusMinute);
 }
 
 export function sliceLabelInk(fill: string, white = '#FFFFFF', ink = '#0F1419'): string {
