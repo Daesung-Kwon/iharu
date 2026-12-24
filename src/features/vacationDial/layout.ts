@@ -12,12 +12,24 @@ export const EXPANDED_DIAL_MAX = 500;
 export const EXPANDED_DIAL_SHARE = 0.58;
 export const EXPANDED_PANEL_SHARE = 0.42;
 
+export const CLOCK_FOCUS_HEIGHT = 120;
+export const CLOCK_EMPTY_HEIGHT = 96;
+export const CLOCK_BAR_HEIGHT = 44;
+export const CLOCK_GAP = 12;
+export const CLOCK_MIN_DIAL = 160;
+
 export type DialLayout = {
   pad: number;
   dialSize: number;
   twoColumn: boolean;
   dialShare: number;
   panelShare: number;
+};
+
+export type ClockFit = DialLayout & {
+  clipWidth: number;
+  clipHeight: number;
+  reservedHeight: number;
 };
 
 export function dialLayoutForWindow(width: number, height: number): DialLayout {
@@ -53,6 +65,47 @@ export function dialLayoutForWindow(width: number, height: number): DialLayout {
     dialShare: 1,
     panelShare: 1,
   };
+}
+
+/**
+ * Fit the dial, focus block, and bottom bar into the measured height above
+ * the tab bar. `availableHeight` is the clock panel after header and tab bar.
+ */
+export function clockFitForAvailable(
+  width: number,
+  availableHeight: number,
+  empty = false,
+): ClockFit {
+  const height = Math.max(0, availableHeight);
+  const base = dialLayoutForWindow(width, height);
+  if (base.twoColumn) {
+    const reserved = CLOCK_BAR_HEIGHT + CLOCK_GAP;
+    const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
+    const dialSize = Math.min(base.dialSize, dialBudget, Math.max(CLOCK_MIN_DIAL, width * base.dialShare - base.pad * 2));
+    return {
+      ...base,
+      dialSize,
+      clipWidth: Math.max(CLOCK_MIN_DIAL, width * base.dialShare - base.pad),
+      clipHeight: dialSize,
+      reservedHeight: reserved,
+    };
+  }
+  const focus = empty ? CLOCK_EMPTY_HEIGHT : CLOCK_FOCUS_HEIGHT;
+  const reserved = focus + CLOCK_BAR_HEIGHT + CLOCK_GAP * 2;
+  const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
+  const dialSize = Math.min(base.dialSize, dialBudget, Math.max(CLOCK_MIN_DIAL, width - base.pad * 2));
+  return {
+    ...base,
+    dialSize,
+    clipWidth: Math.max(CLOCK_MIN_DIAL, width - base.pad * 2),
+    clipHeight: dialSize,
+    reservedHeight: reserved,
+  };
+}
+
+/** True when dial + reserved chrome fit in the available height. */
+export function clockFitsAvailable(fit: ClockFit, availableHeight: number): boolean {
+  return fit.clipHeight + fit.reservedHeight <= availableHeight + 0.5;
 }
 
 export const PAST_OPACITY = 0.28;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import ActivityIcon from '../../components/ActivityIcon';
 import { categoryGlyphColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
@@ -32,7 +32,7 @@ import {
   untilNextLabel,
 } from './focus';
 import { buildDialModel, findSliceAtMinute, type DialSlice } from './geometry';
-import { dialLayoutForWindow } from './layout';
+import { clockFitForAvailable } from './layout';
 import {
   PRESET_APPLY,
   PRESET_CANCEL,
@@ -54,6 +54,7 @@ type Props = {
   isToday: boolean;
   canEdit: boolean;
   pastEmpty: boolean;
+  bottomInset?: number;
   onAddAt: (startMin: number) => void;
   onEditItem: (item: ScheduleItem) => void;
   onApplyPreset: (preset: VacationPreset, mode: 'replace' | 'fill') => void;
@@ -71,6 +72,7 @@ export default function VacationDialPanel({
   isToday,
   canEdit,
   pastEmpty,
+  bottomInset = 0,
   onAddAt,
   onEditItem,
   onApplyPreset,
@@ -79,7 +81,9 @@ export default function VacationDialPanel({
   const reduceMotion = useReduceMotion();
   const clock = useMinuteClock(isToday);
   const nowMin = isToday ? nowMinutes(clock) : null;
-  const layout = dialLayoutForWindow(width, height);
+  const [measuredHeight, setMeasuredHeight] = useState(0);
+  const availableHeight = Math.max(0, (measuredHeight || height) - bottomInset);
+  const layout = clockFitForAvailable(width, availableHeight, items.length === 0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [mode, setMode] = useState<'overview' | 'focus'>(defaultCameraMode(isToday));
@@ -105,6 +109,7 @@ export default function VacationDialPanel({
         orderIndex: item.orderIndex,
         name: item.activity?.name,
         category: item.activity?.category,
+        emojiKey: item.activity?.emojiKey,
       })));
     } catch {
       setError(true);
@@ -121,8 +126,8 @@ export default function VacationDialPanel({
   }, [focusedId, model, nowMin]);
 
   const viewport = {
-    width: layout.twoColumn ? Math.max(280, width * layout.dialShare - layout.pad) : Math.max(280, width - layout.pad * 2),
-    height: layout.twoColumn ? Math.max(320, height - 160) : Math.max(280, Math.min(height - 220, layout.dialSize + 48)),
+    width: layout.clipWidth,
+    height: layout.clipHeight,
   };
 
   const camera: DialCamera = useMemo(() => {
@@ -174,9 +179,13 @@ export default function VacationDialPanel({
     ? items.find(item => item.id === currentSlice.sourceId) ?? null
     : null;
 
-  if (!ready) {
+  if (!ready || measuredHeight <= 0) {
     return (
-      <View testID="vacation-dial-loading" style={[styles.shell, { paddingHorizontal: layout.pad }]}>
+      <View
+        testID="vacation-dial-loading"
+        onLayout={event => setMeasuredHeight(event.nativeEvent.layout.height)}
+        style={[styles.shell, { paddingHorizontal: layout.pad, paddingBottom: bottomInset }]}
+      >
         <View style={[styles.skeleton, { width: layout.dialSize, height: layout.dialSize, borderColor: tokens.border.subtle, backgroundColor: tokens.bg.surface }]} />
         <View style={[styles.skeletonBar, { backgroundColor: tokens.bg.surface, borderColor: tokens.border.subtle }]} />
       </View>
@@ -321,8 +330,15 @@ export default function VacationDialPanel({
 
   if (layout.twoColumn) {
     return (
-      <View testID="vacation-dial-panel" style={[styles.twoCol, { paddingHorizontal: layout.pad }]}>
-        <View style={{ width: `${layout.dialShare * 100}%` }}>{dial}{bottomBar}</View>
+      <View
+        testID="vacation-dial-panel"
+        onLayout={event => setMeasuredHeight(event.nativeEvent.layout.height)}
+        style={[styles.twoCol, { paddingHorizontal: layout.pad, paddingBottom: bottomInset }]}
+      >
+        <View style={[styles.leftCol, { width: `${layout.dialShare * 100}%` }]}>
+          {dial}
+          {bottomBar}
+        </View>
         <View style={[styles.sidePanel, { width: `${layout.panelShare * 100}%`, borderLeftColor: tokens.border.subtle }]}>
           {focusBlock}
           {presetRow}
@@ -332,11 +348,21 @@ export default function VacationDialPanel({
   }
 
   return (
-    <View testID="vacation-dial-panel" style={[styles.shell, { paddingHorizontal: layout.pad }]}>
-      {dial}
-      {focusBlock}
+    <View
+      testID="vacation-dial-panel"
+      onLayout={event => setMeasuredHeight(event.nativeEvent.layout.height)}
+      style={[styles.shell, { paddingHorizontal: layout.pad, paddingBottom: bottomInset }]}
+    >
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollInner}
+        showsVerticalScrollIndicator={false}
+      >
+        {dial}
+        {focusBlock}
+        {items.length === 0 ? presetRow : null}
+      </ScrollView>
       {bottomBar}
-      {presetRow}
     </View>
   );
 }
@@ -345,12 +371,25 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     alignItems: 'center',
+  },
+  scroll: {
+    flex: 1,
+    width: '100%',
+  },
+  scrollInner: {
+    alignItems: 'center',
     gap: 12,
+    paddingBottom: 12,
   },
   twoCol: {
     flex: 1,
     flexDirection: 'row',
     gap: 16,
+  },
+  leftCol: {
+    flex: 1,
+    justifyContent: 'flex-start',
+    gap: 12,
   },
   clip: {
     overflow: 'hidden',

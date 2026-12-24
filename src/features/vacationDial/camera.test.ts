@@ -18,11 +18,15 @@ import {
 } from './camera';
 import { buildDialModel, dialRadii, minuteToAngle, polarPoint } from './geometry';
 import { hitTestDial, pointToMinute } from './hitTest';
-import { dialLayoutForWindow } from './layout';
+import { clockFitForAvailable, clockFitsAvailable, dialLayoutForWindow } from './layout';
 import {
   ICON_MIN,
   OVERVIEW_TEXT_MIN,
+  SLICE_ICON_SIZE,
+  iconOverlayOrigin,
+  overviewIconFits,
   overviewShowsText,
+  sliceChordWidth,
   sliceLabelMode,
   sliceSweepDegrees,
 } from './labels';
@@ -152,6 +156,24 @@ describe('label thresholds', () => {
     assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: false }), 'callout');
     assert.equal(sliceLabelMode({ durationMin: 20, scale: 1.75, isFocused: false }), 'none');
   });
+
+  it('centers a 16px icon on the polar point', () => {
+    const origin = iconOverlayOrigin({ x: 100, y: 80 }, SLICE_ICON_SIZE);
+    assert.equal(origin.left, 92);
+    assert.equal(origin.top, 72);
+    assert.equal(origin.left + SLICE_ICON_SIZE / 2, 100);
+    assert.equal(origin.top + SLICE_ICON_SIZE / 2, 80);
+  });
+
+  it('hides an overview icon when the slice chord is not wider than icon plus 8pt', () => {
+    const { outerR, innerR } = dialRadii(300);
+    const midR = (outerR + innerR) / 2;
+    assert.ok(sliceChordWidth(midR, 30) <= SLICE_ICON_SIZE + 8);
+    assert.equal(overviewIconFits(midR, 30), false);
+    assert.equal(sliceLabelMode({ durationMin: 30, scale: 1, isFocused: false, iconRadius: midR }), 'none');
+    assert.equal(overviewIconFits(midR, 90), true);
+    assert.equal(sliceLabelMode({ durationMin: 90, scale: 1, isFocused: false, iconRadius: midR }), 'icon-text');
+  });
 });
 
 describe('responsive dial layout', () => {
@@ -171,5 +193,23 @@ describe('responsive dial layout', () => {
     assert.equal(land.dialShare, 0.58);
     assert.equal(land.panelShare, 0.42);
     assert.ok(land.dialSize >= 460 && land.dialSize <= 500);
+  });
+
+  it('fits dial, focus block, and bottom bar in the SE height above the tab bar', () => {
+    const available = 667 - 200 - 68;
+    const fit = clockFitForAvailable(375, available, false);
+    assert.equal(clockFitsAvailable(fit, available), true);
+    assert.ok(fit.dialSize <= 300);
+    assert.ok(fit.clipHeight + fit.reservedHeight <= available);
+    const empty = clockFitForAvailable(375, available, true);
+    assert.equal(clockFitsAvailable(empty, available), true);
+  });
+
+  it('fits the iPad landscape dial and bottom bar in the left column height', () => {
+    const available = 820 - 88 - 84;
+    const fit = clockFitForAvailable(1180, available, false);
+    assert.equal(fit.twoColumn, true);
+    assert.equal(clockFitsAvailable(fit, available), true);
+    assert.ok(fit.clipHeight + fit.reservedHeight <= available);
   });
 });

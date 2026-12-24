@@ -15,6 +15,11 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   const toggle = read('features/vacationDial/PlanClockToggle.tsx');
   assert.ok(toggle.includes('plan-clock-toggle'));
   assert.ok(toggle.includes('MIN_TOUCH_TARGET'));
+  assert.ok(plan.includes('bottomInset={tabBarOffset}'));
+  assert.ok(plan.includes('{!clockOpen ? ('));
+  const dial = read('features/vacationDial/VacationDial.tsx');
+  assert.ok(dial.includes('numberOfTaps(2)'));
+  assert.ok(dial.includes('iconOverlayOrigin'));
 });
 
 test('clock chrome avoids banned symbols, shadows, and the word 원판', () => {

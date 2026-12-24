@@ -689,6 +689,7 @@ export default function PlanScheduleScreen() {
         // Phones: time-ordered list + "+ 추가" sheet (no slot grid, so no partly covered dead slots).
         // Header with '+ 추가' is pinned above the scroll so it stays reachable with many items.
         <Animated.View style={{ flex: 1, marginTop: headerOffset }}>
+            {!clockOpen ? (
             <View style={[styles.panelHeader, styles.phonePinnedHeader, { marginHorizontal: space }]}>
               <Text style={styles.panelTitle}>
                 {scheduleItems.length > 0 ? `일정 ${scheduleItems.length}개, ${totalMinutes}분` : '일정표'}
@@ -718,6 +719,7 @@ export default function PlanScheduleScreen() {
                 </View>
               )}
             </View>
+            ) : null}
         {clockOpen ? (
           <VacationDialPanel
             width={width}
@@ -727,6 +729,7 @@ export default function PlanScheduleScreen() {
             isToday={isToday(toLocalDateString(selectedDate))}
             canEdit={canEdit}
             pastEmpty={!canEdit && scheduleItems.length === 0}
+            bottomInset={tabBarOffset}
             onAddAt={(startMin) => {
               setSheetStart(startMin);
               setSheetOpen(true);

@@ -18,6 +18,7 @@ export type DialItemInput = {
   orderIndex?: number;
   name?: string;
   category?: string;
+  emojiKey?: string;
 };
 
 export type DialSpan = {
@@ -43,6 +44,7 @@ export type DialSlice = {
   track: 0 | 1;
   name?: string;
   category?: string;
+  emojiKey?: string;
   /** Arc pieces after midnight wrap. One piece unless the slice crosses 00:00. */
   pieces: DialSpan[];
 };
@@ -132,7 +134,7 @@ function sliceFromSpan(
   kind: 'activity' | 'gap',
   span: DialSpan,
   layer: number,
-  extra?: { name?: string; category?: string },
+  extra?: { name?: string; category?: string; emojiKey?: string },
 ): DialSlice {
   const durationMin = spanDuration(span);
   const midMinute = midMinuteOf(span);
@@ -152,6 +154,7 @@ function sliceFromSpan(
     track: 0,
     name: extra?.name,
     category: extra?.category,
+    emojiKey: extra?.emojiKey,
     pieces: spanPieces(span),
   };
 }
@@ -279,7 +282,7 @@ export function buildDialModel(items: DialItemInput[], minGap = MIN_GAP_MINUTES)
       'activity',
       span,
       index + 1,
-      { name: item.name, category: item.category },
+      { name: item.name, category: item.category, emojiKey: item.emojiKey },
     ));
   });
   const activities = assignOverlapTracks(raw);

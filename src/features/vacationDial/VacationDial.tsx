@@ -27,7 +27,7 @@ import {
   type DialSlice,
 } from './geometry';
 import { hitTestDial } from './hitTest';
-import { sliceLabelMode } from './labels';
+import { SLICE_ICON_SIZE, iconOverlayOrigin, sliceLabelMode } from './labels';
 import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
 
 type Props = {
@@ -106,12 +106,14 @@ export default function VacationDial({
   };
 
   const tap = Gesture.Tap()
+    .numberOfTaps(1)
     .maxDuration(250)
     .onEnd(event => {
       scheduleOnRN(handleTap, event.x, event.y);
     });
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
+    .maxDelay(280)
     .onEnd(() => {
       scheduleOnRN(onToggleMode);
     });
@@ -170,8 +172,16 @@ export default function VacationDial({
       if (mode === 'none' || mode === 'center') return [];
       const radii = trackRadii(camera.dialSize, slice.track, twoTrack);
       const midR = (radii.outerR + radii.innerR) / 2;
-      const point = polarPoint(cx, cy, mode === 'callout' ? radii.outerR + 16 : midR, slice.midAngle);
-      return [{ slice, mode, point }];
+      const fitted = sliceLabelMode({
+        durationMin: slice.durationMin,
+        scale: camera.scale,
+        isFocused: slice.id === focusedId,
+        narrow: slice.durationMin < 90,
+        iconRadius: midR,
+      });
+      if (fitted === 'none' || fitted === 'center') return [];
+      const point = polarPoint(cx, cy, fitted === 'callout' ? radii.outerR + 16 : midR, slice.midAngle);
+      return [{ slice, mode: fitted, point }];
     });
   }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy]);
 
@@ -272,32 +282,38 @@ export default function VacationDial({
               </Text>
             );
           })}
-          {labels.map(({ slice, mode, point }) => (
-            <View
-              key={`label-${slice.id}`}
-              pointerEvents="none"
-              style={[
-                styles.sliceLabel,
-                {
-                  left: point.x - (mode === 'callout' ? 36 : 20),
-                  top: point.y - 10,
-                },
-              ]}
-            >
-              {mode === 'callout' ? <View style={[styles.leader, { backgroundColor: tokens.border.strong }]} /> : null}
-              <ActivityIcon
-                activity={{ emojiKey: slice.category ?? 'rest', category: (slice.category ?? 'rest') as never }}
-                size={mode === 'icon' ? 16 : 16}
-                flat
-                color={tokens.text.primary}
-              />
-              {mode === 'icon-text' || mode === 'callout' ? (
-                <Text numberOfLines={1} style={[styles.sliceName, { color: tokens.text.primary }]}>
-                  {slice.name ?? ''}
-                </Text>
-              ) : null}
-            </View>
-          ))}
+          {labels.map(({ slice, mode, point }) => {
+            const origin = iconOverlayOrigin(point, SLICE_ICON_SIZE);
+            const iconOnly = mode === 'icon';
+            return (
+              <View
+                key={`label-${slice.id}`}
+                pointerEvents="none"
+                style={[
+                  iconOnly ? styles.sliceIcon : styles.sliceLabel,
+                  iconOnly
+                    ? { left: origin.left, top: origin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE }
+                    : { left: origin.left, top: origin.top },
+                ]}
+              >
+                {mode === 'callout' ? <View style={[styles.leader, { backgroundColor: tokens.border.strong }]} /> : null}
+                <ActivityIcon
+                  activity={{
+                    emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
+                    category: (slice.category ?? 'rest') as never,
+                  }}
+                  size={SLICE_ICON_SIZE}
+                  flat
+                  color={tokens.text.primary}
+                />
+                {mode === 'icon-text' || mode === 'callout' ? (
+                  <Text numberOfLines={1} style={[styles.sliceName, { color: tokens.text.primary }]}>
+                    {slice.name ?? ''}
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
         </Animated.View>
       </Animated.View>
     </GestureDetector>
@@ -315,6 +331,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
+  },
+  sliceIcon: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sliceLabel: {
     position: 'absolute',
