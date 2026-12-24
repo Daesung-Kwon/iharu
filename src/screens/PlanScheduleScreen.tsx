@@ -17,7 +17,7 @@ import IconTile from '../components/IconTile';
 import { uiGlyph } from '../constants/activityIcons';
 import ScheduleItemCard from '../components/ScheduleItemCard';
 import TimelineViewV2, { TIMELINE_TOP_PADDING } from '../components/TimelineViewV2';
-import { Activity } from '../types';
+import { Activity, ScheduleItem } from '../types';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
 import { getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
@@ -40,7 +40,11 @@ import {
   PAST_DAY_NOTICE,
   WEEKDAYS_ADDED_MESSAGE,
 } from '../utils/planActions';
-import { sortByStart } from '../utils/planList';
+import { fromMinutes, sortByStart, timeEditSeed, timeEditUnchanged } from '../utils/planList';
+import PlanClockToggle from '../features/vacationDial/PlanClockToggle';
+import VacationDialPanel from '../features/vacationDial/VacationDialPanel';
+import { planPresetApplication, type VacationPreset } from '../features/vacationDial/presets';
+import { playSelectionTick } from '../utils/feedback';
 import { orderByUsage } from '../utils/activityPicker';
 import AddActivitySheet from '../components/AddActivitySheet';
 import { useNavigation } from '@react-navigation/native';
@@ -109,6 +113,7 @@ function PlanTomorrowPrepButton({ onPress, align }: { onPress: () => void; align
 export default function PlanScheduleScreen() {
   const {
     width,
+    height,
     isCompact,
     isLandscape,
     space,
@@ -132,12 +137,16 @@ export default function PlanScheduleScreen() {
     removeScheduleItem,
     removeAllScheduleItems,
     copyScheduleToDate,
+    updateScheduleItem,
+    checkTimeConflict,
   } = useSchedule();
   const [viewMode, setViewMode] = useState<'summary' | 'timeline'>('timeline');
+  const [clockOpen, setClockOpen] = useState(false);
   const [draggingActivity, setDraggingActivity] = useState<Activity | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Slot time (minutes) the add sheet opens with; null = the sheet's own default. */
   const [sheetStart, setSheetStart] = useState<number | null>(null);
+  const [editItemId, setEditItemId] = useState<string | null>(null);
   const navigation = useNavigation();
 
   const currentSchedule = getScheduleForDate(selectedDate);
@@ -287,6 +296,45 @@ export default function PlanScheduleScreen() {
   const closeSheet = () => {
     setSheetOpen(false);
     setSheetStart(null);
+    setEditItemId(null);
+  };
+
+  const toggleClock = () => {
+    playSelectionTick();
+    setClockOpen(open => !open);
+  };
+
+  const saveTimeEdit = (activity: Activity, time: string) => {
+    const target = scheduleItems.find(item => item.id === editItemId);
+    if (!target) return false;
+    const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
+    const [hours, minutes] = time.split(':').map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return false;
+    const endMinutes = hours * 60 + minutes + duration;
+    if (endMinutes > 24 * 60) return false;
+    const endTime = fromMinutes(endMinutes);
+    if (timeEditUnchanged(target, time, endTime)) return true;
+    if (checkTimeConflict(selectedDate, time, endTime, target.id)) return false;
+    const kept = target.activity ?? activity;
+    updateScheduleItem(target.id, {
+      startTime: time,
+      endTime,
+      activity: { ...kept, durationMinutes: duration, id: target.activityId || kept.id },
+    });
+    return true;
+  };
+
+  const applyVacationPreset = (preset: VacationPreset, mode: 'replace' | 'fill') => {
+    const plan = planPresetApplication({
+      preset,
+      activities,
+      existing: scheduleItems.map(item => ({ startTime: item.startTime, endTime: item.endTime })),
+      mode,
+    });
+    if (plan.clearExisting) removeAllScheduleItems(selectedDate);
+    for (const slot of plan.slots) {
+      addScheduleItem(selectedDate, slot.activity, slot.startTime);
+    }
   };
 
   const handleCancelDrag = () => {
@@ -459,6 +507,7 @@ export default function PlanScheduleScreen() {
           compactActive={collapse.compactActive}
           faded={collapse.faded}
           onBarLayout={(height) => onHeaderLayout(height)}
+          side={() => <PlanClockToggle clockOpen={clockOpen} onToggle={toggleClock} />}
           large={(
             <Text
               testID="plan-header-title"
@@ -607,6 +656,7 @@ export default function PlanScheduleScreen() {
           </View>
           <PlanTomorrowPrepButton onPress={openTomorrowPrep} align="inline" />
           </View>
+          <PlanClockToggle clockOpen={clockOpen} onToggle={toggleClock} />
         </View>
       )}
 
@@ -639,6 +689,7 @@ export default function PlanScheduleScreen() {
         // Phones: time-ordered list + "+ 추가" sheet (no slot grid, so no partly covered dead slots).
         // Header with '+ 추가' is pinned above the scroll so it stays reachable with many items.
         <Animated.View style={{ flex: 1, marginTop: headerOffset }}>
+            {!clockOpen ? (
             <View style={[styles.panelHeader, styles.phonePinnedHeader, { marginHorizontal: space }]}>
               <Text style={styles.panelTitle}>
                 {scheduleItems.length > 0 ? `일정 ${scheduleItems.length}개, ${totalMinutes}분` : '일정표'}
@@ -668,6 +719,28 @@ export default function PlanScheduleScreen() {
                 </View>
               )}
             </View>
+            ) : null}
+        {clockOpen ? (
+          <VacationDialPanel
+            width={width}
+            height={height}
+            items={scheduleItems}
+            activities={activities}
+            isToday={isToday(toLocalDateString(selectedDate))}
+            canEdit={canEdit}
+            pastEmpty={!canEdit && scheduleItems.length === 0}
+            bottomInset={tabBarOffset}
+            onAddAt={(startMin) => {
+              setSheetStart(startMin);
+              setSheetOpen(true);
+            }}
+            onEditItem={(item: ScheduleItem) => {
+              setEditItemId(item.id);
+              setSheetOpen(true);
+            }}
+            onApplyPreset={applyVacationPreset}
+          />
+        ) : (
         <Animated.ScrollView
           ref={collapse.scrollRef}
           style={styles.contentCompact}
@@ -733,7 +806,29 @@ export default function PlanScheduleScreen() {
             )}
           </View>
         </Animated.ScrollView>
+        )}
         </Animated.View>
+      ) : clockOpen && !isCompact ? (
+        <View style={[styles.content, { padding: 24, paddingTop: 12, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
+          <VacationDialPanel
+            width={width}
+            height={height}
+            items={scheduleItems}
+            activities={activities}
+            isToday={isToday(toLocalDateString(selectedDate))}
+            canEdit={canEdit}
+            pastEmpty={!canEdit && scheduleItems.length === 0}
+            onAddAt={(startMin) => {
+              setSheetStart(startMin);
+              setSheetOpen(true);
+            }}
+            onEditItem={(item: ScheduleItem) => {
+              setEditItemId(item.id);
+              setSheetOpen(true);
+            }}
+            onApplyPreset={applyVacationPreset}
+          />
+        </View>
       ) : (
         // Bottom padding keeps both panels above the floating tab bar.
         <View style={[styles.content, { padding: space, paddingTop: 12, gap: space, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }, styles.planBodyTabletTop]}>
@@ -799,6 +894,7 @@ export default function PlanScheduleScreen() {
           </View>
 
           <View style={[styles.schedulePanel, tokens.id === 'kids' && styles.kidsFlatPanel]}>
+            {!clockOpen ? (
             <View style={[styles.panelHeader, { backgroundColor: tokens.bg.canvas, zIndex: 2 }]}>
               <MaterialIcons
                 name="calendar-today"
@@ -823,7 +919,7 @@ export default function PlanScheduleScreen() {
                   <Text style={styles.deleteAllText}>모두 삭제</Text>
                 </Pressable>
               )}
-              <View style={styles.viewModeButtons}>
+              {!clockOpen ? <View style={styles.viewModeButtons}>
                 <Pressable
                   style={({ pressed }) => [
                     styles.viewModeButton,
@@ -860,11 +956,31 @@ export default function PlanScheduleScreen() {
                     타임라인
                   </Text>
                 </Pressable>
-              </View>
+              </View> : null}
             </View>
+            ) : null}
             <View style={{ flex: 1, overflow: 'hidden' }}>
-              {renderScheduleBody()}
-              {viewMode === 'timeline' && (
+              {clockOpen ? (
+                <VacationDialPanel
+                  width={width}
+                  height={height}
+                  items={scheduleItems}
+                  activities={activities}
+                  isToday={isToday(toLocalDateString(selectedDate))}
+                  canEdit={canEdit}
+                  pastEmpty={!canEdit && scheduleItems.length === 0}
+                  onAddAt={(startMin) => {
+                    setSheetStart(startMin);
+                    setSheetOpen(true);
+                  }}
+                  onEditItem={(item: ScheduleItem) => {
+                    setEditItemId(item.id);
+                    setSheetOpen(true);
+                  }}
+                  onApplyPreset={applyVacationPreset}
+                />
+              ) : renderScheduleBody()}
+              {!clockOpen && viewMode === 'timeline' && (
                 <>
                   {/* Fully opaque strip under the 일정표 header, taller than the old 12pt strip plus fade, so scrolled-past rows never show through. */}
                   <View
@@ -880,12 +996,24 @@ export default function PlanScheduleScreen() {
       )}
       <AddActivitySheet
         visible={sheetOpen}
-        activities={pickerActivities}
-        items={scheduleItems.map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
+        activities={editItemId
+          ? (() => {
+            const editing = scheduleItems.find(item => item.id === editItemId);
+            return editing?.activity ? [editing.activity] : pickerActivities;
+          })()
+          : pickerActivities}
+        items={scheduleItems
+          .filter(item => item.id !== editItemId)
+          .map(i => ({ id: i.id, startTime: i.startTime, endTime: i.endTime, name: i.activity?.name }))}
         nowMin={isToday(toLocalDateString(selectedDate)) ? new Date().getHours() * 60 + new Date().getMinutes() : undefined}
         startSeed={sheetStart}
+        timeOnly={!!editItemId}
+        timeSeed={(() => {
+          const editing = scheduleItems.find(item => item.id === editItemId);
+          return editing ? timeEditSeed(editing) : null;
+        })()}
         onClose={closeSheet}
-        onSave={saveFromSheet}
+        onSave={editItemId ? saveTimeEdit : saveFromSheet}
         onManageActivities={() => { closeSheet(); navigation.navigate('Activities' as never); }}
       />
     </ScreenContainer>
