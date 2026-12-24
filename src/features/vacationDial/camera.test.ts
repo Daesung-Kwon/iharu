@@ -197,12 +197,16 @@ describe('responsive dial layout', () => {
 
   it('fits dial, focus block, and bottom bar in the SE height above the tab bar', () => {
     const available = 667 - 200 - 68;
-    const fit = clockFitForAvailable(375, available, false);
+    const fit = clockFitForAvailable(375, available, false, 667);
     assert.equal(clockFitsAvailable(fit, available), true);
     assert.ok(fit.dialSize <= 300);
     assert.ok(fit.clipHeight + fit.reservedHeight <= available);
-    const empty = clockFitForAvailable(375, available, true);
+    assert.ok(available - (fit.clipHeight + fit.reservedHeight) >= 0);
+    const roomy = clockFitForAvailable(390, 844 - 220 - 80, false, 844);
+    assert.ok(fit.dialSize <= roomy.dialSize);
+    const empty = clockFitForAvailable(375, available, true, 667);
     assert.equal(clockFitsAvailable(empty, available), true);
+    assert.ok(empty.reservedHeight >= 148 + 44);
   });
 
   it('fits the iPad landscape dial and bottom bar in the left column height', () => {

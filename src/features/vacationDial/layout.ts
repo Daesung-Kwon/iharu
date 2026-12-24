@@ -13,10 +13,15 @@ export const EXPANDED_DIAL_SHARE = 0.58;
 export const EXPANDED_PANEL_SHARE = 0.42;
 
 export const CLOCK_FOCUS_HEIGHT = 120;
-export const CLOCK_EMPTY_HEIGHT = 96;
+/** Title plus the add button and the vacation-day CTA. */
+export const CLOCK_EMPTY_HEIGHT = 148;
 export const CLOCK_BAR_HEIGHT = 44;
 export const CLOCK_GAP = 12;
-export const CLOCK_MIN_DIAL = 160;
+export const CLOCK_MIN_DIAL = 120;
+/** Extra shrink on SE-class screens so the edit and preset buttons clear the bar. */
+export const CLOCK_SE_BREATHING = 24;
+export const CLOCK_BOTTOM_MARGIN = 12;
+export const SE_SHORT_HEIGHT = 700;
 
 export type DialLayout = {
   pad: number;
@@ -71,13 +76,19 @@ export function dialLayoutForWindow(width: number, height: number): DialLayout {
  * Fit the dial, focus block, and bottom bar into the measured height above
  * the tab bar. `availableHeight` is the clock panel after header and tab bar.
  */
+export function isShortClockScreen(width: number, windowHeight: number): boolean {
+  return width <= 375 || windowHeight <= SE_SHORT_HEIGHT;
+}
+
 export function clockFitForAvailable(
   width: number,
   availableHeight: number,
   empty = false,
+  windowHeight = availableHeight,
 ): ClockFit {
   const height = Math.max(0, availableHeight);
   const base = dialLayoutForWindow(width, height);
+  const breathing = isShortClockScreen(width, windowHeight) ? CLOCK_SE_BREATHING + CLOCK_BOTTOM_MARGIN : 0;
   if (base.twoColumn) {
     const reserved = CLOCK_BAR_HEIGHT + CLOCK_GAP;
     const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
@@ -91,7 +102,7 @@ export function clockFitForAvailable(
     };
   }
   const focus = empty ? CLOCK_EMPTY_HEIGHT : CLOCK_FOCUS_HEIGHT;
-  const reserved = focus + CLOCK_BAR_HEIGHT + CLOCK_GAP * 2;
+  const reserved = focus + CLOCK_BAR_HEIGHT + CLOCK_GAP * 2 + breathing;
   const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
   const dialSize = Math.min(base.dialSize, dialBudget, Math.max(CLOCK_MIN_DIAL, width - base.pad * 2));
   return {

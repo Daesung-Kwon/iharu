@@ -894,6 +894,7 @@ export default function PlanScheduleScreen() {
           </View>
 
           <View style={[styles.schedulePanel, tokens.id === 'kids' && styles.kidsFlatPanel]}>
+            {!clockOpen ? (
             <View style={[styles.panelHeader, { backgroundColor: tokens.bg.canvas, zIndex: 2 }]}>
               <MaterialIcons
                 name="calendar-today"
@@ -957,6 +958,7 @@ export default function PlanScheduleScreen() {
                 </Pressable>
               </View> : null}
             </View>
+            ) : null}
             <View style={{ flex: 1, overflow: 'hidden' }}>
               {clockOpen ? (
                 <VacationDialPanel

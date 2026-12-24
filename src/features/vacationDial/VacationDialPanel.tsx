@@ -83,7 +83,8 @@ export default function VacationDialPanel({
   const nowMin = isToday ? nowMinutes(clock) : null;
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const availableHeight = Math.max(0, (measuredHeight || height) - bottomInset);
-  const layout = clockFitForAvailable(width, availableHeight, items.length === 0);
+  const layout = clockFitForAvailable(width, availableHeight, items.length === 0, height);
+  const shortScreen = width <= 375 || height <= 700;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [mode, setMode] = useState<'overview' | 'focus'>(defaultCameraMode(isToday));
@@ -208,8 +209,9 @@ export default function VacationDialPanel({
     );
   }
 
+  const emptyCompact = items.length === 0 && shortScreen;
   const focusBlock = (
-    <View testID="vacation-dial-focus" style={styles.focusBlock}>
+    <View testID="vacation-dial-focus" style={[styles.focusBlock, shortScreen && styles.focusBlockShort]}>
       {currentSlice?.kind === 'gap' || items.length === 0 ? (
         <>
           <Text style={[styles.focusTitle, { color: tokens.text.primary }]}>
@@ -220,15 +222,36 @@ export default function VacationDialPanel({
               {untilNextLabel(minutesUntilNext(nowMin, nextActivity.startMin))}
             </Text>
           ) : null}
-          {canEdit ? (
+          {canEdit && items.length === 0 && !pastEmpty ? (
             <Pressable
-              onPress={() => onAddAt(currentSlice?.kind === 'gap' ? currentSlice.startMin : (nowMin ?? 9 * 60))}
+              onPress={() => confirmPreset(VACATION_PRESETS[0])}
               accessibilityRole="button"
-              accessibilityLabel={GAP_ACTION}
+              accessibilityLabel={EMPTY_PRESET_CTA}
               style={[styles.primary, { backgroundColor: tokens.action.primary }]}
             >
-              <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{GAP_ACTION}</Text>
+              <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{EMPTY_PRESET_CTA}</Text>
             </Pressable>
+          ) : null}
+          {canEdit ? (
+            emptyCompact ? (
+              <Pressable
+                onPress={() => onAddAt(currentSlice?.kind === 'gap' ? currentSlice.startMin : (nowMin ?? 9 * 60))}
+                accessibilityRole="button"
+                accessibilityLabel={GAP_ACTION}
+                style={styles.directAdd}
+              >
+                <Text style={[styles.directAddText, { color: tokens.text.primary }]}>+ 직접 추가</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => onAddAt(currentSlice?.kind === 'gap' ? currentSlice.startMin : (nowMin ?? 9 * 60))}
+                accessibilityRole="button"
+                accessibilityLabel={GAP_ACTION}
+                style={[styles.primary, { backgroundColor: tokens.action.primary }]}
+              >
+                <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{GAP_ACTION}</Text>
+              </Pressable>
+            )
           ) : null}
         </>
       ) : currentSlice ? (
@@ -360,7 +383,7 @@ export default function VacationDialPanel({
       >
         {dial}
         {focusBlock}
-        {items.length === 0 ? presetRow : null}
+        {items.length === 0 && !shortScreen ? presetRow : null}
       </ScrollView>
       {bottomBar}
     </View>
@@ -400,6 +423,21 @@ const styles = StyleSheet.create({
     gap: 8,
     minHeight: 88,
     paddingHorizontal: 16,
+  },
+  focusBlockShort: {
+    minHeight: 0,
+    gap: 8,
+    paddingBottom: 12,
+  },
+  directAdd: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  directAddText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   focusTitle: {
     fontSize: 20,
