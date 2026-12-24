@@ -16,6 +16,7 @@ import {
   HARU_FACES,
   HARU_MOODS,
   HARU_RAY,
+  HARU_RAY_INNER_RADIUS,
 } from './haruSunGeometry';
 import { CELEBRATION_COPY, CELEBRATION_MASCOT_SIZE } from '../../constants/celebration';
 import { SETTINGS_ROW_ICONS, TabIcons } from '../../constants/systemIcons';
@@ -82,34 +83,45 @@ test('tabs and the 14 settings rows use real ih icons', () => {
 });
 
 test('하루 해님 cheer face keeps the locked colors and smile', () => {
-  assert.equal(HARU_COLORS.body, '#FFD25E');
-  assert.equal(HARU_COLORS.outline, '#F2A93B');
-  assert.equal(HARU_COLORS.ray, '#FFB547');
-  assert.equal(HARU_COLORS.cheek, '#FF9B9B');
-  assert.equal(HARU_COLORS.ink, '#2D3436');
-  assert.equal(HARU_BODY.r, 38);
-  assert.equal(HARU_BODY.strokeWidth, 3);
-  assert.equal(HARU_RAY.angles.length, 8);
+  assert.equal(HARU_COLORS.body, '#F59E0B');
+  assert.equal(HARU_COLORS.ray, '#FBBF24');
+  assert.equal(HARU_COLORS.ink, '#0F1419');
+  assert.equal('outline' in HARU_COLORS, false);
+  assert.equal('cheek' in HARU_COLORS, false);
+  assert.equal(HARU_BODY.r, 26.65);
+  assert.equal('strokeWidth' in HARU_BODY, false);
+  assert.deepEqual([...HARU_RAY.angles], [0, 45, 90, 135, 180, 225, 270, 315]);
+  assert.ok(HARU_RAY_INNER_RADIUS > HARU_BODY.r, 'rays stay detached from the body');
   assert.equal(CELEBRATION_MOOD, 'cheer');
   assert.deepEqual([...HARU_MOODS], ['happy', 'cheer', 'support', 'sleepy', 'surprise']);
 
-  const cheer = HARU_FACES.cheer;
-  const cheeks = cheer.filter(shape => shape.tag === 'circle');
-  assert.equal(cheeks.length, 2);
-  for (const cheek of cheeks) {
-    if (cheek.tag !== 'circle') continue;
-    assert.equal(cheek.fill, '#FF9B9B');
-    assert.equal(cheek.opacity, 0.7);
+  const dumped = JSON.stringify({ HARU_COLORS, HARU_FACES });
+  for (const banned of ['#FFD25E', '#F2A93B', '#FF9B9B', '#FFB547', '#2D3436', '#F0565A', '#D6393E', '#FF6B6B']) {
+    assert.equal(dumped.toUpperCase().includes(banned), false, banned);
   }
-  const eyes = cheer.find(shape => shape.tag === 'path' && shape.d.startsWith('M46'));
-  const mouth = cheer.find(shape => shape.tag === 'path' && shape.d.startsWith('M55'));
-  assert.ok(eyes && eyes.tag === 'path');
-  assert.equal(eyes.d, 'M46 64q6-7 12 0M70 64q6-7 12 0');
-  assert.equal(eyes.stroke, '#2D3436');
-  assert.equal(eyes.strokeWidth, 4);
-  assert.ok(mouth && mouth.tag === 'path');
-  assert.equal(mouth.d, 'M55 72h18q-1 10-9 10t-9-10z');
-  assert.equal(mouth.fill, '#2D3436');
+
+  for (const mood of ['happy', 'cheer'] as const) {
+    const face = HARU_FACES[mood];
+    const eyes = face.filter(shape => shape.tag === 'circle');
+    assert.equal(eyes.length, 2, mood);
+    for (const eye of eyes) {
+      if (eye.tag !== 'circle') continue;
+      assert.equal(eye.fill, '#0F1419');
+    }
+    const mouth = face.find(shape => shape.tag === 'path');
+    assert.ok(mouth && mouth.tag === 'path');
+    assert.equal(mouth.stroke, '#0F1419');
+    assert.equal(mouth.fill, 'none');
+    assert.equal(mouth.d, 'M56.5 68Q64 75.125 71.375 68');
+  }
+
+  const painter = readFileSync(join(__dirname, 'HaruSun.tsx'), 'utf8');
+  assert.ok(painter.includes('HaruSunRays'));
+  assert.ok(painter.includes('HaruSunBody'));
+  assert.ok(painter.includes('HaruSunFace'));
+  assert.ok(painter.includes('strokeLinecap="round"'));
+  assert.equal(painter.includes('HARU_COLORS.outline'), false);
+  assert.equal(painter.includes('#FF9B9B'), false);
 });
 
 test('celebration copy has no emoji and the mascot is about 120pt', () => {
