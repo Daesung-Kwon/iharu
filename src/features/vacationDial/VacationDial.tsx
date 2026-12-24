@@ -13,6 +13,7 @@ import { useDesignTheme } from '../../contexts/ThemeContext';
 import ActivityIcon from '../../components/ActivityIcon';
 import {
   DIAL_SPRING,
+  applyCameraPoint,
   type DialCamera,
   type ViewportSize,
 } from './camera';
@@ -31,6 +32,9 @@ import { hitTestDial } from './hitTest';
 import {
   FOCUS_TITLE_FONT,
   FOCUS_TITLE_GAP,
+  FOCUS_TITLE_HEIGHT,
+  FOCUS_TITLE_LINE,
+  FOCUS_TITLE_WIDTH,
   HOUR_TITLE_GAP,
   NEEDLE_DOT_RADIUS,
   SLICE_ICON_SIZE,
@@ -39,11 +43,14 @@ import {
   hourLabelRadius,
   iconOverlayOrigin,
   needleTipRadius,
+  nudgeTitleFromNeedle,
   sliceChordWidth,
   sliceIconSizeForChord,
   sliceLabelInk,
   sliceLabelMode,
+  clampTitleToViewport,
   titleHitsPoint,
+  titleInsideViewport,
 } from './labels';
 import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
 
@@ -214,26 +221,38 @@ export default function VacationDial({
   const titleAnchor = titleAnchorId ? model.activities.find(row => row.id === titleAnchorId) ?? null : null;
   const neighbors = titleAnchor ? adjacentSlices(model, titleAnchor) : { prev: null, next: null };
   const hourPoints = hours.map(hour => polarPoint(cx, cy, hourR, minuteToAngle(hour * 60)));
-  const titleIds = (() => {
-    if (camera.mode !== 'focus') {
-      return new Set(labels.filter(row => row.mode === 'icon-text').map(row => row.slice.id));
-    }
+  const needleScreen = needle
+    ? applyCameraPoint(originX + needle.x, originY + needle.y, camera, viewport)
+    : null;
+  const focusTitles = (() => {
+    if (camera.mode !== 'focus') return [];
     const candidates = focusTitleCandidateIds({
       anchorId: titleAnchorId,
       activities: model.activities,
       neighborIds: [neighbors.prev?.kind === 'activity' ? neighbors.prev.id : null, neighbors.next?.kind === 'activity' ? neighbors.next.id : null],
     });
-    const chosen: { id: string; point: { x: number; y: number } }[] = [];
+    const chosen: { id: string; name: string; point: { x: number; y: number }; focused: boolean }[] = [];
     for (const id of candidates) {
       const row = labels.find(item => item.slice.id === id);
       if (!row) continue;
-      const point = row.mode === 'callout' ? row.calloutPoint : row.iconPoint;
-      if (hourPoints.some(hour => titleHitsPoint(point, hour, HOUR_TITLE_GAP))) continue;
+      const local = row.mode === 'callout' ? row.calloutPoint : row.iconPoint;
+      if (hourPoints.some(hour => titleHitsPoint(local, hour, HOUR_TITLE_GAP))) continue;
+      const projected = applyCameraPoint(originX + local.x, originY + local.y, camera, viewport);
+      const point = clampTitleToViewport(nudgeTitleFromNeedle(projected, needleScreen), viewport);
+      if (!titleInsideViewport(projected, viewport)) continue;
       if (chosen.some(other => titleHitsPoint(point, other.point, FOCUS_TITLE_GAP))) continue;
-      chosen.push({ id, point });
+      chosen.push({
+        id,
+        name: row.slice.name ?? '',
+        point,
+        focused: id === titleAnchorId,
+      });
     }
-    return new Set(chosen.map(row => row.id));
+    return chosen;
   })();
+  const overviewTitleIds = camera.mode === 'focus'
+    ? new Set<string>()
+    : new Set(labels.filter(row => row.mode === 'icon-text').map(row => row.slice.id));
 
   return (
     <GestureDetector gesture={gesture}>
@@ -333,15 +352,12 @@ export default function VacationDial({
                 </Text>
               );
             })}
-            {labels.map(({ slice, mode, iconPoint, calloutPoint, fill, iconSize, showIcon }) => {
+            {labels.map(({ slice, mode, iconPoint, fill, iconSize, showIcon }) => {
               const iconOrigin = iconOverlayOrigin(iconPoint, iconSize);
-              const titlePoint = mode === 'callout' ? calloutPoint : iconPoint;
               const ink = sliceLabelInk(fill);
-              const focused = slice.id === titleAnchorId;
-              const showTitle = titleIds.has(slice.id);
+              const showTitle = overviewTitleIds.has(slice.id);
               const glyph = Math.max(iconSize, SLICE_ICON_SIZE);
               const glyphScale = iconSize / glyph;
-              const overviewTitle = camera.mode !== 'focus' && mode === 'icon-text';
               return (
                 <View key={`label-${slice.id}`} pointerEvents="none">
                   {showIcon ? (
@@ -368,31 +384,18 @@ export default function VacationDial({
                     <View
                       style={[
                         styles.sliceNameWrap,
-                        overviewTitle
-                          ? {
-                            left: iconOrigin.left + iconSize + 4,
-                            top: iconOrigin.top,
-                            width: 72,
-                            alignItems: 'flex-start',
-                            backgroundColor: 'transparent',
-                          }
-                          : {
-                            left: titlePoint.x - 34,
-                            top: titlePoint.y - 8,
-                            transform: [{ scale: 1 / Math.max(1, camera.scale) }],
-                            backgroundColor: tokens.bg.canvas,
-                          },
+                        {
+                          left: iconOrigin.left + iconSize + 4,
+                          top: iconOrigin.top,
+                          width: 72,
+                          alignItems: 'flex-start',
+                          backgroundColor: 'transparent',
+                        },
                       ]}
                     >
                       <Text
                         numberOfLines={1}
-                        style={[
-                          styles.sliceName,
-                          {
-                            color: overviewTitle ? ink : tokens.text.primary,
-                            fontWeight: focused ? '700' : '600',
-                          },
-                        ]}
+                        style={[styles.sliceName, { color: ink, fontWeight: '600' }]}
                       >
                         {slice.name ?? ''}
                       </Text>
@@ -403,6 +406,34 @@ export default function VacationDial({
             })}
           </View>
         </Animated.View>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="vacation-dial-titles">
+          {focusTitles.map(title => (
+            <View
+              key={`title-${title.id}`}
+              style={[
+                styles.focusTitle,
+                {
+                  left: title.point.x - FOCUS_TITLE_WIDTH / 2,
+                  top: title.point.y - FOCUS_TITLE_HEIGHT / 2,
+                  backgroundColor: tokens.bg.canvas,
+                },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.focusTitleText,
+                  {
+                    color: tokens.text.primary,
+                    fontWeight: title.focused ? '700' : '600',
+                  },
+                ]}
+              >
+                {title.name}
+              </Text>
+            </View>
+          ))}
+        </View>
       </Animated.View>
     </GestureDetector>
   );
@@ -434,15 +465,26 @@ const styles = StyleSheet.create({
   },
   sliceNameWrap: {
     position: 'absolute',
-    width: 68,
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    paddingVertical: 1,
+    width: 72,
+    alignItems: 'flex-start',
   },
   sliceName: {
     fontSize: FOCUS_TITLE_FONT,
+    lineHeight: FOCUS_TITLE_LINE,
     fontWeight: '600',
-    maxWidth: 60,
+    maxWidth: 72,
+  },
+  focusTitle: {
+    position: 'absolute',
+    width: FOCUS_TITLE_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  focusTitleText: {
+    fontSize: FOCUS_TITLE_FONT,
+    lineHeight: FOCUS_TITLE_LINE,
+    fontWeight: '600',
+    maxWidth: FOCUS_TITLE_WIDTH,
     textAlign: 'center',
   },
   leader: {

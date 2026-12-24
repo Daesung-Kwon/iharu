@@ -34,6 +34,9 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   assert.ok(dial.includes('NEEDLE_DOT_RADIUS'));
   assert.ok(dial.includes('sliceIconSizeForChord'));
   assert.ok(dial.includes('focusTitleAnchorId'));
+  assert.ok(dial.includes('testID="vacation-dial-titles"'));
+  assert.ok(dial.includes('nudgeTitleFromNeedle'));
+  assert.equal(dial.includes('1 / Math.max(1, camera.scale)'), false);
 });
 
 test('clock chrome avoids banned symbols, shadows, and the word 원판', () => {

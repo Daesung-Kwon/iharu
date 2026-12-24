@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DIAL_VIEWPORTS,
   FOCUS_SCALE_MAX,
@@ -22,9 +24,13 @@ import { clockFitForAvailable, clockFitsAvailable, dialLayoutForWindow } from '.
 import {
   ICON_MIN,
   OVERVIEW_TEXT_MIN,
+  FOCUS_TITLE_FONT,
+  FOCUS_TITLE_LINE,
+  NEEDLE_TITLE_CLEARANCE,
   SLICE_ICON_SIZE,
   focusTitleAnchorId,
   focusTitleCandidateIds,
+  nudgeTitleFromNeedle,
   hourLabelRadius,
   iconOverlayOrigin,
   overviewIconFits,
@@ -237,6 +243,18 @@ describe('label thresholds', () => {
       neighborIds: ['play'],
     });
     assert.deepEqual(titles, ['draw', 'play']);
+  });
+
+  it('keeps zoom-in titles at a native font size and clear of the needle dot', () => {
+    assert.ok(FOCUS_TITLE_FONT >= 11);
+    assert.ok(FOCUS_TITLE_LINE >= FOCUS_TITLE_FONT);
+    const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
+    assert.ok(dial.includes('testID="vacation-dial-titles"'));
+    assert.ok(dial.includes('fontSize: FOCUS_TITLE_FONT'));
+    assert.equal(dial.includes('1 / Math.max(1, camera.scale)'), false);
+    const nudged = nudgeTitleFromNeedle({ x: 140, y: 100 }, { x: 168, y: 100 });
+    const titleRight = nudged.x + 38;
+    assert.ok(168 - titleRight >= NEEDLE_TITLE_CLEARANCE);
   });
 });
 

@@ -15,9 +15,13 @@ export const SLICE_ICON_OMIT_CHORD = 12;
 export const SLICE_ICON_CLEARANCE = 8;
 export const SLICE_TITLE_MIN_CHORD = 56;
 export const FOCUS_TITLE_MIN = 60;
-export const FOCUS_TITLE_FONT = 11;
+export const FOCUS_TITLE_FONT = 12;
+export const FOCUS_TITLE_LINE = 16;
+export const FOCUS_TITLE_WIDTH = 76;
+export const FOCUS_TITLE_HEIGHT = 16;
 export const FOCUS_TITLE_GAP = 36;
 export const HOUR_TITLE_GAP = 28;
+export const NEEDLE_TITLE_CLEARANCE = 8;
 export const HOUR_LABEL_CLEARANCE = 18;
 export const NEEDLE_TIP_EXTRA = 2;
 export const NEEDLE_DOT_RADIUS = 3.5;
@@ -121,6 +125,47 @@ export function titleHitsPoint(
   gap: number,
 ): boolean {
   return Math.hypot(title.x - point.x, title.y - point.y) < gap;
+}
+
+/** Keep a title box at least `clearance` away from the needle dot. */
+export function nudgeTitleFromNeedle(
+  title: { x: number; y: number },
+  needle: { x: number; y: number } | null,
+  clearance = NEEDLE_TITLE_CLEARANCE,
+  halfWidth = FOCUS_TITLE_WIDTH / 2,
+  halfHeight = FOCUS_TITLE_HEIGHT / 2,
+): { x: number; y: number } {
+  if (!needle) return title;
+  const left = title.x - halfWidth;
+  const right = title.x + halfWidth;
+  const top = title.y - halfHeight;
+  const bottom = title.y + halfHeight;
+  const overlapsX = needle.x >= left - clearance && needle.x <= right + clearance;
+  const overlapsY = needle.y >= top - clearance && needle.y <= bottom + clearance;
+  if (!overlapsX || !overlapsY) return title;
+  if (title.x <= needle.x) {
+    return { x: needle.x - clearance - halfWidth, y: title.y };
+  }
+  return { x: needle.x + clearance + halfWidth, y: title.y };
+}
+
+export function titleInsideViewport(
+  title: { x: number; y: number },
+  viewport: { width: number; height: number },
+): boolean {
+  return title.x >= 0 && title.y >= 0 && title.x <= viewport.width && title.y <= viewport.height;
+}
+
+export function clampTitleToViewport(
+  title: { x: number; y: number },
+  viewport: { width: number; height: number },
+  halfWidth = FOCUS_TITLE_WIDTH / 2,
+  halfHeight = FOCUS_TITLE_HEIGHT / 2,
+): { x: number; y: number } {
+  return {
+    x: Math.min(viewport.width - halfWidth, Math.max(halfWidth, title.x)),
+    y: Math.min(viewport.height - halfHeight, Math.max(halfHeight, title.y)),
+  };
 }
 
 export function sliceLabelMode(params: {
