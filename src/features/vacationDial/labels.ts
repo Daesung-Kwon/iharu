@@ -10,8 +10,14 @@ export const OVERVIEW_TEXT_MIN = 90;
 export const ICON_MIN = 30;
 export const FOCUS_LABEL_SCALE = 1.7;
 export const SLICE_ICON_SIZE = 16;
+export const SLICE_ICON_MIN = 9;
+export const SLICE_ICON_OMIT_CHORD = 12;
 export const SLICE_ICON_CLEARANCE = 8;
 export const SLICE_TITLE_MIN_CHORD = 56;
+export const FOCUS_TITLE_MIN = 60;
+export const FOCUS_TITLE_FONT = 11;
+export const FOCUS_TITLE_GAP = 36;
+export const HOUR_TITLE_GAP = 28;
 export const HOUR_LABEL_CLEARANCE = 18;
 export const NEEDLE_TIP_EXTRA = 2;
 export const NEEDLE_DOT_RADIUS = 3.5;
@@ -50,6 +56,71 @@ export function iconOverlayOrigin(
     left: point.x - iconSize / 2,
     top: point.y - iconSize / 2,
   };
+}
+
+/**
+ * Icon size that stays inside the slice chord after the camera scale.
+ * The returned size is in dial coordinates. Null means the zoomed chord
+ * is still too narrow for even a compact glyph.
+ */
+export function sliceIconSizeForChord(
+  chord: number,
+  scale = 1,
+  maxSize = SLICE_ICON_SIZE,
+): number | null {
+  const zoom = Math.max(scale, 1);
+  const visualChord = chord * zoom;
+  if (!(visualChord >= SLICE_ICON_OMIT_CHORD)) return null;
+  const fitted = Math.floor(visualChord - 4);
+  if (fitted < SLICE_ICON_MIN) return null;
+  return Math.min(maxSize, fitted) / zoom;
+}
+
+export function nearestUpcomingActivityId(
+  activities: { id: string; startMin: number }[],
+  nowMin: number | null,
+): string | null {
+  if (activities.length === 0) return null;
+  const now = nowMin ?? 0;
+  const ordered = [...activities].sort((a, b) => a.startMin - b.startMin);
+  return (ordered.find(row => row.startMin > now) ?? ordered[0]).id;
+}
+
+/** Focused activity, or the next activity when the current slice is free time. */
+export function focusTitleAnchorId(params: {
+  focusedId: string | null;
+  activities: { id: string; startMin: number }[];
+  nowMin: number | null;
+}): string | null {
+  if (params.focusedId && params.activities.some(row => row.id === params.focusedId)) {
+    return params.focusedId;
+  }
+  return nearestUpcomingActivityId(params.activities, params.nowMin);
+}
+
+export function focusTitleCandidateIds(params: {
+  anchorId: string | null;
+  activities: { id: string; durationMin: number }[];
+  neighborIds?: Array<string | null | undefined>;
+}): string[] {
+  const ids: string[] = [];
+  const add = (id: string | null | undefined) => {
+    if (id && !ids.includes(id)) ids.push(id);
+  };
+  add(params.anchorId);
+  for (const id of params.neighborIds ?? []) add(id);
+  for (const row of params.activities) {
+    if (row.durationMin >= FOCUS_TITLE_MIN) add(row.id);
+  }
+  return ids;
+}
+
+export function titleHitsPoint(
+  title: { x: number; y: number },
+  point: { x: number; y: number },
+  gap: number,
+): boolean {
+  return Math.hypot(title.x - point.x, title.y - point.y) < gap;
 }
 
 export function sliceLabelMode(params: {

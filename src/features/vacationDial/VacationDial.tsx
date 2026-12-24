@@ -28,7 +28,23 @@ import {
   type DialSlice,
 } from './geometry';
 import { hitTestDial } from './hitTest';
-import { NEEDLE_DOT_RADIUS, SLICE_ICON_SIZE, hourLabelRadius, iconOverlayOrigin, needleTipRadius, sliceLabelInk, sliceLabelMode } from './labels';
+import {
+  FOCUS_TITLE_FONT,
+  FOCUS_TITLE_GAP,
+  HOUR_TITLE_GAP,
+  NEEDLE_DOT_RADIUS,
+  SLICE_ICON_SIZE,
+  focusTitleAnchorId,
+  focusTitleCandidateIds,
+  hourLabelRadius,
+  iconOverlayOrigin,
+  needleTipRadius,
+  sliceChordWidth,
+  sliceIconSizeForChord,
+  sliceLabelInk,
+  sliceLabelMode,
+  titleHitsPoint,
+} from './labels';
 import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
 
 type Props = {
@@ -177,14 +193,47 @@ export default function VacationDial({
         iconRadius: midR,
       });
       if (fitted === 'none' || fitted === 'center') return [];
+      const chord = sliceChordWidth(midR, slice.durationMin);
+      const iconSize = sliceIconSizeForChord(chord, camera.scale);
       const iconPoint = polarPoint(cx, cy, midR, slice.midAngle);
       const calloutPoint = polarPoint(cx, cy, radii.outerR + 18, slice.midAngle);
-      return [{ slice, mode: fitted, iconPoint, calloutPoint, fill: sliceFill(slice, tokens.bg.canvas, tokens.bg.surface) }];
+      return [{
+        slice,
+        mode: fitted,
+        iconPoint,
+        calloutPoint,
+        iconSize: iconSize ?? SLICE_ICON_SIZE,
+        showIcon: iconSize != null,
+        fill: sliceFill(slice, tokens.bg.canvas, tokens.bg.surface),
+      }];
     });
   }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy, tokens.bg.canvas, tokens.bg.surface]);
-  const focusedSlice = focusedId ? model.activities.find(row => row.id === focusedId) ?? null : null;
-  const neighbors = focusedSlice ? adjacentSlices(model, focusedSlice) : { prev: null, next: null };
+  const titleAnchorId = camera.mode === 'focus'
+    ? focusTitleAnchorId({ focusedId, activities: model.activities, nowMin })
+    : focusedId;
+  const titleAnchor = titleAnchorId ? model.activities.find(row => row.id === titleAnchorId) ?? null : null;
+  const neighbors = titleAnchor ? adjacentSlices(model, titleAnchor) : { prev: null, next: null };
   const hourPoints = hours.map(hour => polarPoint(cx, cy, hourR, minuteToAngle(hour * 60)));
+  const titleIds = (() => {
+    if (camera.mode !== 'focus') {
+      return new Set(labels.filter(row => row.mode === 'icon-text').map(row => row.slice.id));
+    }
+    const candidates = focusTitleCandidateIds({
+      anchorId: titleAnchorId,
+      activities: model.activities,
+      neighborIds: [neighbors.prev?.kind === 'activity' ? neighbors.prev.id : null, neighbors.next?.kind === 'activity' ? neighbors.next.id : null],
+    });
+    const chosen: { id: string; point: { x: number; y: number } }[] = [];
+    for (const id of candidates) {
+      const row = labels.find(item => item.slice.id === id);
+      if (!row) continue;
+      const point = row.mode === 'callout' ? row.calloutPoint : row.iconPoint;
+      if (hourPoints.some(hour => titleHitsPoint(point, hour, HOUR_TITLE_GAP))) continue;
+      if (chosen.some(other => titleHitsPoint(point, other.point, FOCUS_TITLE_GAP))) continue;
+      chosen.push({ id, point });
+    }
+    return new Set(chosen.map(row => row.id));
+  })();
 
   return (
     <GestureDetector gesture={gesture}>
@@ -284,49 +333,70 @@ export default function VacationDial({
                 </Text>
               );
             })}
-            {labels.map(({ slice, mode, iconPoint, calloutPoint, fill }) => {
-              const iconOrigin = iconOverlayOrigin(iconPoint, SLICE_ICON_SIZE);
-              const titleOrigin = iconOverlayOrigin(mode === 'callout' ? calloutPoint : iconPoint, SLICE_ICON_SIZE);
+            {labels.map(({ slice, mode, iconPoint, calloutPoint, fill, iconSize, showIcon }) => {
+              const iconOrigin = iconOverlayOrigin(iconPoint, iconSize);
+              const titlePoint = mode === 'callout' ? calloutPoint : iconPoint;
               const ink = sliceLabelInk(fill);
-              const focused = slice.id === focusedId;
-              const nearFocus = focused || slice.id === neighbors.prev?.id || slice.id === neighbors.next?.id;
-              const showTitle = mode === 'icon-text' || (mode === 'callout' && (camera.mode !== 'focus' || nearFocus));
-              const calloutHitsHour = hourPoints.some(point => (
-                Math.hypot(calloutPoint.x - point.x, calloutPoint.y - point.y) < 28
-              ));
+              const focused = slice.id === titleAnchorId;
+              const showTitle = titleIds.has(slice.id);
+              const glyph = Math.max(iconSize, SLICE_ICON_SIZE);
+              const glyphScale = iconSize / glyph;
+              const overviewTitle = camera.mode !== 'focus' && mode === 'icon-text';
               return (
                 <View key={`label-${slice.id}`} pointerEvents="none">
-                  <View
-                    style={[
-                      styles.sliceIcon,
-                      { left: iconOrigin.left, top: iconOrigin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE },
-                    ]}
-                  >
-                    <ActivityIcon
-                      activity={{
-                        emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
-                        category: (slice.category ?? 'rest') as never,
-                      }}
-                      size={SLICE_ICON_SIZE}
-                      flat
-                      color={ink}
-                    />
-                  </View>
-                  {showTitle && !(mode === 'callout' && calloutHitsHour) ? (
-                    <Text
-                      numberOfLines={1}
+                  {showIcon ? (
+                    <View
                       style={[
-                        styles.sliceName,
-                        {
-                          color: mode === 'callout' ? tokens.text.primary : ink,
-                          left: mode === 'callout' ? titleOrigin.left - 20 : iconOrigin.left + SLICE_ICON_SIZE + 4,
-                          top: mode === 'callout' ? titleOrigin.top : iconOrigin.top,
-                          fontWeight: focused ? '700' : '600',
-                        },
+                        styles.sliceIcon,
+                        { left: iconOrigin.left, top: iconOrigin.top, width: iconSize, height: iconSize },
                       ]}
                     >
-                      {slice.name ?? ''}
-                    </Text>
+                      <View style={{ transform: [{ scale: glyphScale }] }}>
+                        <ActivityIcon
+                          activity={{
+                            emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
+                            category: (slice.category ?? 'rest') as never,
+                          }}
+                          size={glyph}
+                          flat
+                          color={ink}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+                  {showTitle ? (
+                    <View
+                      style={[
+                        styles.sliceNameWrap,
+                        overviewTitle
+                          ? {
+                            left: iconOrigin.left + iconSize + 4,
+                            top: iconOrigin.top,
+                            width: 72,
+                            alignItems: 'flex-start',
+                            backgroundColor: 'transparent',
+                          }
+                          : {
+                            left: titlePoint.x - 34,
+                            top: titlePoint.y - 8,
+                            transform: [{ scale: 1 / Math.max(1, camera.scale) }],
+                            backgroundColor: tokens.bg.canvas,
+                          },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.sliceName,
+                          {
+                            color: overviewTitle ? ink : tokens.text.primary,
+                            fontWeight: focused ? '700' : '600',
+                          },
+                        ]}
+                      >
+                        {slice.name ?? ''}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
               );
@@ -362,11 +432,18 @@ const styles = StyleSheet.create({
     gap: 4,
     maxWidth: 88,
   },
-  sliceName: {
+  sliceNameWrap: {
     position: 'absolute',
-    fontSize: 13,
+    width: 68,
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  sliceName: {
+    fontSize: FOCUS_TITLE_FONT,
     fontWeight: '600',
-    maxWidth: 72,
+    maxWidth: 60,
+    textAlign: 'center',
   },
   leader: {
     width: 8,

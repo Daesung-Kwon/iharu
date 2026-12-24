@@ -23,11 +23,14 @@ import {
   ICON_MIN,
   OVERVIEW_TEXT_MIN,
   SLICE_ICON_SIZE,
+  focusTitleAnchorId,
+  focusTitleCandidateIds,
   hourLabelRadius,
   iconOverlayOrigin,
   overviewIconFits,
   overviewShowsText,
   sliceChordWidth,
+  sliceIconSizeForChord,
   sliceLabelMode,
   sliceSweepDegrees,
 } from './labels';
@@ -200,6 +203,40 @@ describe('label thresholds', () => {
     assert.equal(sliceLabelMode({ durationMin: 30, scale: 1, isFocused: false, iconRadius: midR }), 'none');
     assert.equal(overviewIconFits(midR, 90), true);
     assert.equal(sliceLabelMode({ durationMin: 90, scale: 1, isFocused: false, iconRadius: midR }), 'icon-text');
+  });
+
+  it('clamps a compact SE icon so it stays inside the slice chord', () => {
+    const { outerR, innerR } = dialRadii(175);
+    const midR = (outerR + innerR) / 2;
+    const scale = 1.75;
+    const chord60 = sliceChordWidth(midR, 60);
+    const size60 = sliceIconSizeForChord(chord60, scale);
+    assert.ok(chord60 * scale >= 12);
+    assert.ok(size60 != null);
+    assert.ok(size60 <= chord60 - 4 / scale);
+    assert.ok(size60 * scale <= chord60 * scale - 4);
+    assert.ok(size60 * scale <= SLICE_ICON_SIZE);
+    const chord40 = sliceChordWidth(midR, 40);
+    assert.equal(sliceIconSizeForChord(chord40, scale), null);
+    const wide = sliceChordWidth(((dialRadii(320).outerR + dialRadii(320).innerR) / 2), 60);
+    assert.equal(sliceIconSizeForChord(wide, 1), SLICE_ICON_SIZE);
+  });
+
+  it('picks the next activity title when free time leaves focusedId empty', () => {
+    const activities = [
+      { id: 'move', startMin: 11 * 60 + 30, durationMin: 40 },
+      { id: 'draw', startMin: 13 * 60, durationMin: 40 },
+      { id: 'play', startMin: 15 * 60, durationMin: 60 },
+    ];
+    assert.equal(focusTitleAnchorId({ focusedId: null, activities, nowMin: 12 * 60 + 12 }), 'draw');
+    assert.equal(focusTitleAnchorId({ focusedId: 'gap-noon', activities, nowMin: 12 * 60 + 12 }), 'draw');
+    assert.equal(focusTitleAnchorId({ focusedId: 'move', activities, nowMin: 11 * 60 + 40 }), 'move');
+    const titles = focusTitleCandidateIds({
+      anchorId: 'draw',
+      activities,
+      neighborIds: ['play'],
+    });
+    assert.deepEqual(titles, ['draw', 'play']);
   });
 });
 
