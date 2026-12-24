@@ -25,6 +25,7 @@ import {
   ICON_MIN,
   OVERVIEW_TEXT_MIN,
   FOCUS_TITLE_FONT,
+  FOCUS_TITLE_WIDTH,
   FOCUS_TITLE_LINE,
   NEEDLE_TITLE_CLEARANCE,
   SLICE_ICON_SIZE,
@@ -251,9 +252,9 @@ describe('label thresholds', () => {
     assert.ok(dial.includes('testID="vacation-dial-titles"'));
     assert.ok(dial.includes('fontSize: FOCUS_TITLE_FONT'));
     assert.equal(dial.includes('1 / Math.max(1, camera.scale)'), false);
-    const nudged = nudgeTitleFromNeedle({ x: 140, y: 100 }, { x: 168, y: 100 });
-    const titleRight = nudged.x + 38;
-    assert.ok(168 - titleRight >= NEEDLE_TITLE_CLEARANCE);
+    const nudged = nudgeTitleFromNeedle({ x: 140, y: 100 }, { x: 220, y: 100 });
+    const titleRight = nudged.x + FOCUS_TITLE_WIDTH / 2;
+    assert.ok(220 - titleRight >= NEEDLE_TITLE_CLEARANCE);
   });
 });
 

@@ -53,6 +53,7 @@ import {
   needleStartRadius,
   needleTipRadius,
   nudgeTitleFromNeedle,
+  separateTitleBoxes,
   sliceChordWidth,
   sliceIconSizeForChord,
   sliceLabelInk,
@@ -271,7 +272,11 @@ export default function VacationDial({
         focused: id === titleAnchorId,
       });
     }
-    return chosen;
+    const separated = separateTitleBoxes(chosen);
+    return chosen.map(title => {
+      const moved = separated.find(row => row.id === title.id);
+      return moved ? { ...title, point: clampTitleToViewport(moved.point, viewport) } : title;
+    });
   })();
   const overviewTitleIds = camera.mode === 'focus'
     ? new Set<string>()
@@ -532,7 +537,7 @@ export default function VacationDial({
               },
             ]}
           >
-            {centerMode === 'overview' ? (
+            {model.activities.length === 0 ? null : centerMode === 'overview' ? (
               <>
                 <Text style={[styles.centerTitle, { color: tokens.text.primary }]}>24시간 하루</Text>
                 <Text style={[styles.centerSub, { color: tokens.text.secondary }]}>{scheduleCount}개 일정</Text>
@@ -684,7 +689,6 @@ const styles = StyleSheet.create({
     fontSize: FOCUS_TITLE_FONT,
     lineHeight: FOCUS_TITLE_LINE,
     fontWeight: '600',
-    maxWidth: FOCUS_TITLE_WIDTH,
     textAlign: 'center',
   },
   leader: {

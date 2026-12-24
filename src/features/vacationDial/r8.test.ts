@@ -20,7 +20,7 @@ import {
   clockSummaryLineCount,
   focusClipHeight,
 } from './layout';
-import { needleStartRadius, needleTipRadius } from './labels';
+import { FOCUS_TITLE_WIDTH, needleStartRadius, needleTipRadius, separateTitleBoxes } from './labels';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -116,5 +116,27 @@ describe('r9 needle and focal labels', () => {
     const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
     assert.ok(dial.includes('spanOverlapsFocalWindow(row.slice.startMin, row.slice.endMin, camera.focusMinute)'));
     assert.ok(dial.includes('radii.outerR + pop + 14'));
+  });
+});
+
+describe('r10 empty center and unclipped focal labels', () => {
+  it('hides the donut center label when the day has no activities', () => {
+    const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
+    assert.ok(dial.includes('model.activities.length === 0 ? null'));
+  });
+
+  it('gives 390 focal labels enough width for six Korean characters and separates neighbors', () => {
+    assert.ok(FOCUS_TITLE_WIDTH >= 96);
+    const dial = readFileSync(join(__dirname, 'VacationDial.tsx'), 'utf8');
+    assert.ok(dial.includes('FOCUS_TITLE_WIDTH'));
+    assert.equal(/focusTitleText:[\s\S]*maxWidth: FOCUS_TITLE_WIDTH/.test(dial), false);
+    const separated = separateTitleBoxes([
+      { id: 'draw', point: { x: 160, y: 280 } },
+      { id: 'play', point: { x: 200, y: 280 } },
+    ]);
+    const draw = separated.find(row => row.id === 'draw');
+    const play = separated.find(row => row.id === 'play');
+    assert.ok(draw && play);
+    assert.ok(play.point.x - draw.point.x >= FOCUS_TITLE_WIDTH + 8);
   });
 });

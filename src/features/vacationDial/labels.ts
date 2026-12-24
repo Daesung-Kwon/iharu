@@ -17,9 +17,9 @@ export const SLICE_TITLE_MIN_CHORD = 56;
 export const FOCUS_TITLE_MIN = 60;
 export const FOCUS_TITLE_FONT = 12;
 export const FOCUS_TITLE_LINE = 16;
-export const FOCUS_TITLE_WIDTH = 76;
-export const FOCUS_TITLE_HEIGHT = 16;
-export const FOCUS_TITLE_GAP = 36;
+export const FOCUS_TITLE_WIDTH = 108;
+export const FOCUS_TITLE_HEIGHT = 18;
+export const FOCUS_TITLE_GAP = 116;
 export const HOUR_TITLE_GAP = 28;
 export const NEEDLE_TITLE_CLEARANCE = 8;
 export const HOUR_LABEL_CLEARANCE = 18;
@@ -154,6 +154,28 @@ export function titleInsideViewport(
   viewport: { width: number; height: number },
 ): boolean {
   return title.x >= 0 && title.y >= 0 && title.x <= viewport.width && title.y <= viewport.height;
+}
+
+/** Push neighboring title boxes apart so Korean names stay fully visible. */
+export function separateTitleBoxes(
+  titles: { id: string; point: { x: number; y: number } }[],
+  width = FOCUS_TITLE_WIDTH,
+  gap = 8,
+): { id: string; point: { x: number; y: number } }[] {
+  const ordered = titles
+    .map(title => ({ id: title.id, point: { ...title.point } }))
+    .sort((a, b) => a.point.x - b.point.x || a.point.y - b.point.y);
+  for (let i = 1; i < ordered.length; i += 1) {
+    const prev = ordered[i - 1];
+    const current = ordered[i];
+    const minCenterGap = width + gap;
+    if (Math.abs(current.point.y - prev.point.y) > FOCUS_TITLE_HEIGHT) continue;
+    const overlap = minCenterGap - (current.point.x - prev.point.x);
+    if (overlap <= 0) continue;
+    prev.point.x -= overlap / 2;
+    current.point.x += overlap / 2;
+  }
+  return ordered;
 }
 
 export function clampTitleToViewport(
