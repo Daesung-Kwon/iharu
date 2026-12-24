@@ -28,6 +28,10 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   const dial = read('features/vacationDial/VacationDial.tsx');
   assert.ok(dial.includes('numberOfTaps(2)'));
   assert.ok(dial.includes('iconOverlayOrigin'));
+  assert.ok(dial.includes('testID="vacation-dial-labels"'));
+  assert.ok(dial.includes('StyleSheet.absoluteFill'));
+  assert.ok(dial.includes('needleTipRadius'));
+  assert.ok(dial.includes('NEEDLE_DOT_RADIUS'));
 });
 
 test('clock chrome avoids banned symbols, shadows, and the word 원판', () => {

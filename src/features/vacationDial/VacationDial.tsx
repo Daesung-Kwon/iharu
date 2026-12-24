@@ -19,6 +19,7 @@ import {
 import {
   donutSlicePath,
   dialRadii,
+  adjacentSlices,
   minuteToAngle,
   modelHasOverlap,
   polarPoint,
@@ -27,7 +28,7 @@ import {
   type DialSlice,
 } from './geometry';
 import { hitTestDial } from './hitTest';
-import { SLICE_ICON_SIZE, hourLabelRadius, iconOverlayOrigin, sliceLabelInk, sliceLabelMode } from './labels';
+import { NEEDLE_DOT_RADIUS, SLICE_ICON_SIZE, hourLabelRadius, iconOverlayOrigin, needleTipRadius, sliceLabelInk, sliceLabelMode } from './labels';
 import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
 
 type Props = {
@@ -159,9 +160,10 @@ export default function VacationDial({
   }));
 
   const hours = [0, 6, 12, 18];
-  const poppedOuter = outerR + (camera.mode === 'focus' ? ACTIVE_POP_OUT : 0);
-  const hourR = hourLabelRadius(outerR, labelR, camera.mode === 'focus' ? ACTIVE_POP_OUT : 0);
-  const needle = nowMin == null ? null : polarPoint(cx, cy, poppedOuter + 4, minuteToAngle(nowMin));
+  const popOut = camera.mode === 'focus' ? ACTIVE_POP_OUT : 0;
+  const poppedOuter = outerR + popOut;
+  const hourR = hourLabelRadius(outerR, labelR, popOut, camera.dialSize);
+  const needle = nowMin == null ? null : polarPoint(cx, cy, needleTipRadius(outerR, popOut), minuteToAngle(nowMin));
 
   const labels = useMemo(() => {
     return model.activities.flatMap(slice => {
@@ -180,6 +182,9 @@ export default function VacationDial({
       return [{ slice, mode: fitted, iconPoint, calloutPoint, fill: sliceFill(slice, tokens.bg.canvas, tokens.bg.surface) }];
     });
   }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy, tokens.bg.canvas, tokens.bg.surface]);
+  const focusedSlice = focusedId ? model.activities.find(row => row.id === focusedId) ?? null : null;
+  const neighbors = focusedSlice ? adjacentSlices(model, focusedSlice) : { prev: null, next: null };
+  const hourPoints = hours.map(hour => polarPoint(cx, cy, hourR, minuteToAngle(hour * 60)));
 
   return (
     <GestureDetector gesture={gesture}>
@@ -256,70 +261,77 @@ export default function VacationDial({
                   stroke="#0F1419"
                   strokeWidth={2}
                 />
-                <Circle cx={needle.x} cy={needle.y} r={4} fill="#0F1419" />
+                <Circle cx={needle.x} cy={needle.y} r={NEEDLE_DOT_RADIUS} fill="#0F1419" />
               </G>
             ) : null}
           </Svg>
-          {hours.map(hour => {
-            const point = polarPoint(cx, cy, hourR, minuteToAngle(hour * 60));
-            return (
-              <Text
-                key={`hour-${hour}`}
-                style={[
-                  styles.hour,
-                  {
-                    color: tokens.text.secondary,
-                    left: point.x - 12,
-                    top: point.y - 8,
-                  },
-                ]}
-              >
-                {String(hour).padStart(2, '0')}
-              </Text>
-            );
-          })}
-          {labels.map(({ slice, mode, iconPoint, calloutPoint, fill }) => {
-            const iconOrigin = iconOverlayOrigin(iconPoint, SLICE_ICON_SIZE);
-            const titleOrigin = iconOverlayOrigin(mode === 'callout' ? calloutPoint : iconPoint, SLICE_ICON_SIZE);
-            const ink = sliceLabelInk(fill);
-            const focused = slice.id === focusedId;
-            return (
-              <View key={`label-${slice.id}`} pointerEvents="none">
-                <View
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="vacation-dial-labels">
+            {hours.map(hour => {
+              const point = polarPoint(cx, cy, hourR, minuteToAngle(hour * 60));
+              return (
+                <Text
+                  key={`hour-${hour}`}
                   style={[
-                    styles.sliceIcon,
-                    { left: iconOrigin.left, top: iconOrigin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE },
+                    styles.hour,
+                    {
+                      color: tokens.text.secondary,
+                      left: point.x - 12,
+                      top: point.y - 8,
+                    },
                   ]}
                 >
-                  <ActivityIcon
-                    activity={{
-                      emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
-                      category: (slice.category ?? 'rest') as never,
-                    }}
-                    size={SLICE_ICON_SIZE}
-                    flat
-                    color={ink}
-                  />
-                </View>
-                {mode === 'icon-text' || mode === 'callout' ? (
-                  <Text
-                    numberOfLines={1}
+                  {String(hour).padStart(2, '0')}
+                </Text>
+              );
+            })}
+            {labels.map(({ slice, mode, iconPoint, calloutPoint, fill }) => {
+              const iconOrigin = iconOverlayOrigin(iconPoint, SLICE_ICON_SIZE);
+              const titleOrigin = iconOverlayOrigin(mode === 'callout' ? calloutPoint : iconPoint, SLICE_ICON_SIZE);
+              const ink = sliceLabelInk(fill);
+              const focused = slice.id === focusedId;
+              const nearFocus = focused || slice.id === neighbors.prev?.id || slice.id === neighbors.next?.id;
+              const showTitle = mode === 'icon-text' || (mode === 'callout' && (camera.mode !== 'focus' || nearFocus));
+              const calloutHitsHour = hourPoints.some(point => (
+                Math.hypot(calloutPoint.x - point.x, calloutPoint.y - point.y) < 28
+              ));
+              return (
+                <View key={`label-${slice.id}`} pointerEvents="none">
+                  <View
                     style={[
-                      styles.sliceName,
-                      {
-                        color: mode === 'callout' ? tokens.text.primary : ink,
-                        left: mode === 'callout' ? titleOrigin.left - 20 : iconOrigin.left + SLICE_ICON_SIZE + 4,
-                        top: mode === 'callout' ? titleOrigin.top : iconOrigin.top,
-                        fontWeight: focused ? '700' : '600',
-                      },
+                      styles.sliceIcon,
+                      { left: iconOrigin.left, top: iconOrigin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE },
                     ]}
                   >
-                    {slice.name ?? ''}
-                  </Text>
-                ) : null}
-              </View>
-            );
-          })}
+                    <ActivityIcon
+                      activity={{
+                        emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
+                        category: (slice.category ?? 'rest') as never,
+                      }}
+                      size={SLICE_ICON_SIZE}
+                      flat
+                      color={ink}
+                    />
+                  </View>
+                  {showTitle && !(mode === 'callout' && calloutHitsHour) ? (
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.sliceName,
+                        {
+                          color: mode === 'callout' ? tokens.text.primary : ink,
+                          left: mode === 'callout' ? titleOrigin.left - 20 : iconOrigin.left + SLICE_ICON_SIZE + 4,
+                          top: mode === 'callout' ? titleOrigin.top : iconOrigin.top,
+                          fontWeight: focused ? '700' : '600',
+                        },
+                      ]}
+                    >
+                      {slice.name ?? ''}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
         </Animated.View>
       </Animated.View>
     </GestureDetector>

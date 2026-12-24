@@ -394,9 +394,9 @@ export function donutSlicePath(
 export function dialRadii(size: number): { outerR: number; innerR: number; labelR: number; cx: number; cy: number } {
   const cx = size / 2;
   const cy = size / 2;
-  const labelPad = Math.max(28, Math.round(size * 0.1));
+  const labelPad = Math.max(36, Math.round(size * 0.12));
   const outerR = Math.max(24, size / 2 - labelPad);
   const innerR = Math.max(12, outerR * 0.62);
-  const labelR = outerR + Math.max(16, labelPad * 0.55);
+  const labelR = outerR + Math.max(22, labelPad * 0.6);
   return { outerR, innerR, labelR, cx, cy };
 }

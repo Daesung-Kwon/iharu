@@ -12,7 +12,9 @@ export const FOCUS_LABEL_SCALE = 1.7;
 export const SLICE_ICON_SIZE = 16;
 export const SLICE_ICON_CLEARANCE = 8;
 export const SLICE_TITLE_MIN_CHORD = 56;
-export const HOUR_LABEL_CLEARANCE = 8;
+export const HOUR_LABEL_CLEARANCE = 18;
+export const NEEDLE_TIP_EXTRA = 2;
+export const NEEDLE_DOT_RADIUS = 3.5;
 
 export type SliceLabelMode = 'none' | 'icon' | 'icon-text' | 'callout' | 'center';
 
@@ -73,9 +75,21 @@ export function sliceLabelMode(params: {
   return 'none';
 }
 
-/** Hour labels sit outside the popped-out active slice. */
-export function hourLabelRadius(outerR: number, labelR: number, popOut = 8): number {
-  return Math.max(labelR, outerR + popOut + HOUR_LABEL_CLEARANCE);
+export const HOUR_LABEL_HALF = 8;
+
+/** Hour labels sit outside the needle dot, with white space between them. */
+export function hourLabelRadius(outerR: number, labelR: number, popOut = 8, dialSize?: number): number {
+  const desired = Math.max(labelR, outerR + popOut + HOUR_LABEL_CLEARANCE);
+  if (dialSize == null) return desired;
+  return Math.min(desired, dialSize / 2 - HOUR_LABEL_HALF);
+}
+
+export function needleOuterRadius(outerR: number, popOut = 0): number {
+  return needleTipRadius(outerR, popOut) + NEEDLE_DOT_RADIUS;
+}
+
+export function needleTipRadius(outerR: number, popOut = 0): number {
+  return outerR + popOut + NEEDLE_TIP_EXTRA;
 }
 
 export function sliceLabelInk(fill: string, white = '#FFFFFF', ink = '#0F1419'): string {

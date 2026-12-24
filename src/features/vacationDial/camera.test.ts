@@ -168,8 +168,20 @@ describe('label thresholds', () => {
 
   it('keeps the 12 hour label outside a popped-out slice', () => {
     const { outerR, labelR } = dialRadii(300);
-    const cleared = hourLabelRadius(outerR, labelR, 8);
-    assert.ok(cleared >= outerR + 8 + 8);
+    const cleared = hourLabelRadius(outerR, labelR, 8, 300);
+    assert.ok(cleared >= outerR + 8 + 18);
+    assert.ok(cleared - (outerR + 8 + 2 + 3.5) >= 8);
+    assert.ok(cleared + 8 <= 150);
+  });
+
+  it('keeps 12 clear of the needle dot and inside the dial on phone and iPad sizes', () => {
+    for (const size of [175, 200, 280, 300, 320, 480]) {
+      const { outerR, labelR } = dialRadii(size);
+      const hourR = hourLabelRadius(outerR, labelR, 8, size);
+      const needleOuter = outerR + 8 + 2 + 3.5;
+      assert.ok(hourR - needleOuter >= 8, `size ${size}`);
+      assert.ok(hourR + 8 <= size / 2 + 0.01, `size ${size} clips 12`);
+    }
   });
 
   it('centers a 16px icon on the polar point', () => {
