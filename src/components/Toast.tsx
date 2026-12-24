@@ -4,7 +4,6 @@
 
 import React, { useEffect, useRef } from 'react';
 import { Text, StyleSheet, Animated, Pressable, View } from 'react-native';
-import { SoftPopColors } from '../constants/theme';
 
 interface ToastProps {
   message: string;
@@ -128,7 +127,9 @@ const styles = StyleSheet.create({
         flexShrink: 1,
   },
   action: {
-    color: SoftPopColors.secondary,
+    color: '#FFFFFF',
     fontSize: 15,
-      },
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
 });

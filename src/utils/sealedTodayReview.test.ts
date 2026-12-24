@@ -187,6 +187,49 @@ test('D7: viewing a past date is read-only display only', () => {
   assert.ok(todayScreen.includes('swipeEnabled={!isViewingPast && !isViewingFuture}'));
 });
 
+test('six today items and four sealed ids leave the two unsealed items unmarked', () => {
+  const file: PlanSealedFile = {
+    version: PLAN_SEALED_VERSION,
+    dates: {
+      [TODAY]: {
+        sealedAt: ISO,
+        itemCount: 4,
+        items: [
+          { itemId: 'item-1', activityId: 'read' },
+          { itemId: 'item-2', activityId: 'play' },
+          { itemId: 'item-3', activityId: 'homework' },
+          { itemId: 'item-4', activityId: 'draw' },
+        ],
+      },
+    },
+  };
+  const six = [
+    { id: 'item-1' },
+    { id: 'item-2' },
+    { id: 'item-3' },
+    { id: 'item-4' },
+    { id: 'item-5' },
+    { id: 'item-6' },
+  ];
+  const ids = sealedTodayReviewIds({
+    sealedRaw: file,
+    viewingDateKey: TODAY,
+    todayKey: TODAY,
+    items: six,
+  });
+  assert.equal(ids.has('item-1'), true);
+  assert.equal(ids.has('item-2'), true);
+  assert.equal(ids.has('item-3'), true);
+  assert.equal(ids.has('item-4'), true);
+  assert.equal(ids.has('item-5'), false);
+  assert.equal(ids.has('item-6'), false);
+  assert.equal(ids.size, 4);
+
+  const today = readFileSync(join(__dirname, '..', 'screens', 'TodayScreen.tsx'), 'utf8');
+  assert.ok(today.includes('sealedReviewIds.has(item.id)'));
+  assert.equal(today.includes('sealedReviewIds.has(item.activityId)'), false);
+});
+
 test('future dates do not show a look-back caption', () => {
   assert.deepEqual(sealedTodayReview({
     sealedRaw: sealedTodayFile(),

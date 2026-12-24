@@ -38,7 +38,17 @@ test('P2-4: child-friendly error copy, no 입력 오류 title', () => {
   assert.equal(form.includes('입력 오류'), false);
   assert.equal(form.includes('입력해주세요'), false);
   assert.ok(form.includes('활동 이름을 적어 주세요'));
+  assert.ok(form.includes("[{ text: '확인' }]"));
   assert.equal(plan.includes('겹칩니다'), false);
   assert.equal(plan.includes('선택해주세요'), false);
   assert.ok(plan.includes('다른 활동과 시간이 겹쳐요. 다른 시간을 골라 주세요'));
+});
+
+test('toast action text stays high-contrast on the dark toast', () => {
+  const toast = read('components/Toast.tsx');
+  const action = toast.slice(toast.indexOf('action:'));
+  assert.equal(action.includes('SoftPopColors.secondary'), false);
+  assert.equal(toast.includes('SoftPopColors.secondary'), false);
+  assert.match(action, /color:\s*'#FFFFFF'/);
+  assert.match(action, /fontWeight:\s*'700'/);
 });

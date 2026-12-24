@@ -638,6 +638,36 @@ test('the day bonus uses the current items after a partial delete', async () => 
   }
 });
 
+test('today reconcile keeps the night-before snapshot and does not absorb new rows', async () => {
+  const store = memory();
+  writeSchedules(store, [row('i1', 'play'), row('i2', 'read'), row('i3', 'draw'), row('i4', 'music')]);
+  setPlanAheadAfterSealForTests(async () => {});
+  try {
+    assert.equal(await seal('2026-12-06', store, TODAY), true);
+    await reconcilePlanSeals(
+      [{
+        date: '2026-12-06',
+        items: [
+          row('i1', 'play'),
+          row('i2', 'read'),
+          row('i3', 'draw'),
+          row('i4', 'music'),
+          row('i5', 'cook'),
+          row('i6', 'run'),
+        ],
+      }],
+      store,
+      '2026-12-06T08:00:00.000Z',
+      '2026-12-06',
+    );
+    const file = parsePlanSealed(store.data.get(KEYS.PLAN_SEALED));
+    assert.deepEqual(file.dates['2026-12-06'].items?.map(item => item.itemId), ['i1', 'i2', 'i3', 'i4']);
+    assert.equal(file.dates['2026-12-06'].items?.some(item => item.itemId === 'i5' || item.itemId === 'i6'), false);
+  } finally {
+    setPlanAheadAfterSealForTests(null);
+  }
+});
+
 test('a sealed date that has become today is not unsealed', async () => {
   const store = memory();
   writeSchedules(store, [row('i1', 'play'), row('i2', 'read')]);

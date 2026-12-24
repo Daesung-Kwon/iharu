@@ -91,7 +91,7 @@ export default function ActivityFormModal({
 
   const handleSubmit = () => {
     if (!name.trim()) {
-      Alert.alert('활동 이름을 적어 주세요');
+      Alert.alert('활동 이름을 적어 주세요', undefined, [{ text: '확인' }]);
       return;
     }
 
