@@ -72,7 +72,7 @@
 ### 방법 1: 개발 빌드로 테스트 (권장)
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # 개발 빌드 생성
 eas build --profile development --platform android
