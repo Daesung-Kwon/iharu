@@ -1,5 +1,6 @@
 /**
  * 하루 해님. Celebration modal uses the cheer face at about 120pt.
+ * Layers can render apart so the popup can animate rays, body, and face independently.
  */
 
 import React from 'react';
@@ -14,8 +15,15 @@ import {
   HaruShape,
 } from './haruSunGeometry';
 
+export type HaruSunLayer = 'all' | 'rays' | 'body' | 'face';
+
 type HaruSunProps = {
   mood?: HaruMood;
+  size?: number;
+  layer?: HaruSunLayer;
+};
+
+type LayerProps = {
   size?: number;
 };
 
@@ -62,9 +70,7 @@ function FaceShape({ shape, index }: { shape: HaruShape; index: number }) {
   );
 }
 
-export function HaruSun({ mood = 'cheer', size = 120 }: HaruSunProps) {
-  const face = HARU_FACES[mood];
-
+function HaruSvg({ size, children }: { size: number; children: React.ReactNode }) {
   return (
     <Svg
       width={size}
@@ -73,6 +79,14 @@ export function HaruSun({ mood = 'cheer', size = 120 }: HaruSunProps) {
       accessible={false}
       pointerEvents="none"
     >
+      {children}
+    </Svg>
+  );
+}
+
+function Rays() {
+  return (
+    <>
       {HARU_RAY.angles.map((angle) => (
         <Rect
           key={angle}
@@ -85,18 +99,58 @@ export function HaruSun({ mood = 'cheer', size = 120 }: HaruSunProps) {
           transform={`rotate(${angle} ${HARU_RAY.origin} ${HARU_RAY.origin})`}
         />
       ))}
-      <Circle cx={HARU_BODY.cx} cy={HARU_BODY.cy} r={HARU_BODY.r} fill={HARU_COLORS.body} />
-      <Circle
-        cx={HARU_BODY.cx}
-        cy={HARU_BODY.cy}
-        r={HARU_BODY.r}
-        fill="none"
-        stroke={HARU_COLORS.outline}
-        strokeWidth={HARU_BODY.strokeWidth}
-      />
-      {face.map((shape, index) => (
+    </>
+  );
+}
+
+function Body() {
+  return <Circle cx={HARU_BODY.cx} cy={HARU_BODY.cy} r={HARU_BODY.r} fill={HARU_COLORS.body} />;
+}
+
+function Face({ mood }: { mood: HaruMood }) {
+  return (
+    <>
+      {HARU_FACES[mood].map((shape, index) => (
         <FaceShape key={index} shape={shape} index={index} />
       ))}
-    </Svg>
+    </>
+  );
+}
+
+export function HaruSunRays({ size = 120 }: LayerProps) {
+  return (
+    <HaruSvg size={size}>
+      <Rays />
+    </HaruSvg>
+  );
+}
+
+export function HaruSunBody({ size = 120 }: LayerProps) {
+  return (
+    <HaruSvg size={size}>
+      <Body />
+    </HaruSvg>
+  );
+}
+
+export function HaruSunFace({ mood = 'cheer', size = 120 }: { mood?: HaruMood; size?: number }) {
+  return (
+    <HaruSvg size={size}>
+      <Face mood={mood} />
+    </HaruSvg>
+  );
+}
+
+export function HaruSun({ mood = 'cheer', size = 120, layer = 'all' }: HaruSunProps) {
+  if (layer === 'rays') return <HaruSunRays size={size} />;
+  if (layer === 'body') return <HaruSunBody size={size} />;
+  if (layer === 'face') return <HaruSunFace mood={mood} size={size} />;
+
+  return (
+    <HaruSvg size={size}>
+      <Rays />
+      <Body />
+      <Face mood={mood} />
+    </HaruSvg>
   );
 }
