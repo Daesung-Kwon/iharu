@@ -31,6 +31,10 @@ interface TodayScheduleItemProps {
   swipeEnabled?: boolean;
   /** Tap on a dimmed (locked) checkbox: explain why instead of doing nothing. */
   onDisabledPress?: () => void;
+  /** Night-before seal caption. Display only; completion stays on the existing path. */
+  sealedCaption?: string;
+  /** Past-day look-back: caption stays, checks stay locked. */
+  sealedCaptionReadOnly?: boolean;
 }
 
 export default function TodayScheduleItem({
@@ -42,6 +46,8 @@ export default function TodayScheduleItem({
   notificationEnabled = false,
   swipeEnabled = true,
   onDisabledPress,
+  sealedCaption,
+  sealedCaptionReadOnly = false,
 }: TodayScheduleItemProps) {
   const { isCompact, cardRadius } = useLayout();
   const { tokens } = useDesignTheme();
@@ -313,6 +319,15 @@ export default function TodayScheduleItem({
             </Text>
           </View>
 
+          {sealedCaption ? (
+            <Text
+              style={[styles.sealedCaption, { color: tokens.text.secondary }]}
+              accessibilityLabel={sealedCaptionReadOnly ? `${sealedCaption}, 읽기 전용` : sealedCaption}
+            >
+              {sealedCaption}
+            </Text>
+          ) : null}
+
           {statusBadge && (
             <View style={[styles.statusBadge, {
               backgroundColor: statusBadge.backgroundColor ?? tokens.bg.canvas,
@@ -548,6 +563,11 @@ const styles = StyleSheet.create({
     color: SoftPopColors.textSecondary,
     lineHeight: 18,
       },
+  sealedCaption: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '400',
+  },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',

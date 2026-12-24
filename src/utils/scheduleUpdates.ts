@@ -63,6 +63,60 @@ export function removeScheduleItemFrom(
   return changed ? next : schedules;
 }
 
+function spansOverlap(
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string,
+): boolean {
+  const toMin = (time: string) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  return toMin(startA) < toMin(endB) && toMin(endA) > toMin(startB);
+}
+
+/**
+ * Put a removed item back on its date, keeping the same id.
+ * Returns the original list when the id is already present or the slot overlaps.
+ */
+export function restoreScheduleItemTo(
+  schedules: Schedule[],
+  date: string,
+  item: ScheduleItem,
+  nowIso: string,
+  childProfileId: string,
+): Schedule[] {
+  if (schedules.some(schedule => schedule.items.some(row => row.id === item.id))) {
+    return schedules;
+  }
+  const existing = schedules.find(schedule => schedule.date === date);
+  if (existing?.items.some(row => spansOverlap(item.startTime, item.endTime, row.startTime, row.endTime))) {
+    return schedules;
+  }
+  const restored: ScheduleItem = { ...item, updatedAt: nowIso };
+  if (existing) {
+    return schedules.map(schedule =>
+      schedule.id === existing.id
+        ? { ...schedule, items: [...schedule.items, restored], updatedAt: nowIso }
+        : schedule
+    );
+  }
+  return [
+    ...schedules,
+    {
+      id: `schedule-${date}`,
+      userId: 'current-user',
+      childProfileId,
+      date,
+      dateKind: 'local',
+      items: [restored],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+}
+
 /** Copy of an item for another day: fresh, not completed. */
 export function resetCopiedItem(
   item: ScheduleItem,

@@ -663,9 +663,10 @@ function countingTargets(items: readonly PlanSealItem[]): SealSnapshotItem[] {
 }
 
 /**
- * After every schedule save. Future dates reconcile plan cards. Today only
- * refreshes itemCount and items to the current rows, so a deleted card does
- * not block the day bonus. Past dates are left untouched. There is no
+ * After every schedule save. Future dates reconcile plan cards. Today drops
+ * snapshot rows that left the schedule, so a deleted card does not block the
+ * day bonus, and does not absorb items added after the day starts. Past dates
+ * are left untouched. There is no
  * plan-card correction and no unseal for today or the past.
  * While a future date is sealed, net plan_card won becomes
  * min(distinct current activities, 3) × R (a paid line is kept when any item
@@ -700,7 +701,13 @@ export async function reconcilePlanSeals(
       const rows = rowsForDate(schedules, date);
       const items = currentSealItems(rows);
       if (date === today) {
-        const scheduled = withCurrentSchedule(next, date, items, rows.length);
+        // Keep the night-before item ids. Adding today's new rows would mark
+        // them as sealed and pay completion for cards that were never planned.
+        const liveIds = new Set(items.map(item => item.itemId));
+        const kept = record.items
+          ? record.items.filter(row => liveIds.has(row.itemId))
+          : items;
+        const scheduled = withCurrentSchedule(next, date, kept, rows.length);
         if (scheduled !== next) next = scheduled;
         continue;
       }

@@ -69,7 +69,12 @@ import {
 } from '../services/notificationService';
 import { orderByUsage } from '../utils/activityPicker';
 import { fromMinutes, timeEditSeed, timeEditUnchanged } from '../utils/planList';
-import { isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities } from '../utils/planAhead';
+import { isSealed, loadPlanSealed, seal, subscribePlanSeals, tomorrowKeyFrom, topActivities, type PlanSealedFile } from '../utils/planAhead';
+import {
+  SEALED_TODAY_CAPTION,
+  sealedTodayReviewIds,
+  sealedTodayReviewReadOnly,
+} from '../utils/sealedTodayReview';
 import { registerOpenTomorrow, takeTomorrowReturn } from '../utils/openTomorrow';
 import { remainingFirst } from '../utils/todayOrder';
 import { todayWideColumnStyle } from './todayHeader';
@@ -164,6 +169,7 @@ export default function TodayScreen() {
   const toastActionRef = useRef<(() => void) | undefined>(undefined);
   const [tomorrowSealed, setTomorrowSealed] = useState<boolean | null>(null);
   const [sealedItemCount, setSealedItemCount] = useState<number | null>(null);
+  const [planSealedFile, setPlanSealedFile] = useState<PlanSealedFile | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [ledgerCount, setLedgerCount] = useState<number | null>(null);
   const [toastDuration, setToastDuration] = useState(2000);
@@ -255,9 +261,14 @@ export default function TodayScreen() {
       loadPlanSealed()
         .then(file => {
           if (!alive) return;
+          setPlanSealedFile(file);
           setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current));
         })
-        .catch(() => { if (alive) setSealedItemCount(null); });
+        .catch(() => {
+          if (!alive) return;
+          setPlanSealedFile(null);
+          setSealedItemCount(null);
+        });
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => { if (alive) setBalance(0); });
@@ -283,9 +294,14 @@ export default function TodayScreen() {
       loadPlanSealed()
         .then(file => {
           if (!alive) return;
+          setPlanSealedFile(file);
           setSealedItemCount(storedSealItemCount(file.dates, tomorrowKey, tomorrowLiveRef.current));
         })
-        .catch(() => { if (alive) setSealedItemCount(null); });
+        .catch(() => {
+          if (!alive) return;
+          setPlanSealedFile(null);
+          setSealedItemCount(null);
+        });
       getBalance()
         .then(value => { if (alive) setBalance(value); })
         .catch(() => {});
@@ -688,6 +704,15 @@ export default function TodayScreen() {
   const wideAccessory = todayUsesWideAccessory({ isPhone, isLandscape });
   // Landscape tablet: two columns, and what is still to do leads the list.
   const listItems = wideAccessory && !isViewingPast ? remainingFirst(sortedItems) : sortedItems;
+  const sealedReviewIds = planSealedFile
+    ? sealedTodayReviewIds({
+      sealedRaw: planSealedFile,
+      viewingDateKey: selectedDateString,
+      todayKey,
+      items: scheduleItems,
+    })
+    : new Set<string>();
+  const sealedReviewReadOnly = sealedTodayReviewReadOnly(selectedDateString, todayKey);
   const bodyColumn = wideAccessory ? todayWideColumnStyle() : contentColumnStyle(width);
   // Landscape tablet: the balance moves to the left column so the header stays short
   // and at least three upcoming items fit on an iPad mini.
@@ -1102,6 +1127,8 @@ export default function TodayScreen() {
                   }}
                   onToggleNotification={(isViewingToday || isViewingFuture) ? () => handleToggleNotification(item.id) : undefined}
                   notificationEnabled={notifications[item.id] || false}
+                  sealedCaption={sealedReviewIds.has(item.id) ? SEALED_TODAY_CAPTION : undefined}
+                  sealedCaptionReadOnly={sealedReviewReadOnly}
                 />
               );
             })}

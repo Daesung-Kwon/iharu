@@ -836,7 +836,7 @@ export default function ProfileScreen() {
             </View>
           ) : null}
           <View style={styles.leadRow}>
-            <Text style={styles.leadLabel}>미리 알림</Text>
+            <Text style={styles.leadLabel}>알림 미리 받기</Text>
             <View style={styles.leadChips}>
               {NOTIFICATION_LEAD_OPTIONS.map((minutes) => (
                 <SettingsOptionChip
@@ -1345,8 +1345,10 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   leadLabel: {
-    fontSize: 14,
-        color: SoftPopColors.textSecondary,
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: SoftPopColors.text,
     marginBottom: 8,
   },
   leadChips: {
