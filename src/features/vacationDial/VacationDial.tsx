@@ -27,7 +27,7 @@ import {
   type DialSlice,
 } from './geometry';
 import { hitTestDial } from './hitTest';
-import { SLICE_ICON_SIZE, iconOverlayOrigin, sliceLabelMode } from './labels';
+import { SLICE_ICON_SIZE, hourLabelRadius, iconOverlayOrigin, sliceLabelInk, sliceLabelMode } from './labels';
 import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
 
 type Props = {
@@ -159,17 +159,12 @@ export default function VacationDial({
   }));
 
   const hours = [0, 6, 12, 18];
-  const needle = nowMin == null ? null : polarPoint(cx, cy, outerR + 4, minuteToAngle(nowMin));
+  const poppedOuter = outerR + (camera.mode === 'focus' ? ACTIVE_POP_OUT : 0);
+  const hourR = hourLabelRadius(outerR, labelR, camera.mode === 'focus' ? ACTIVE_POP_OUT : 0);
+  const needle = nowMin == null ? null : polarPoint(cx, cy, poppedOuter + 4, minuteToAngle(nowMin));
 
   const labels = useMemo(() => {
     return model.activities.flatMap(slice => {
-      const mode = sliceLabelMode({
-        durationMin: slice.durationMin,
-        scale: camera.scale,
-        isFocused: slice.id === focusedId,
-        narrow: slice.durationMin < 90,
-      });
-      if (mode === 'none' || mode === 'center') return [];
       const radii = trackRadii(camera.dialSize, slice.track, twoTrack);
       const midR = (radii.outerR + radii.innerR) / 2;
       const fitted = sliceLabelMode({
@@ -180,10 +175,11 @@ export default function VacationDial({
         iconRadius: midR,
       });
       if (fitted === 'none' || fitted === 'center') return [];
-      const point = polarPoint(cx, cy, fitted === 'callout' ? radii.outerR + 16 : midR, slice.midAngle);
-      return [{ slice, mode: fitted, point }];
+      const iconPoint = polarPoint(cx, cy, midR, slice.midAngle);
+      const calloutPoint = polarPoint(cx, cy, radii.outerR + 18, slice.midAngle);
+      return [{ slice, mode: fitted, iconPoint, calloutPoint, fill: sliceFill(slice, tokens.bg.canvas, tokens.bg.surface) }];
     });
-  }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy]);
+  }, [model.activities, camera.scale, camera.dialSize, focusedId, twoTrack, cx, cy, tokens.bg.canvas, tokens.bg.surface]);
 
   return (
     <GestureDetector gesture={gesture}>
@@ -236,8 +232,8 @@ export default function VacationDial({
               ));
             })}
             {hours.map(hour => {
-              const inner = polarPoint(cx, cy, outerR - 4, minuteToAngle(hour * 60));
-              const outer = polarPoint(cx, cy, outerR + 2, minuteToAngle(hour * 60));
+              const inner = polarPoint(cx, cy, poppedOuter - 2, minuteToAngle(hour * 60));
+              const outer = polarPoint(cx, cy, poppedOuter + 4, minuteToAngle(hour * 60));
               return (
                 <Line
                   key={`tick-${hour}`}
@@ -265,7 +261,7 @@ export default function VacationDial({
             ) : null}
           </Svg>
           {hours.map(hour => {
-            const point = polarPoint(cx, cy, labelR, minuteToAngle(hour * 60));
+            const point = polarPoint(cx, cy, hourR, minuteToAngle(hour * 60));
             return (
               <Text
                 key={`hour-${hour}`}
@@ -282,32 +278,42 @@ export default function VacationDial({
               </Text>
             );
           })}
-          {labels.map(({ slice, mode, point }) => {
-            const origin = iconOverlayOrigin(point, SLICE_ICON_SIZE);
-            const iconOnly = mode === 'icon';
+          {labels.map(({ slice, mode, iconPoint, calloutPoint, fill }) => {
+            const iconOrigin = iconOverlayOrigin(iconPoint, SLICE_ICON_SIZE);
+            const titleOrigin = iconOverlayOrigin(mode === 'callout' ? calloutPoint : iconPoint, SLICE_ICON_SIZE);
+            const ink = sliceLabelInk(fill);
+            const focused = slice.id === focusedId;
             return (
-              <View
-                key={`label-${slice.id}`}
-                pointerEvents="none"
-                style={[
-                  iconOnly ? styles.sliceIcon : styles.sliceLabel,
-                  iconOnly
-                    ? { left: origin.left, top: origin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE }
-                    : { left: origin.left, top: origin.top },
-                ]}
-              >
-                {mode === 'callout' ? <View style={[styles.leader, { backgroundColor: tokens.border.strong }]} /> : null}
-                <ActivityIcon
-                  activity={{
-                    emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
-                    category: (slice.category ?? 'rest') as never,
-                  }}
-                  size={SLICE_ICON_SIZE}
-                  flat
-                  color={tokens.text.primary}
-                />
+              <View key={`label-${slice.id}`} pointerEvents="none">
+                <View
+                  style={[
+                    styles.sliceIcon,
+                    { left: iconOrigin.left, top: iconOrigin.top, width: SLICE_ICON_SIZE, height: SLICE_ICON_SIZE },
+                  ]}
+                >
+                  <ActivityIcon
+                    activity={{
+                      emojiKey: slice.emojiKey ?? slice.category ?? 'rest',
+                      category: (slice.category ?? 'rest') as never,
+                    }}
+                    size={SLICE_ICON_SIZE}
+                    flat
+                    color={ink}
+                  />
+                </View>
                 {mode === 'icon-text' || mode === 'callout' ? (
-                  <Text numberOfLines={1} style={[styles.sliceName, { color: tokens.text.primary }]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.sliceName,
+                      {
+                        color: mode === 'callout' ? tokens.text.primary : ink,
+                        left: mode === 'callout' ? titleOrigin.left - 20 : iconOrigin.left + SLICE_ICON_SIZE + 4,
+                        top: mode === 'callout' ? titleOrigin.top : iconOrigin.top,
+                        fontWeight: focused ? '700' : '600',
+                      },
+                    ]}
+                  >
                     {slice.name ?? ''}
                   </Text>
                 ) : null}
@@ -345,9 +351,10 @@ const styles = StyleSheet.create({
     maxWidth: 88,
   },
   sliceName: {
+    position: 'absolute',
     fontSize: 13,
     fontWeight: '600',
-    maxWidth: 64,
+    maxWidth: 72,
   },
   leader: {
     width: 8,

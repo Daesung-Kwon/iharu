@@ -24,6 +24,7 @@ import {
   GAP_ACTION,
   NOW_VIEW_LABEL,
   OVERVIEW_LABEL,
+  PRESET_MENU_LABEL,
   focusTitle,
   liveStateForSlice,
   minutesUntilNext,
@@ -32,7 +33,8 @@ import {
   untilNextLabel,
 } from './focus';
 import { buildDialModel, findSliceAtMinute, type DialSlice } from './geometry';
-import { clockFitForAvailable } from './layout';
+import { clockFitForAvailable, clockShowsBottomBar, focusClipHeight } from './layout';
+import { categoryBarColor } from '../../constants/designTokens';
 import {
   PRESET_APPLY,
   PRESET_CANCEL,
@@ -128,7 +130,7 @@ export default function VacationDialPanel({
 
   const viewport = {
     width: layout.clipWidth,
-    height: layout.clipHeight,
+    height: mode === 'focus' ? focusClipHeight(layout.dialSize) : layout.clipHeight,
   };
 
   const camera: DialCamera = useMemo(() => {
@@ -283,29 +285,83 @@ export default function VacationDialPanel({
     </View>
   );
 
+  const openPresetMenu = () => {
+    if (!canEdit) return;
+    Alert.alert(
+      PRESET_MENU_LABEL,
+      '넣을 방학 하루를 고르세요',
+      [
+        { text: PRESET_CANCEL, style: 'cancel' },
+        ...VACATION_PRESETS.map(preset => ({
+          text: preset.title,
+          onPress: () => confirmPreset(preset),
+        })),
+      ],
+    );
+  };
+
   const presetRow = canEdit ? (
     <View style={styles.presetRow}>
       {items.length === 0 && !pastEmpty ? (
+        <>
+          <Pressable
+            onPress={() => confirmPreset(VACATION_PRESETS[0])}
+            accessibilityRole="button"
+            accessibilityLabel={EMPTY_PRESET_CTA}
+            style={[styles.primary, { backgroundColor: tokens.action.primary }]}
+          >
+            <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{EMPTY_PRESET_CTA}</Text>
+          </Pressable>
+          {VACATION_PRESETS.map(preset => (
+            <Pressable
+              key={preset.id}
+              onPress={() => confirmPreset(preset)}
+              accessibilityRole="button"
+              accessibilityLabel={preset.title}
+              style={[styles.presetChip, { borderColor: tokens.border.strong }]}
+            >
+              <Text style={[styles.presetTitle, { color: tokens.text.primary }]}>{preset.title}</Text>
+            </Pressable>
+          ))}
+        </>
+      ) : (
         <Pressable
-          onPress={() => confirmPreset(VACATION_PRESETS[0])}
+          onPress={openPresetMenu}
           accessibilityRole="button"
-          accessibilityLabel={EMPTY_PRESET_CTA}
-          style={[styles.primary, { backgroundColor: tokens.action.primary }]}
-        >
-          <Text style={[styles.primaryText, { color: tokens.action.onPrimary }]}>{EMPTY_PRESET_CTA}</Text>
-        </Pressable>
-      ) : null}
-      {VACATION_PRESETS.map(preset => (
-        <Pressable
-          key={preset.id}
-          onPress={() => confirmPreset(preset)}
-          accessibilityRole="button"
-          accessibilityLabel={preset.title}
+          accessibilityLabel={PRESET_MENU_LABEL}
           style={[styles.presetChip, { borderColor: tokens.border.strong }]}
         >
-          <Text style={[styles.presetTitle, { color: tokens.text.primary }]}>{preset.title}</Text>
+          <Text style={[styles.presetTitle, { color: tokens.text.primary }]}>{PRESET_MENU_LABEL}</Text>
         </Pressable>
-      ))}
+      )}
+    </View>
+  ) : null;
+
+  const scheduleFlow = items.length > 0 ? (
+    <View testID="vacation-dial-flow" style={styles.flow}>
+      {[...items]
+        .sort((a, b) => a.startTime.localeCompare(b.startTime))
+        .map(item => {
+          const active = currentSlice?.sourceId === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => {
+                const slice = model.activities.find(row => row.sourceId === item.id);
+                if (slice) onSlicePress(slice);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.activity?.name ?? '활동'} ${item.startTime}`}
+              style={[styles.flowRow, active && { backgroundColor: tokens.bg.surface }]}
+            >
+              <View style={[styles.flowBar, { backgroundColor: categoryBarColor(item.activity?.category) }]} />
+              <Text style={[styles.flowTime, { color: tokens.text.secondary }]}>{item.startTime}</Text>
+              <Text numberOfLines={1} style={[styles.flowName, { color: tokens.text.primary, fontWeight: active ? '700' : '600' }]}>
+                {item.activity?.name ?? '활동'}
+              </Text>
+            </Pressable>
+          );
+        })}
     </View>
   ) : null;
 
@@ -360,10 +416,11 @@ export default function VacationDialPanel({
       >
         <View style={[styles.leftCol, { width: `${layout.dialShare * 100}%` }]}>
           {dial}
-          {bottomBar}
+          {clockShowsBottomBar(items.length) ? bottomBar : null}
         </View>
         <View style={[styles.sidePanel, { width: `${layout.panelShare * 100}%`, borderLeftColor: tokens.border.subtle }]}>
           {focusBlock}
+          {scheduleFlow}
           {presetRow}
         </View>
       </View>
@@ -385,7 +442,7 @@ export default function VacationDialPanel({
         {focusBlock}
         {items.length === 0 && !shortScreen ? presetRow : null}
       </ScrollView>
-      {bottomBar}
+      {clockShowsBottomBar(items.length) ? bottomBar : null}
     </View>
   );
 }
@@ -401,8 +458,8 @@ const styles = StyleSheet.create({
   },
   scrollInner: {
     alignItems: 'center',
-    gap: 12,
-    paddingBottom: 12,
+    gap: 8,
+    paddingBottom: 8,
   },
   twoCol: {
     flex: 1,
@@ -532,6 +589,34 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     paddingLeft: 16,
     gap: 16,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
+  },
+  flow: {
+    width: '100%',
+    gap: 4,
+  },
+  flowRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  flowBar: {
+    width: 4,
+    height: 24,
+    borderRadius: 2,
+  },
+  flowTime: {
+    width: 48,
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  flowName: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

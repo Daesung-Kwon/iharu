@@ -37,6 +37,19 @@ export type ClockFit = DialLayout & {
   reservedHeight: number;
 };
 
+/** iPad portrait clock uses one column. Landscape keeps the dial and detail split. */
+export function clockPortraitSingleColumn(width: number, clockOpen: boolean): boolean {
+  return clockOpen && width >= 600 && width < 840;
+}
+
+export function clockShowsBottomBar(itemCount: number): boolean {
+  return itemCount > 0;
+}
+
+export function focusClipHeight(dialSize: number): number {
+  return Math.max(120, Math.round(dialSize * 0.62));
+}
+
 export function dialLayoutForWindow(width: number, height: number): DialLayout {
   if (width >= 840) {
     const pad = EXPANDED_PAD;

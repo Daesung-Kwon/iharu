@@ -808,7 +808,7 @@ export default function PlanScheduleScreen() {
         </Animated.ScrollView>
         )}
         </Animated.View>
-      ) : clockOpen && width >= 840 ? (
+      ) : clockOpen && !isCompact ? (
         <View style={[styles.content, { padding: 24, paddingTop: 12, paddingBottom: Math.max(tabBarOffset + 8, tabBarChrome.barHeight + 16) }]}>
           <VacationDialPanel
             width={width}

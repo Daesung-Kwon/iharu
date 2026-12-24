@@ -3,7 +3,12 @@ import { Pressable, StyleSheet } from 'react-native';
 import { IhIcon } from '../../components/icons/IhIcon';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
-import { CLOCK_TOGGLE_TO_CLOCK, CLOCK_TOGGLE_TO_LIST } from './focus';
+import {
+  CLOCK_TOGGLE_CLOCK_ICON,
+  CLOCK_TOGGLE_LIST_ICON,
+  CLOCK_TOGGLE_TO_CLOCK,
+  CLOCK_TOGGLE_TO_LIST,
+} from './focus';
 
 type Props = {
   clockOpen: boolean;
@@ -22,7 +27,7 @@ export default function PlanClockToggle({ clockOpen, onToggle }: Props) {
       style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
     >
       <IhIcon
-        name={clockOpen ? 'ih-activity' : 'ih-today'}
+        name={clockOpen ? CLOCK_TOGGLE_LIST_ICON : CLOCK_TOGGLE_CLOCK_ICON}
         size={24}
         color={tokens.text.primary}
       />

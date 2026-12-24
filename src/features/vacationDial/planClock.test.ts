@@ -15,6 +15,10 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   const toggle = read('features/vacationDial/PlanClockToggle.tsx');
   assert.ok(toggle.includes('plan-clock-toggle'));
   assert.ok(toggle.includes('MIN_TOUCH_TARGET'));
+  assert.ok(toggle.includes('CLOCK_TOGGLE_LIST_ICON'));
+  assert.ok(toggle.includes('CLOCK_TOGGLE_CLOCK_ICON'));
+  assert.equal(toggle.includes('ih-activity'), false);
+  assert.ok(plan.includes('clockOpen && !isCompact'));
   assert.ok(plan.includes('bottomInset={tabBarOffset}'));
   assert.ok(plan.includes('{!clockOpen ? ('));
   assert.ok(plan.includes('{!clockOpen ? (\n            <View style={[styles.panelHeader, { backgroundColor: tokens.bg.canvas, zIndex: 2 }]}'));

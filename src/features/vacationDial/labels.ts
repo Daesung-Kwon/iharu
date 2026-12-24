@@ -11,6 +11,8 @@ export const ICON_MIN = 30;
 export const FOCUS_LABEL_SCALE = 1.7;
 export const SLICE_ICON_SIZE = 16;
 export const SLICE_ICON_CLEARANCE = 8;
+export const SLICE_TITLE_MIN_CHORD = 56;
+export const HOUR_LABEL_CLEARANCE = 8;
 
 export type SliceLabelMode = 'none' | 'icon' | 'icon-text' | 'callout' | 'center';
 
@@ -57,8 +59,10 @@ export function sliceLabelMode(params: {
 }): SliceLabelMode {
   const duration = params.durationMin;
   if (params.scale >= FOCUS_LABEL_SCALE) {
-    if (duration < ICON_MIN) return 'none';
-    if (params.isFocused || params.narrow) return 'center';
+    if (duration < ICON_MIN && !params.isFocused) return 'none';
+    if (params.iconRadius != null && sliceChordWidth(params.iconRadius, duration) > SLICE_TITLE_MIN_CHORD) {
+      return 'icon-text';
+    }
     return 'callout';
   }
   if (params.iconRadius != null && !overviewIconFits(params.iconRadius, duration)) {
@@ -67,6 +71,24 @@ export function sliceLabelMode(params: {
   if (duration >= OVERVIEW_TEXT_MIN) return 'icon-text';
   if (duration >= ICON_MIN) return 'icon';
   return 'none';
+}
+
+/** Hour labels sit outside the popped-out active slice. */
+export function hourLabelRadius(outerR: number, labelR: number, popOut = 8): number {
+  return Math.max(labelR, outerR + popOut + HOUR_LABEL_CLEARANCE);
+}
+
+export function sliceLabelInk(fill: string, white = '#FFFFFF', ink = '#0F1419'): string {
+  const hex = fill.replace('#', '');
+  if (hex.length !== 6) return ink;
+  const n = Number.parseInt(hex, 16);
+  const channel = (shift: number) => {
+    const s = ((n >> shift) & 255) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+  const whiteContrast = (1.05) / (luminance + 0.05);
+  return whiteContrast >= 3 ? white : ink;
 }
 
 export function overviewShowsText(durationMin: number): boolean {

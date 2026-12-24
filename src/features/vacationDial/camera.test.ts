@@ -23,6 +23,7 @@ import {
   ICON_MIN,
   OVERVIEW_TEXT_MIN,
   SLICE_ICON_SIZE,
+  hourLabelRadius,
   iconOverlayOrigin,
   overviewIconFits,
   overviewShowsText,
@@ -30,6 +31,13 @@ import {
   sliceLabelMode,
   sliceSweepDegrees,
 } from './labels';
+import { clockPortraitSingleColumn, clockShowsBottomBar } from './layout';
+import {
+  CLOCK_TOGGLE_CLOCK_ICON,
+  CLOCK_TOGGLE_LIST_ICON,
+  CLOCK_TOGGLE_TO_CLOCK,
+  CLOCK_TOGGLE_TO_LIST,
+} from './focus';
 
 const frames = Object.entries(DIAL_VIEWPORTS).map(([name, viewport]) => ({
   name,
@@ -152,9 +160,16 @@ describe('label thresholds', () => {
   });
 
   it('shows labels down to 30 minutes when zoomed to 1.7x or more', () => {
-    assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: true }), 'center');
+    assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: true }), 'callout');
     assert.equal(sliceLabelMode({ durationMin: 30, scale: 1.75, isFocused: false }), 'callout');
     assert.equal(sliceLabelMode({ durationMin: 20, scale: 1.75, isFocused: false }), 'none');
+    assert.equal(sliceLabelMode({ durationMin: 90, scale: 1.75, isFocused: true, iconRadius: 160 }), 'icon-text');
+  });
+
+  it('keeps the 12 hour label outside a popped-out slice', () => {
+    const { outerR, labelR } = dialRadii(300);
+    const cleared = hourLabelRadius(outerR, labelR, 8);
+    assert.ok(cleared >= outerR + 8 + 8);
   });
 
   it('centers a 16px icon on the polar point', () => {
@@ -207,6 +222,18 @@ describe('responsive dial layout', () => {
     const empty = clockFitForAvailable(375, available, true, 667);
     assert.equal(clockFitsAvailable(empty, available), true);
     assert.ok(empty.reservedHeight >= 148 + 44);
+  });
+
+  it('uses one clock column on iPad portrait and hides the empty bottom bar', () => {
+    assert.equal(clockPortraitSingleColumn(820, true), true);
+    assert.equal(clockPortraitSingleColumn(820, false), false);
+    assert.equal(clockPortraitSingleColumn(1180, true), false);
+    assert.equal(clockShowsBottomBar(0), false);
+    assert.equal(clockShowsBottomBar(3), true);
+    assert.equal(CLOCK_TOGGLE_LIST_ICON, 'ih-document');
+    assert.equal(CLOCK_TOGGLE_CLOCK_ICON, 'ih-today');
+    assert.equal(CLOCK_TOGGLE_TO_LIST, '목록으로 보기');
+    assert.equal(CLOCK_TOGGLE_TO_CLOCK, '시계로 보기');
   });
 
   it('fits the iPad landscape dial and bottom bar in the left column height', () => {
