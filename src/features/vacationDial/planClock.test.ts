@@ -37,6 +37,11 @@ test('Plan switches list and clock with one header icon, not a 목록/시계 seg
   assert.ok(dial.includes('testID="vacation-dial-titles"'));
   assert.ok(dial.includes('nudgeTitleFromNeedle'));
   assert.equal(dial.includes('1 / Math.max(1, camera.scale)'), false);
+  assert.ok(dial.includes('vacation-dial-center'));
+  assert.ok(dial.includes('#CBD5E1'));
+  assert.ok(dial.includes('#536471'));
+  assert.ok(panel.includes('vacation-dial-summary'));
+  assert.ok(panel.includes('clockShowsScheduleSummary'));
 });
 
 test('clock chrome avoids banned symbols, shadows, and the word 원판', () => {

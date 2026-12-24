@@ -75,35 +75,34 @@ describe('overview camera', () => {
 });
 
 describe('Focus Arc camera pan and scale', () => {
-  it('keeps focus scale inside 1.65x to 1.85x', () => {
+  it('keeps focus scale inside 1.04x to 1.08x', () => {
     assert.equal(focusScaleForSlice(30), FOCUS_SCALE_MAX);
-    assert.equal(focusScaleForSlice(60), 1.75);
+    assert.equal(focusScaleForSlice(60), 1.06);
     assert.equal(focusScaleForSlice(240), FOCUS_SCALE_MIN);
   });
 
   for (const minute of [0, 9 * 60, 12 * 60, 23 * 60 + 55]) {
-    it(`pans ${minute} into the upper-center golden zone on every viewport`, () => {
+    it(`keeps the full circle visible at ${minute} on every viewport`, () => {
       for (const frame of frames) {
         const camera = focusCamera(frame, minute, 40);
         assert.equal(camera.mode, 'focus');
         assert.ok(camera.scale >= FOCUS_SCALE_MIN && camera.scale <= FOCUS_SCALE_MAX, `${camera.scale}`);
         assert.equal(camera.focusMinute, minute);
+        assert.equal(camera.translateX, 0);
+        assert.equal(camera.translateY, 0);
         assert.equal(focusedPointInViewport(camera, frame.viewport), true, `${frame.name} @ ${minute}`);
-        assert.equal(focusedPointInGoldenZone(camera, frame.viewport), true, `${frame.name} golden @ ${minute}`);
-        const zone = goldenZonePoint(frame.viewport);
-        assert.equal(camera.frameX, zone.x);
-        assert.equal(camera.frameY, zone.y);
         assert.ok(camera.visibleEndMin !== camera.visibleStartMin);
       }
     });
   }
 
-  it('does not leave the focused sector in a corner', () => {
+  it('keeps the focused camera centered instead of panning the circle off the viewport', () => {
     const frame = frames[0];
     const camera = focusCamera(frame, 9 * 60, 40);
     const naive = overviewCamera(frame, 9 * 60);
-    assert.notEqual(camera.translateX, naive.translateX);
-    assert.ok(Math.abs(camera.translateX) > 1 || Math.abs(camera.translateY) > 1);
+    assert.equal(camera.translateX, naive.translateX);
+    assert.equal(camera.translateY, naive.translateY);
+    assert.ok(camera.scale > naive.scale);
   });
 });
 
@@ -212,16 +211,16 @@ describe('label thresholds', () => {
   });
 
   it('clamps a compact SE icon so it stays inside the slice chord', () => {
-    const { outerR, innerR } = dialRadii(175);
+    const { outerR, innerR } = dialRadii(220);
     const midR = (outerR + innerR) / 2;
-    const scale = 1.75;
-    const chord60 = sliceChordWidth(midR, 60);
-    const size60 = sliceIconSizeForChord(chord60, scale);
-    assert.ok(chord60 * scale >= 12);
-    assert.ok(size60 != null);
-    assert.ok(size60 <= chord60 - 4 / scale);
-    assert.ok(size60 * scale <= chord60 * scale - 4);
-    assert.ok(size60 * scale <= SLICE_ICON_SIZE);
+    const scale = 1.06;
+    const chord90 = sliceChordWidth(midR, 90);
+    const size90 = sliceIconSizeForChord(chord90, scale);
+    assert.ok(chord90 * scale >= 12);
+    assert.ok(size90 != null);
+    assert.ok(size90 <= chord90 - 4 / scale);
+    assert.ok(size90 * scale <= chord90 * scale - 4);
+    assert.ok(size90 * scale <= SLICE_ICON_SIZE);
     const chord40 = sliceChordWidth(midR, 40);
     assert.equal(sliceIconSizeForChord(chord40, scale), null);
     const wide = sliceChordWidth(((dialRadii(320).outerR + dialRadii(320).innerR) / 2), 60);

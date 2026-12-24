@@ -18,12 +18,20 @@ import {
   type ViewportSize,
 } from './camera';
 import {
+  FOCAL_POP_OUT,
+  arcStrokePath,
   donutSlicePath,
   dialRadii,
   adjacentSlices,
+  findSliceAtMinute,
+  freeTimeProgress,
   minuteToAngle,
   modelHasOverlap,
+  nightArcPath,
+  nightArcRadius,
   polarPoint,
+  spanOverlapsFocalWindow,
+  splitSpanAtMinute,
   trackRadii,
   type DialModel,
   type DialSlice,
@@ -52,7 +60,12 @@ import {
   titleHitsPoint,
   titleInsideViewport,
 } from './labels';
-import { ACTIVE_POP_OUT, PAST_OPACITY, UPCOMING_OPACITY } from './layout';
+import { PAST_OPACITY, UPCOMING_OPACITY } from './layout';
+import {
+  focusTitle,
+  liveStateForSlice,
+  minutesUntilNext,
+} from './focus';
 
 type Props = {
   model: DialModel;
@@ -64,6 +77,8 @@ type Props = {
   onSlicePress: (slice: DialSlice) => void;
   onToggleMode: () => void;
   onPinchEnd: (scale: number) => void;
+  centerMode?: 'focus' | 'overview';
+  scheduleCount?: number;
 };
 
 function sliceFill(slice: DialSlice, canvas: string, surface: string): string {
@@ -78,6 +93,7 @@ function sliceOpacity(
   focusedId: string | null,
 ): number {
   if (camera.mode !== 'focus') return 1;
+  if (spanOverlapsFocalWindow(slice.startMin, slice.endMin, camera.focusMinute)) return 1;
   if (slice.id === focusedId) return 1;
   if (nowMin == null) return UPCOMING_OPACITY;
   const end = slice.endMin > 1440 ? slice.endMin : slice.endMin;
@@ -100,6 +116,8 @@ export default function VacationDial({
   onSlicePress,
   onToggleMode,
   onPinchEnd,
+  centerMode = 'focus',
+  scheduleCount = 0,
 }: Props) {
   const { tokens } = useDesignTheme();
   const scale = useSharedValue(camera.scale);
@@ -146,7 +164,7 @@ export default function VacationDial({
       pinchStart.set(scale.get());
     })
     .onUpdate(event => {
-      const next = Math.min(1.85, Math.max(1, pinchStart.get() * event.scale));
+      const next = Math.min(1.08, Math.max(1, pinchStart.get() * event.scale));
       scale.set(next);
     })
     .onEnd(() => {
@@ -183,7 +201,7 @@ export default function VacationDial({
   }));
 
   const hours = [0, 6, 12, 18];
-  const popOut = camera.mode === 'focus' ? ACTIVE_POP_OUT : 0;
+  const popOut = camera.mode === 'focus' ? FOCAL_POP_OUT : 0;
   const poppedOuter = outerR + popOut;
   const hourR = hourLabelRadius(outerR, labelR, popOut, camera.dialSize);
   const needle = nowMin == null ? null : polarPoint(cx, cy, needleTipRadius(outerR, popOut), minuteToAngle(nowMin));
@@ -274,20 +292,69 @@ export default function VacationDial({
         >
           <Svg width={camera.dialSize} height={camera.dialSize}>
             <Circle cx={cx} cy={cy} r={outerR} fill={tokens.bg.surface} />
-            {model.gaps.flatMap(gap => gap.pieces.map(piece => (
-              <Path
-                key={`${gap.id}-${piece.startMin}`}
-                d={donutSlicePath(cx, cy, outerR, innerR, minuteToAngle(piece.startMin), minuteToAngle(piece.endMin === 1440 ? 0 : piece.endMin))}
-                fill={tokens.bg.canvas}
-                stroke={tokens.border.subtle}
-                strokeWidth={1}
-                opacity={camera.mode === 'focus' ? 0.9 : 1}
-              />
-            )))}
+            <Path
+              d={nightArcPath(cx, cy, nightArcRadius(outerR, camera.mode === 'focus'))}
+              stroke="#CBD5E1"
+              strokeWidth={2}
+              fill="none"
+            />
+            {model.gaps.flatMap(gap => {
+              const inWindow = spanOverlapsFocalWindow(gap.startMin, gap.endMin, camera.focusMinute);
+              const outer = camera.mode === 'focus' && inWindow ? outerR + FOCAL_POP_OUT : outerR;
+              return gap.pieces.map(piece => (
+                <Path
+                  key={`${gap.id}-${piece.startMin}`}
+                  d={donutSlicePath(cx, cy, outer, innerR, minuteToAngle(piece.startMin), minuteToAngle(piece.endMin === 1440 ? 0 : piece.endMin))}
+                  fill={tokens.bg.canvas}
+                  stroke={tokens.border.subtle}
+                  strokeWidth={1}
+                  opacity={camera.mode === 'focus' ? (inWindow ? 1 : 0.9) : 1}
+                />
+              ));
+            })}
             {model.activities.flatMap(slice => {
-              const focused = slice.id === focusedId && camera.mode === 'focus';
               const radii = trackRadii(camera.dialSize, slice.track, twoTrack);
-              const outer = focused ? radii.outerR + ACTIVE_POP_OUT : radii.outerR;
+              const inWindow = spanOverlapsFocalWindow(slice.startMin, slice.endMin, camera.focusMinute);
+              const outer = camera.mode === 'focus' && inWindow ? radii.outerR + FOCAL_POP_OUT : radii.outerR;
+              const live = nowMin == null ? null : liveStateForSlice(slice, nowMin);
+              const ink = categoryColor(slice.category).ink;
+              const pastel = categoryColor(slice.category).tile;
+              if (live?.isNow && camera.mode === 'focus') {
+                const split = splitSpanAtMinute(slice.startMin, slice.endMin, nowMin ?? slice.startMin);
+                const paths = [];
+                if (split.elapsed) {
+                  paths.push(
+                    <Path
+                      key={`${slice.id}-elapsed`}
+                      d={donutSlicePath(cx, cy, outer, radii.innerR, minuteToAngle(split.elapsed.startMin), minuteToAngle(split.elapsed.endMin % 1440))}
+                      fill={pastel}
+                    />,
+                  );
+                }
+                if (split.remaining) {
+                  paths.push(
+                    <Path
+                      key={`${slice.id}-remaining`}
+                      d={donutSlicePath(cx, cy, outer, radii.innerR, minuteToAngle(split.remaining.startMin), minuteToAngle(split.remaining.endMin % 1440))}
+                      fill={ink}
+                    />,
+                  );
+                }
+                const divider = polarPoint(cx, cy, outer, minuteToAngle(nowMin ?? 0));
+                const dividerInner = polarPoint(cx, cy, radii.innerR, minuteToAngle(nowMin ?? 0));
+                paths.push(
+                  <Line
+                    key={`${slice.id}-now`}
+                    x1={dividerInner.x}
+                    y1={dividerInner.y}
+                    x2={divider.x}
+                    y2={divider.y}
+                    stroke="#0F1419"
+                    strokeWidth={1}
+                  />,
+                );
+                return paths;
+              }
               return slice.pieces.map(piece => (
                 <Path
                   key={`${slice.id}-${piece.startMin}`}
@@ -304,6 +371,19 @@ export default function VacationDial({
                 />
               ));
             })}
+            {nowMin != null && camera.mode === 'focus' && findSliceAtMinute(model, nowMin)?.kind !== 'activity' ? (() => {
+              const next = [...model.activities].sort((a, b) => a.startMin - b.startMin).find(slice => slice.startMin > nowMin);
+              const progress = freeTimeProgress(nowMin, next?.startMin ?? null);
+              if (!progress) return null;
+              return (
+                <Path
+                  d={arcStrokePath(cx, cy, (outerR + innerR) / 2, progress.startMin, progress.endMin)}
+                  stroke="#536471"
+                  strokeWidth={2}
+                  fill="none"
+                />
+              );
+            })() : null}
             {hours.map(hour => {
               const inner = polarPoint(cx, cy, poppedOuter - 2, minuteToAngle(hour * 60));
               const outer = polarPoint(cx, cy, poppedOuter + 4, minuteToAngle(hour * 60));
@@ -350,6 +430,35 @@ export default function VacationDial({
                 >
                   {String(hour).padStart(2, '0')}
                 </Text>
+              );
+            })}
+            {([6, 18] as const).map(hour => {
+              const point = polarPoint(cx, cy, hourR, minuteToAngle(hour * 60));
+              const side = hour === 6 ? 18 : -32;
+              return (
+                <View
+                  key={`sky-${hour}`}
+                  style={{ position: 'absolute', left: point.x + side, top: point.y - 7, width: 14, height: 14 }}
+                >
+                  <Svg width={14} height={14}>
+                    {hour === 6 ? (
+                      <G>
+                        <Circle cx={7} cy={7} r={3} stroke="#5B6B78" strokeWidth={1.25} fill="none" />
+                        <Line x1={7} y1={1} x2={7} y2={2.5} stroke="#5B6B78" strokeWidth={1.25} />
+                        <Line x1={7} y1={11.5} x2={7} y2={13} stroke="#5B6B78" strokeWidth={1.25} />
+                        <Line x1={1} y1={7} x2={2.5} y2={7} stroke="#5B6B78" strokeWidth={1.25} />
+                        <Line x1={11.5} y1={7} x2={13} y2={7} stroke="#5B6B78" strokeWidth={1.25} />
+                      </G>
+                    ) : (
+                      <Path
+                        d="M8.2 2.2 A4.6 4.6 0 1 0 8.2 11.8 A3.5 3.5 0 1 1 8.2 2.2"
+                        stroke="#5B6B78"
+                        strokeWidth={1.25}
+                        fill="none"
+                      />
+                    )}
+                  </Svg>
+                </View>
               );
             })}
             {labels.map(({ slice, mode, iconPoint, fill, iconSize, showIcon }) => {
@@ -404,6 +513,60 @@ export default function VacationDial({
                 </View>
               );
             })}
+          </View>
+          <View
+            pointerEvents="none"
+            testID="vacation-dial-center"
+            style={[
+              styles.centerHole,
+              {
+                left: cx - innerR + 10,
+                top: cy - innerR + 10,
+                width: (innerR - 10) * 2,
+                height: (innerR - 10) * 2,
+              },
+            ]}
+          >
+            {centerMode === 'overview' ? (
+              <>
+                <Text style={[styles.centerTitle, { color: tokens.text.primary }]}>24시간 하루</Text>
+                <Text style={[styles.centerSub, { color: tokens.text.secondary }]}>{scheduleCount}개 일정</Text>
+              </>
+            ) : (() => {
+              const current = nowMin == null ? null : findSliceAtMinute(model, nowMin);
+              const next = nowMin == null
+                ? null
+                : [...model.activities].sort((a, b) => a.startMin - b.startMin).find(slice => slice.startMin > nowMin) ?? null;
+              const live = current ? liveStateForSlice(current, nowMin) : null;
+              const gap = !current || current.kind === 'gap';
+              const remain = gap
+                ? (next && nowMin != null ? minutesUntilNext(nowMin, next.startMin) : null)
+                : live?.remainingMin ?? null;
+              return (
+                <>
+                  {current?.kind === 'activity' ? (
+                    <ActivityIcon
+                      activity={{
+                        emojiKey: current.emojiKey ?? current.category ?? 'rest',
+                        category: (current.category ?? 'rest') as never,
+                      }}
+                      size={20}
+                      flat
+                      color={tokens.text.primary}
+                    />
+                  ) : null}
+                  <Text numberOfLines={1} style={[styles.centerTitle, { color: tokens.text.primary }]}>
+                    {gap ? '자유 시간' : focusTitle(current)}
+                  </Text>
+                  {remain != null ? (
+                    <Text style={[styles.centerRemain, { color: tokens.text.primary }]}>{remain}분</Text>
+                  ) : null}
+                  <Text style={[styles.centerSub, { color: tokens.text.secondary }]}>
+                    {gap ? '다음 일정까지' : '남음'}
+                  </Text>
+                </>
+              );
+            })()}
           </View>
         </Animated.View>
         <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="vacation-dial-titles">
@@ -473,6 +636,29 @@ const styles = StyleSheet.create({
     lineHeight: FOCUS_TITLE_LINE,
     fontWeight: '600',
     maxWidth: 72,
+  },
+  centerHole: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 6,
+  },
+  centerTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  centerRemain: {
+    fontSize: 22,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  centerSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
   },
   focusTitle: {
     position: 'absolute',

@@ -8,7 +8,7 @@
 
 export const OVERVIEW_TEXT_MIN = 90;
 export const ICON_MIN = 30;
-export const FOCUS_LABEL_SCALE = 1.7;
+export const FOCUS_LABEL_SCALE = 1.04;
 export const SLICE_ICON_SIZE = 16;
 export const SLICE_ICON_MIN = 9;
 export const SLICE_ICON_OMIT_CHORD = 12;
@@ -195,7 +195,7 @@ export const HOUR_LABEL_HALF = 8;
 
 /** Hour labels sit outside the needle dot, with white space between them. */
 export function hourLabelRadius(outerR: number, labelR: number, popOut = 8, dialSize?: number): number {
-  const desired = Math.max(labelR, outerR + popOut + HOUR_LABEL_CLEARANCE);
+  const desired = Math.max(labelR, outerR + popOut + 8 + 2 + HOUR_LABEL_CLEARANCE);
   if (dialSize == null) return desired;
   return Math.min(desired, dialSize / 2 - HOUR_LABEL_HALF);
 }

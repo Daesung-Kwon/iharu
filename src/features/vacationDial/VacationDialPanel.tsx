@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import ActivityIcon from '../../components/ActivityIcon';
-import { categoryGlyphColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { useMinuteClock } from '../../hooks/useMinuteClock';
 import { useReduceMotion } from '../../hooks/useReduceMotion';
@@ -25,15 +23,15 @@ import {
   NOW_VIEW_LABEL,
   OVERVIEW_LABEL,
   PRESET_MENU_LABEL,
-  focusTitle,
-  liveStateForSlice,
-  minutesUntilNext,
   nextSummaryLine,
-  remainingLabel,
-  untilNextLabel,
 } from './focus';
 import { buildDialModel, findSliceAtMinute, type DialSlice } from './geometry';
-import { clockFitForAvailable, clockShowsBottomBar, focusClipHeight } from './layout';
+import {
+  clockFitForAvailable,
+  clockShowsBottomBar,
+  clockShowsNextBar,
+  clockShowsScheduleSummary,
+} from './layout';
 import { categoryBarColor } from '../../constants/designTokens';
 import {
   PRESET_APPLY,
@@ -130,7 +128,7 @@ export default function VacationDialPanel({
 
   const viewport = {
     width: layout.clipWidth,
-    height: mode === 'focus' ? focusClipHeight(layout.dialSize) : layout.clipHeight,
+    height: layout.clipHeight,
   };
 
   const camera: DialCamera = useMemo(() => {
@@ -140,7 +138,6 @@ export default function VacationDialPanel({
     return focusCamera(frame, nowMin ?? currentSlice.midMinute, currentSlice.durationMin);
   }, [mode, currentSlice, focusedId, layout.dialSize, nowMin, viewport.height, viewport.width]);
 
-  const live = currentSlice ? liveStateForSlice(currentSlice, nowMin) : null;
   const nextActivity = useMemo(() => {
     const from = nowMin ?? 0;
     return [...model.activities]
@@ -212,18 +209,14 @@ export default function VacationDialPanel({
   }
 
   const emptyCompact = items.length === 0 && shortScreen;
+  const showSummary = clockShowsScheduleSummary(width, height, layout.twoColumn) && items.length > 0;
   const focusBlock = (
     <View testID="vacation-dial-focus" style={[styles.focusBlock, shortScreen && styles.focusBlockShort]}>
+      {items.length === 0 ? (
+        <Text style={[styles.focusTitle, { color: tokens.text.primary }]}>{EMPTY_CLOCK_TITLE}</Text>
+      ) : null}
       {currentSlice?.kind === 'gap' || items.length === 0 ? (
         <>
-          <Text style={[styles.focusTitle, { color: tokens.text.primary }]}>
-            {items.length === 0 ? EMPTY_CLOCK_TITLE : '자유 시간'}
-          </Text>
-          {nextActivity && nowMin != null ? (
-            <Text style={[styles.remain, { color: tokens.text.primary }]}>
-              {untilNextLabel(minutesUntilNext(nowMin, nextActivity.startMin))}
-            </Text>
-          ) : null}
           {canEdit && items.length === 0 && !pastEmpty ? (
             <Pressable
               onPress={() => confirmPreset(VACATION_PRESETS[0])}
@@ -258,18 +251,6 @@ export default function VacationDialPanel({
         </>
       ) : currentSlice ? (
         <>
-          <ActivityIcon
-            activity={editingItem?.activity}
-            size={24}
-            flat
-            color={categoryGlyphColor(editingItem?.activity?.category, tokens)}
-          />
-          <Text style={[styles.focusTitle, { color: tokens.text.primary }]} numberOfLines={2}>
-            {focusTitle(currentSlice)}
-          </Text>
-          <Text style={[styles.remain, { color: tokens.text.primary }]}>
-            {live?.isNow ? remainingLabel(live.remainingMin) : fromMinutes(currentSlice.startMin)}
-          </Text>
           {canEdit && editingItem ? (
             <Pressable
               onPress={() => onEditItem(editingItem)}
@@ -337,11 +318,16 @@ export default function VacationDialPanel({
     </View>
   ) : null;
 
+  const orderedItems = [...items].sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const summaryItems = (() => {
+    if (!showSummary) return [];
+    const activeIndex = Math.max(0, orderedItems.findIndex(item => item.id === currentSlice?.sourceId || item.id === nextActivity?.sourceId));
+    return orderedItems.slice(activeIndex, activeIndex + 3);
+  })();
+
   const scheduleFlow = items.length > 0 ? (
     <View testID="vacation-dial-flow" style={styles.flow}>
-      {[...items]
-        .sort((a, b) => a.startTime.localeCompare(b.startTime))
-        .map(item => {
+      {orderedItems.map(item => {
           const active = currentSlice?.sourceId === item.id;
           return (
             <Pressable
@@ -396,12 +382,14 @@ export default function VacationDialPanel({
         viewport={viewport}
         nowMin={nowMin}
         focusedId={currentSlice?.id ?? null}
+        centerMode={mode}
+        scheduleCount={items.length}
         reduceMotion={reduceMotion}
         onSlicePress={onSlicePress}
         onToggleMode={toggleMode}
         onPinchEnd={(nextScale) => {
           playSelectionTick();
-          setMode(nextScale < 1.3 ? 'overview' : 'focus');
+          setMode(nextScale < 1.02 ? 'overview' : 'focus');
         }}
       />
     </View>
@@ -440,9 +428,41 @@ export default function VacationDialPanel({
       >
         {dial}
         {focusBlock}
+        {showSummary ? (
+          <View testID="vacation-dial-summary" style={[styles.flow, width >= 600 && styles.summaryRoomy]}>
+            {summaryItems.map(item => {
+              const active = currentSlice?.sourceId === item.id || nextActivity?.sourceId === item.id;
+              return (
+                <View key={item.id} style={styles.flowRow}>
+                  <View style={[styles.flowBar, { backgroundColor: categoryBarColor(item.activity?.category) }]} />
+                  <Text style={[styles.flowTime, { color: tokens.text.secondary }]}>{item.startTime}</Text>
+                  <Text numberOfLines={1} style={[styles.flowName, { color: tokens.text.primary, fontWeight: active ? '700' : '600' }]}>
+                    {item.activity?.name ?? '활동'}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
         {items.length === 0 && !shortScreen ? presetRow : null}
       </ScrollView>
-      {clockShowsBottomBar(items.length) ? bottomBar : null}
+      {clockShowsBottomBar(items.length) ? (
+        clockShowsNextBar(width, height, items.length) || !showSummary ? bottomBar : (
+          <View testID="vacation-dial-bar" style={[styles.bottomBar, { borderColor: tokens.border.subtle }]}>
+            <View style={{ flex: 1 }} />
+            <Pressable
+              onPress={toggleMode}
+              accessibilityRole="button"
+              accessibilityLabel={mode === 'overview' ? NOW_VIEW_LABEL : OVERVIEW_LABEL}
+              style={styles.toggle}
+            >
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>
+                {mode === 'overview' ? NOW_VIEW_LABEL : OVERVIEW_LABEL}
+              </Text>
+            </Pressable>
+          </View>
+        )
+      ) : null}
     </View>
   );
 }
@@ -594,6 +614,11 @@ const styles = StyleSheet.create({
   flow: {
     width: '100%',
     gap: 4,
+  },
+  summaryRoomy: {
+    paddingHorizontal: 24,
+    gap: 8,
+    marginTop: 8,
   },
   flowRow: {
     minHeight: 44,

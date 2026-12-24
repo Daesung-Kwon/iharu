@@ -1,18 +1,20 @@
 /**
  * Focus Arc camera for the 24-hour dial.
- * Overview is 1.0x with no pan. Focus uses 1.65x~1.85x and pans so the
- * current-time sector sits in the upper-center golden zone, with 2 to 3
- * hours visible on each side.
+ * Overview is 1.0x with no pan. Focus keeps the full 24-hour circle
+ * visible, uses a slight 1.04x~1.08x scale, and pops the current window.
  */
 
 import {
   DAY_MINUTES,
+  FOCAL_POP_OUT,
   dialRadii,
   minuteToAngle,
+  nightArcRadius,
   polarPoint,
   wrapMinute,
   type DialSlice,
 } from './geometry';
+import { HOUR_LABEL_HALF } from './labels';
 
 export type ViewportSize = {
   width: number;
@@ -39,9 +41,9 @@ export type CameraFrame = {
   dialSize: number;
 };
 
-export const FOCUS_SCALE_MIN = 1.65;
-export const FOCUS_SCALE_MAX = 1.85;
-export const FOCUS_SCALE_DEFAULT = 1.75;
+export const FOCUS_SCALE_MIN = 1.04;
+export const FOCUS_SCALE_MAX = 1.08;
+export const FOCUS_SCALE_DEFAULT = 1.06;
 export const OVERVIEW_SCALE = 1;
 /** Hours shown before and after the focused minute. */
 export const FOCUS_ARC_HOURS = 2.5;
@@ -63,6 +65,28 @@ export function focusScaleForSlice(sliceDurationMin: number): number {
   if (duration <= 40) return FOCUS_SCALE_MAX;
   if (duration >= 180) return FOCUS_SCALE_MIN;
   return FOCUS_SCALE_DEFAULT;
+}
+
+export function dialExtentRadius(dialSize: number, focusMode: boolean, scale: number): number {
+  const { outerR } = dialRadii(dialSize);
+  const ring = nightArcRadius(outerR, focusMode, FOCAL_POP_OUT);
+  return (ring + 2 + HOUR_LABEL_HALF + 10) * scale;
+}
+
+export function dialCircleFitsViewport(
+  camera: DialCamera,
+  viewport: ViewportSize,
+  margin = 0,
+): boolean {
+  const extent = dialExtentRadius(camera.dialSize, camera.mode === 'focus', camera.scale);
+  const cx = viewport.width / 2 + camera.translateX;
+  const cy = viewport.height / 2 + camera.translateY;
+  return (
+    cx - extent >= margin
+    && cy - extent >= margin
+    && cx + extent <= viewport.width - margin
+    && cy + extent <= viewport.height - margin
+  );
 }
 
 export function goldenZonePoint(viewport: ViewportSize): { x: number; y: number } {
@@ -96,8 +120,8 @@ export function overviewCamera(frame: CameraFrame, focusMinute = 0): DialCamera 
 }
 
 /**
- * Scale around the dial center, then pan so the focus point on the mid-ring
- * lands in the upper-center golden zone. Never a naive center-only scale.
+ * Keep the full circle centered. Focus uses a slight scale and leaves
+ * the current-window pop-out to the dial renderer.
  */
 export function focusCamera(
   frame: CameraFrame,
@@ -106,36 +130,19 @@ export function focusCamera(
 ): DialCamera {
   const minute = wrapMinute(focusMinute);
   const scale = focusScaleForSlice(sliceDurationMin);
-  const { cx, cy, outerR, innerR } = dialRadii(frame.dialSize);
-  const midR = (outerR + innerR) / 2;
-  const focus = polarPoint(cx, cy, midR, minuteToAngle(minute));
-
-  const originX = (frame.viewport.width - frame.dialSize) / 2;
-  const originY = (frame.viewport.height - frame.dialSize) / 2;
-  const scaledX = originX + cx + (focus.x - cx) * scale;
-  const scaledY = originY + cy + (focus.y - cy) * scale;
-  const zone = goldenZonePoint(frame.viewport);
-  let translateX = zone.x - scaledX;
-  let translateY = zone.y - scaledY;
-
-  const maxShiftX = frame.dialSize * scale * 0.55;
-  const maxShiftY = frame.dialSize * scale * 0.55;
-  translateX = clamp(translateX, -maxShiftX, maxShiftX);
-  translateY = clamp(translateY, -maxShiftY, maxShiftY);
-
   const visible = visibleWindow(minute);
   return {
     mode: 'focus',
     scale,
-    translateX,
-    translateY,
+    translateX: 0,
+    translateY: 0,
     rotation: 0,
     focusMinute: minute,
     visibleStartMin: visible.start,
     visibleEndMin: visible.end,
     dialSize: frame.dialSize,
-    frameX: zone.x,
-    frameY: zone.y,
+    frameX: frame.viewport.width / 2,
+    frameY: frame.viewport.height / 2,
   };
 }
 

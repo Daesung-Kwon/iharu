@@ -394,9 +394,100 @@ export function donutSlicePath(
 export function dialRadii(size: number): { outerR: number; innerR: number; labelR: number; cx: number; cy: number } {
   const cx = size / 2;
   const cy = size / 2;
-  const labelPad = Math.max(36, Math.round(size * 0.12));
+  const labelPad = Math.max(46, Math.round(size * 0.16));
   const outerR = Math.max(24, size / 2 - labelPad);
-  const innerR = Math.max(12, outerR * 0.62);
-  const labelR = outerR + Math.max(22, labelPad * 0.6);
+  const innerR = Math.max(16, outerR * 0.6);
+  const labelR = outerR + Math.max(26, labelPad * 0.58);
   return { outerR, innerR, labelR, cx, cy };
+}
+
+export const FOCAL_POP_OUT = 16;
+export const FOCAL_HALF_MINUTES = 150;
+export const NIGHT_START_MIN = 21 * 60;
+export const NIGHT_END_MIN = 6 * 60;
+export const NIGHT_ARC_GAP = 8;
+
+export function minuteDelta(fromMin: number, toMin: number): number {
+  const delta = wrapMinute(toMin) - wrapMinute(fromMin);
+  return delta >= 0 ? delta : delta + DAY_MINUTES;
+}
+
+export function minuteInFocalWindow(minute: number, focusMinute: number, half = FOCAL_HALF_MINUTES): boolean {
+  const ahead = minuteDelta(focusMinute, minute);
+  const behind = minuteDelta(minute, focusMinute);
+  return ahead <= half || behind <= half;
+}
+
+export function spanOverlapsFocalWindow(
+  startMin: number,
+  endMin: number,
+  focusMinute: number,
+  half = FOCAL_HALF_MINUTES,
+): boolean {
+  const duration = Math.max(0, endMin - startMin);
+  if (duration <= 0) return minuteInFocalWindow(startMin, focusMinute, half);
+  const steps = Math.max(1, Math.ceil(duration / 15));
+  for (let i = 0; i <= steps; i += 1) {
+    const minute = startMin + (duration * i) / steps;
+    if (minuteInFocalWindow(minute, focusMinute, half)) return true;
+  }
+  return false;
+}
+
+export function focalOuterRadius(outerR: number, inWindow: boolean, focusMode: boolean, pop = FOCAL_POP_OUT): number {
+  return focusMode && inWindow ? outerR + pop : outerR;
+}
+
+export function nightArcRadius(outerR: number, focusMode: boolean, pop = FOCAL_POP_OUT): number {
+  return outerR + (focusMode ? pop : 0) + NIGHT_ARC_GAP;
+}
+
+/** Open arc stroke. Angles run clockwise from 12 o'clock. */
+export function arcStrokePath(
+  cx: number,
+  cy: number,
+  radius: number,
+  startMin: number,
+  endMin: number,
+): string {
+  const startAngle = minuteToAngle(startMin);
+  let sweep = minuteToAngle(endMin) - startAngle;
+  if (sweep <= 0) sweep += TAU;
+  const large = sweep > Math.PI ? 1 : 0;
+  const p0 = polarPoint(cx, cy, radius, startAngle);
+  const p1 = polarPoint(cx, cy, radius, startAngle + sweep);
+  return `M ${p0.x} ${p0.y} A ${radius} ${radius} 0 ${large} 1 ${p1.x} ${p1.y}`;
+}
+
+export function nightArcPath(cx: number, cy: number, radius: number): string {
+  return arcStrokePath(cx, cy, radius, NIGHT_START_MIN, NIGHT_END_MIN);
+}
+
+export function splitSpanAtMinute(
+  startMin: number,
+  endMin: number,
+  nowMin: number,
+): { elapsed: DialSpan | null; remaining: DialSpan | null } {
+  const now = wrapMinute(nowMin);
+  const start = wrapMinute(startMin);
+  const duration = endMin > DAY_MINUTES ? endMin - startMin : minuteDelta(startMin, endMin === DAY_MINUTES ? 0 : endMin) || (endMin - startMin);
+  const spanEnd = start + duration;
+  const nowAbs = now >= start ? now : now + DAY_MINUTES;
+  if (nowAbs <= start) return { elapsed: null, remaining: { startMin: start, endMin: spanEnd } };
+  if (nowAbs >= spanEnd) return { elapsed: { startMin: start, endMin: spanEnd }, remaining: null };
+  return {
+    elapsed: { startMin: start, endMin: nowAbs },
+    remaining: { startMin: nowAbs, endMin: spanEnd },
+  };
+}
+
+export function freeTimeProgress(
+  nowMin: number,
+  nextStartMin: number | null,
+): { startMin: number; endMin: number } | null {
+  if (nextStartMin == null) return null;
+  const start = wrapMinute(nowMin);
+  const end = wrapMinute(nextStartMin);
+  if (start === end) return null;
+  return { startMin: start, endMin: end };
 }

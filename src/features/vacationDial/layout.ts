@@ -12,7 +12,8 @@ export const EXPANDED_DIAL_MAX = 500;
 export const EXPANDED_DIAL_SHARE = 0.58;
 export const EXPANDED_PANEL_SHARE = 0.42;
 
-export const CLOCK_FOCUS_HEIGHT = 120;
+export const CLOCK_FOCUS_HEIGHT = 56;
+export const CLOCK_SUMMARY_HEIGHT = 96;
 /** Title plus the add button and the vacation-day CTA. */
 export const CLOCK_EMPTY_HEIGHT = 148;
 export const CLOCK_BAR_HEIGHT = 44;
@@ -46,8 +47,21 @@ export function clockShowsBottomBar(itemCount: number): boolean {
   return itemCount > 0;
 }
 
+export const CLOCK_FOCUS_SCALE_MAX = 1.08;
+
 export function focusClipHeight(dialSize: number): number {
-  return Math.max(120, Math.round(dialSize * 0.62));
+  return Math.ceil(dialSize * CLOCK_FOCUS_SCALE_MAX);
+}
+
+/** 390 and iPad portrait show a compact today flow. SE keeps the one-line next bar. */
+export function clockShowsScheduleSummary(width: number, windowHeight: number, twoColumn: boolean): boolean {
+  if (twoColumn) return false;
+  if (width <= 375 || windowHeight <= 667) return false;
+  return width < 840;
+}
+
+export function clockShowsNextBar(width: number, windowHeight: number, itemCount: number): boolean {
+  return itemCount > 0 && (width <= 375 || windowHeight <= 667);
 }
 
 export function dialLayoutForWindow(width: number, height: number): DialLayout {
@@ -105,24 +119,29 @@ export function clockFitForAvailable(
   if (base.twoColumn) {
     const reserved = CLOCK_BAR_HEIGHT + CLOCK_GAP;
     const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
-    const dialSize = Math.min(base.dialSize, dialBudget, Math.max(CLOCK_MIN_DIAL, width * base.dialShare - base.pad * 2));
+    const dialBudgetFit = Math.floor(dialBudget / CLOCK_FOCUS_SCALE_MAX);
+    const dialSize = Math.min(base.dialSize, dialBudgetFit, Math.max(CLOCK_MIN_DIAL, width * base.dialShare - base.pad * 2));
+    const clip = focusClipHeight(dialSize);
     return {
       ...base,
       dialSize,
-      clipWidth: Math.max(CLOCK_MIN_DIAL, width * base.dialShare - base.pad),
-      clipHeight: dialSize,
+      clipWidth: Math.max(clip, width * base.dialShare - base.pad),
+      clipHeight: clip,
       reservedHeight: reserved,
     };
   }
-  const focus = empty ? CLOCK_EMPTY_HEIGHT : CLOCK_FOCUS_HEIGHT;
+  const summary = !empty && clockShowsScheduleSummary(width, windowHeight, false) ? CLOCK_SUMMARY_HEIGHT : 0;
+  const focus = empty ? CLOCK_EMPTY_HEIGHT : CLOCK_FOCUS_HEIGHT + summary;
   const reserved = focus + CLOCK_BAR_HEIGHT + CLOCK_GAP * 2 + breathing;
   const dialBudget = Math.max(CLOCK_MIN_DIAL, height - reserved);
-  const dialSize = Math.min(base.dialSize, dialBudget, Math.max(CLOCK_MIN_DIAL, width - base.pad * 2));
+  const dialBudgetFit = Math.floor(dialBudget / CLOCK_FOCUS_SCALE_MAX);
+  const dialSize = Math.min(base.dialSize, dialBudgetFit, Math.max(CLOCK_MIN_DIAL, width - base.pad * 2));
+  const clip = focusClipHeight(dialSize);
   return {
     ...base,
     dialSize,
-    clipWidth: Math.max(CLOCK_MIN_DIAL, width - base.pad * 2),
-    clipHeight: dialSize,
+    clipWidth: Math.max(clip, width - base.pad * 2),
+    clipHeight: clip,
     reservedHeight: reserved,
   };
 }

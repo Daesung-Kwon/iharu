@@ -22,7 +22,7 @@ export function pointToMinute(
   const dx = x - cx;
   const dy = y - cy;
   const radius = Math.hypot(dx, dy);
-  if (radius < innerR - 4 || radius > outerR + 12) return null;
+  if (radius < innerR - 4 || radius > outerR + 28) return null;
   const angle = Math.atan2(dx, -dy);
   return { minute: angleToMinute(angle), radius };
 }
