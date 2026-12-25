@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(__dirname, '..', '..');
@@ -14,6 +14,19 @@ function pngInfo(path: string) {
     colorType: buf[25],
   };
 }
+
+const ICON_MASTERS = [
+  ['assets/icon.png', 1024, 1024, 2],
+  ['assets/icon-dark.png', 1024, 1024, 2],
+  ['assets/icon-tinted.png', 1024, 1024, 6],
+  ['assets/adaptive-icon.png', 1024, 1024, 6],
+  ['assets/adaptive-icon-monochrome.png', 1024, 1024, 6],
+  ['assets/splash-icon.png', 1024, 1024, 6],
+  ['assets/favicon.png', 48, 48, 2],
+  ['ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png', 1024, 1024, 2],
+  ['ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-dark-1024x1024@1x.png', 1024, 1024, 2],
+  ['ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-tinted-1024x1024@1x.png', 1024, 1024, 6],
+] as const;
 
 test('launcher masters and platform marks match the cream sun spec', () => {
   const icon = pngInfo(join(root, 'assets/icon.png'));
@@ -38,6 +51,32 @@ test('launcher masters and platform marks match the cream sun spec', () => {
   const favicon = pngInfo(join(root, 'assets/favicon.png'));
   assert.equal(favicon.width, 48);
   assert.equal(favicon.colorType, 2);
+});
+
+test('B-plan icon masters exist at the required size and App Store color type', () => {
+  for (const [rel, width, height, colorType] of ICON_MASTERS) {
+    const path = join(root, rel);
+    assert.equal(existsSync(path), true, rel);
+    const info = pngInfo(path);
+    assert.equal(info.width, width, rel);
+    assert.equal(info.height, height, rel);
+    assert.equal(info.colorType, colorType, rel);
+  }
+});
+
+test('iOS AppIcon 1024 copies match the assets masters', () => {
+  const pairs = [
+    ['assets/icon.png', 'ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png'],
+    ['assets/icon-dark.png', 'ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-dark-1024x1024@1x.png'],
+    ['assets/icon-tinted.png', 'ios/i/Images.xcassets/AppIcon.appiconset/App-Icon-tinted-1024x1024@1x.png'],
+  ] as const;
+  for (const [master, copy] of pairs) {
+    assert.equal(
+      readFileSync(join(root, master)).equals(readFileSync(join(root, copy))),
+      true,
+      `${copy} must match ${master}`,
+    );
+  }
 });
 
 test('app config points splash, icons, and notifications at the new marks', () => {

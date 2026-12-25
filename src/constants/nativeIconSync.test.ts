@@ -136,23 +136,6 @@ function pixelHash(png: DecodedPng): string {
   return createHash('sha256').update(png.data).digest('hex');
 }
 
-function tintedMask(png: DecodedPng): Buffer {
-  const mask = Buffer.alloc(png.width * png.height);
-  for (let i = 0, p = 0; i < png.data.length; i += 4, p++) {
-    if (png.hasAlphaChannel) {
-      mask[p] = png.data[i + 3] >= 128 ? 1 : 0;
-    } else {
-      const luma = (png.data[i] + png.data[i + 1] + png.data[i + 2]) / 3;
-      mask[p] = luma < 128 ? 1 : 0;
-    }
-  }
-  return mask;
-}
-
-function masksEqual(a: Buffer, b: Buffer): boolean {
-  return a.length === b.length && a.equals(b);
-}
-
 function assertOpaqueWhiteOrClear(png: DecodedPng, label: string) {
   for (let i = 0; i < png.data.length; i += 4) {
     const r = png.data[i];
@@ -238,8 +221,8 @@ export function nativeIconSyncErrors(root: string): string[] {
   if (pixelHash(darkMaster) !== pixelHash(iosDark)) {
     errors.push(`${IOS_DARK}: pixel hash differs from ${DARK_MASTER}`);
   }
-  if (!masksEqual(tintedMask(tintedMaster), tintedMask(iosTinted))) {
-    errors.push(`${IOS_TINTED}: tinted mask differs from ${TINTED_MASTER}`);
+  if (pixelHash(tintedMaster) !== pixelHash(iosTinted)) {
+    errors.push(`${IOS_TINTED}: pixel hash differs from ${TINTED_MASTER}`);
   }
 
   const xxx = `android/app/src/main/res/drawable-xxxhdpi/notification_icon.png`;
@@ -325,10 +308,32 @@ test('C2 assets/icon-dark.png pixels match the iOS dark 1024 icon', () => {
   assert.equal(pixelHash(master), pixelHash(ios));
 });
 
-test('C3 assets/icon-tinted.png mask matches the iOS tinted icon', () => {
+test('C3 assets/icon-tinted.png pixels match the iOS tinted icon', () => {
   const master = loadPng(ROOT, TINTED_MASTER);
   const ios = loadPng(ROOT, IOS_TINTED);
-  assert.equal(masksEqual(tintedMask(master), tintedMask(ios)), true);
+  assert.equal(pixelHash(master), pixelHash(ios));
+});
+
+test('C9 light icon smile is the B-plan wider HaruSun curve', () => {
+  const icon = loadPng(ROOT, LIGHT_MASTER);
+  const geometry = readFileSync(join(ROOT, 'src/components/icons/haruSunGeometry.ts'), 'utf8');
+  assert.ok(geometry.includes("d: 'M56.5 68Q64 75.125 71.375 68'"));
+  assert.ok(geometry.includes('strokeWidth: 2.3'));
+  let minX = icon.width;
+  let maxX = -1;
+  let ink = 0;
+  for (let y = 530; y <= 585; y++) {
+    for (let x = 430; x <= 595; x++) {
+      const i = (y * icon.width + x) * 4;
+      if (icon.data[i] < 40 && icon.data[i + 1] < 40 && icon.data[i + 2] < 50) {
+        ink++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+  }
+  assert.ok(ink > 2000, 'smile ink missing');
+  assert.ok(maxX - minX + 1 >= 130, `B-plan smile should be wider than the old U-smile, got ${maxX - minX + 1}`);
 });
 
 test('C4 notification master matches Android copies', () => {
