@@ -10,7 +10,6 @@ import {
   FOCUS_POP_OUT_PX,
   clampMinute,
   dialHapticCrossed,
-  dialLabelFitsInView,
   dialLabelMode,
   dialAngle,
   donutSlicePath,
@@ -23,6 +22,7 @@ import {
   verticalDialVisibleSlots,
   verticalHourTickLeft,
   verticalSunLayout,
+  wedgeLabelPlacement,
   type DialItem,
 } from '../../utils/todayDial';
 import type { ClockSide } from '../../utils/clockPosition';
@@ -131,26 +131,25 @@ export default function VerticalRotatingDial({
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
-        const angle = dialAngle(mid, geo.rotationDeg, side);
         const focused = focusMin >= slot.item.startMin && focusMin < slot.item.endMin;
-        const point = polarPoint(
-          geo.cx,
-          geo.cy,
-          (geo.radius + geo.innerRadius) / 2 + (focused ? FOCUS_POP_OUT_PX : 0),
-          angle,
-        );
         const mode = dialLabelMode(slot.item.endMin - slot.item.startMin, focused);
         const labelH = mode === 'full' ? 48 : 28;
-        if (!dialLabelFitsInView(point.y, height, labelH)) return null;
+        const placed = wedgeLabelPlacement({
+          geo,
+          side,
+          width,
+          height,
+          midMin: mid,
+          focused,
+          labelHeight: labelH,
+        });
+        if (!placed) return null;
         const ink = categoryColor(slot.item.category).ink;
-        const left = side === 'right'
-          ? Math.max(width * 0.68, Math.min(point.x - 28, width - 76))
-          : Math.max(36, Math.min(point.x - 28, width * 0.30));
         return (
           <View
             key={slot.item.id}
             pointerEvents="none"
-            style={[styles.mark, { top: point.y - (mode === 'full' ? 24 : 12), left }]}
+            style={[styles.mark, { top: placed.y - (mode === 'full' ? 24 : 12), left: placed.x - 36 }]}
           >
             {slot.item.status === 'completed' ? (
               <View style={styles.doneDot}>
@@ -174,8 +173,10 @@ export default function VerticalRotatingDial({
       })}
 
       {viewingToday && sun.visible ? (
-        <View pointerEvents="none" style={[styles.sun, { top: sun.top, left: sun.left }]}>
-          <HaruSun mood="happy" size={32} />
+        <View pointerEvents="none" style={[styles.sunHalo, { top: sun.top - 4, left: sun.left - 4 }]}>
+          <View style={styles.sun}>
+            <HaruSun mood="happy" size={32} />
+          </View>
         </View>
       ) : null}
     </View>
@@ -229,10 +230,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  sun: {
+  sunHalo: {
     position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 5,
+  },
+  sun: {
     width: 32,
     height: 32,
-    zIndex: 4,
   },
 });

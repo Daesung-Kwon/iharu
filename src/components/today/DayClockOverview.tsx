@@ -10,6 +10,7 @@ import {
   SLEEP_LABEL,
   SLEEP_SLICE_FILL,
   clockRenderSlots,
+  overnightSleepLabelMinute,
   dialLabelMode,
   donutSlicePath,
   formatHourTick,
@@ -87,19 +88,20 @@ export default function DayClockOverview({
         );
       })}
 
+      {(() => {
+        const sleepMin = overnightSleepLabelMinute(slots);
+        if (sleepMin == null) return null;
+        const point = polarPoint(cx, cy, (radius + inner) / 2, minuteToAngleDeg(sleepMin));
+        return (
+          <Text
+            key="sleep-once"
+            style={[styles.sleepLabel, { left: point.x - 28, top: point.y - 8, color: tokens.text.secondary }]}
+          >
+            {SLEEP_LABEL}
+          </Text>
+        );
+      })()}
       {slots.map((slot) => {
-        if (slot.kind === 'empty' && slot.sleep && slot.endMin - slot.startMin >= 60) {
-          const mid = (slot.startMin + slot.endMin) / 2;
-          const point = polarPoint(cx, cy, (radius + inner) / 2, minuteToAngleDeg(mid > 24 * 60 ? mid - 24 * 60 : mid));
-          return (
-            <Text
-              key={`sleep-${slot.startMin}`}
-              style={[styles.sleepLabel, { left: point.x - 28, top: point.y - 8, color: tokens.text.secondary }]}
-            >
-              {SLEEP_LABEL}
-            </Text>
-          );
-        }
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
         const compactClock = size <= 330;

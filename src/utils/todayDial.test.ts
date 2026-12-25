@@ -47,6 +47,9 @@ import {
   timelineGapFillSlots,
   verticalHourTickLeft,
   verticalSunLayout,
+  overnightSleepLabelMinute,
+  clockRenderSlots,
+  wedgeLabelPlacement,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -361,7 +364,25 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
       });
       assert.equal(sun.visible, true);
       assert.equal(sunClearsHourTicks(sun.left, side, 390, geo), true, side);
+      const rim = sun.left + 16;
+      const outer = side === 'right' ? geo.cx - (geo.radius + 6) : geo.cx + (geo.radius + 6);
+      assert.ok(Math.abs(rim - outer) < 2, `${side} sun rim ${rim} vs ${outer}`);
     }
+    const geo = verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 14 * 60 + 30 });
+    const edge = wedgeLabelPlacement({
+      geo,
+      side: 'right',
+      width: 390,
+      height: 700,
+      midMin: 16 * 60 + 45,
+      focused: false,
+      labelHeight: 48,
+    });
+    if (edge) {
+      assert.ok(edge.x >= 24 && edge.x <= 366);
+      assert.ok(edge.y >= 40 && edge.y <= 660);
+    }
+    assert.equal(overnightSleepLabelMinute(clockRenderSlots(ITEMS)), 180);
   });
 
   it('never duplicates empty-slot title or time range', () => {

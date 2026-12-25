@@ -21,7 +21,7 @@ export const SUN_SIZE_PX = 32;
 export const PHONE_OVERVIEW_CLOCK = 320;
 export const TABLET_PORTRAIT_CLOCK = 440;
 export const HOUR_TICK_NUDGE_PX = 6;
-export const HOUR_TICK_CLEARANCE_PX = 14;
+export const HOUR_TICK_CLEARANCE_PX = 22;
 export const HOUR_TICK_WIDTH_PX = 36;
 export const SLEEP_START_MIN = 22 * 60;
 export const SLEEP_END_MIN = 7 * 60;
@@ -569,17 +569,15 @@ export function verticalSunLayout(input: {
   if (!inVisibleDialWindow(nowMin, focusMin)) {
     return { left: 0, top: 0, visible: false };
   }
+  const rimRadius = geo.radius + FOCUS_POP_OUT_PX;
   const point = polarPoint(
     geo.cx,
     geo.cy,
-    geo.radius,
+    rimRadius,
     dialAngle(nowMin, geo.rotationDeg, side),
   );
   const half = SUN_SIZE_PX / 2;
-  const outer = poppedWedgeOuterX(geo, side);
-  const left = side === 'right'
-    ? Math.min(width - SUN_SIZE_PX - 4, outer + 52)
-    : Math.max(4, outer - 52 - SUN_SIZE_PX);
+  const left = point.x - half;
   const top = point.y - half;
   const height = input.height;
   if (height != null && (top < 0 || top + SUN_SIZE_PX > height)) {
@@ -588,12 +586,47 @@ export function verticalSunLayout(input: {
   const tickLeft = verticalHourTickLeft(side, width, geo);
   const tickRight = tickLeft + HOUR_TICK_WIDTH_PX;
   const sunRight = left + SUN_SIZE_PX;
-  const overlapsTickColumn = !(sunRight + 4 < tickLeft || left - 4 > tickRight);
-  if (overlapsTickColumn) {
-    const shifted = side === 'right' ? tickRight + 8 : tickLeft - SUN_SIZE_PX - 8;
-    return { left: shifted, top, visible: true };
+  if (left < 0 || left + SUN_SIZE_PX > width) {
+    return { left, top, visible: false };
   }
+  void tickLeft;
+  void tickRight;
+  void sunRight;
   return { left, top, visible: true };
+}
+
+export function wedgeLabelPlacement(input: {
+  geo: VerticalDialGeometry;
+  side: ClockSide;
+  width: number;
+  height: number;
+  midMin: number;
+  focused: boolean;
+  labelHeight: number;
+}): { x: number; y: number } | null {
+  const { geo, side, width, height, midMin, focused, labelHeight } = input;
+  const outer = geo.radius + (focused ? FOCUS_POP_OUT_PX : 0);
+  const band = (outer + geo.innerRadius) / 2;
+  const point = polarPoint(geo.cx, geo.cy, band, dialAngle(midMin, geo.rotationDeg, side));
+  const x = side === 'right' ? point.x + 8 : point.x - 8;
+  const y = point.y;
+  const topSafeY = 16;
+  const bottomSafeY = height - 16;
+  if (y < topSafeY + 24 || y > bottomSafeY - 24) return null;
+  if (x < 24 || x > width - 24) return null;
+  const dist = Math.hypot(x - geo.cx, y - geo.cy);
+  if (dist < geo.innerRadius || dist > outer) return null;
+  void labelHeight;
+  return { x, y };
+}
+
+export function overnightSleepLabelMinute(slots: readonly DaySlot[]): number | null {
+  const sleep = slots.filter((slot): slot is Extract<DaySlot, { kind: 'empty' }> => slot.kind === 'empty' && slot.sleep === true);
+  if (sleep.length === 0) return null;
+  const crossesMidnight = sleep.some(slot => slot.startMin >= SLEEP_START_MIN) && sleep.some(slot => slot.endMin <= SLEEP_END_MIN);
+  if (crossesMidnight) return 3 * 60;
+  const span = sleep[0];
+  return (span.startMin + span.endMin) / 2;
 }
 
 export function sunClearsHourTicks(
