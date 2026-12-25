@@ -303,6 +303,7 @@ export default function TodayDialBoard({
           {stage(true)}
           {mode === 'tabletStack' ? (
             <TodayTimelinePanel
+              fill={false}
               items={dialItems}
               nowMin={nowMin}
               selectedId={selectedId}

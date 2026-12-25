@@ -326,6 +326,12 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
     assert.equal(clock.includes('dayClockViewport(size, size)'), false);
     assert.ok(clock.includes('numberOfLines={1}') || board.includes('numberOfLines={1}'));
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    assert.equal(stage.includes('flex: 0'), false);
+    assert.ok(stage.includes('flexGrow: 0'));
+    assert.ok(stage.includes("flexBasis: 'auto'"));
+    assert.ok(clock.includes('markLabelCompact'));
+    assert.ok(clock.includes('compactClock ? 4 : 0'));
   });
 
   it('skips overnight gap-fill rows outside 07:00-22:00', () => {

@@ -173,11 +173,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   stageCompact: {
-    flex: 0,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
     justifyContent: 'flex-start',
     paddingTop: 4,
     paddingBottom: 8,
     width: '100%',
+    alignSelf: 'stretch',
   },
   statusRow: {
     flexDirection: 'row',

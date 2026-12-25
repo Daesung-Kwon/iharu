@@ -20,6 +20,7 @@ type Props = {
   onToggle: (id: string) => void;
   onAdd: () => void;
   onFill: (startMin: number) => void;
+  fill?: boolean;
 };
 
 export default function TodayTimelinePanel({
@@ -31,6 +32,7 @@ export default function TodayTimelinePanel({
   onToggle,
   onAdd,
   onFill,
+  fill = true,
 }: Props) {
   const { tokens } = useDesignTheme();
   const scrollRef = useRef<ScrollView>(null);
@@ -57,7 +59,7 @@ export default function TodayTimelinePanel({
   if (tail) rows.push({ type: 'gap', startMin: tail.startMin, endMin: tail.endMin });
 
   return (
-    <View style={styles.panel} testID="today-timeline-panel">
+    <View style={[styles.panel, !fill && styles.panelStacked]} testID="today-timeline-panel">
       <View style={styles.header}>
         <Text style={[styles.heading, { color: tokens.text.primary }]}>오늘 일정</Text>
         <Pressable
@@ -156,9 +158,17 @@ export default function TodayTimelinePanel({
 
 const styles = StyleSheet.create({
   panel: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     paddingHorizontal: 16,
     backgroundColor: '#FFFFFF',
+  },
+  panelStacked: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
   },
   header: {
     flexDirection: 'row',

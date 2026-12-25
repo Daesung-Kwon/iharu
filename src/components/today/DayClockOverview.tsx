@@ -88,7 +88,9 @@ export default function DayClockOverview({
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
-        const point = polarPoint(cx, cy, (radius + inner) / 2, minuteToAngleDeg(mid));
+        const compactClock = size <= 330;
+        const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
+        const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
         const focused = slot.item.id === focusId;
         const mode = dialLabelMode(slot.endMin - slot.startMin, focused || slot.endMin - slot.startMin > 30);
         const ink = categoryColor(slot.item.category).ink;
@@ -113,7 +115,14 @@ export default function DayClockOverview({
               />
             )}
             {mode === 'full' ? (
-              <Text style={[styles.markLabel, { color: tokens.text.primary }]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.markLabel,
+                  compactClock && styles.markLabelCompact,
+                  { color: tokens.text.primary },
+                ]}
+                numberOfLines={1}
+              >
                 {slot.item.name}
               </Text>
             ) : null}
@@ -156,6 +165,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  markLabelCompact: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   doneDot: {
     width: 20,
