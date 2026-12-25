@@ -32,20 +32,22 @@ export default function AppIconPicker({ selected, onSelect }: AppIconPickerProps
             onPress={() => onSelect(option.id)}
             style={styles.choice}
           >
-            <View
-              style={[
-                styles.previewWrap,
-                {
-                  borderColor: active ? APP_ICON_ACTIVE_BORDER : tokens.border.subtle,
-                  borderWidth: active ? 2 : 1,
-                },
-              ]}
-            >
-              <Image
-                source={PREVIEWS[option.id]}
-                style={styles.preview}
-                resizeMode="cover"
-              />
+            <View style={styles.previewFrame}>
+              <View
+                style={[
+                  styles.previewWrap,
+                  {
+                    borderColor: active ? APP_ICON_ACTIVE_BORDER : tokens.border.subtle,
+                    borderWidth: active ? 2 : 1,
+                  },
+                ]}
+              >
+                <Image
+                  source={PREVIEWS[option.id]}
+                  style={styles.preview}
+                  resizeMode="cover"
+                />
+              </View>
               {active ? (
                 <View style={styles.check} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   <IhIcon name="ih-check" size={16} color="#FFFFFF" />
@@ -71,6 +73,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  previewFrame: {
+    position: 'relative',
+    width: APP_ICON_PREVIEW_SIZE,
+    height: APP_ICON_PREVIEW_SIZE,
+  },
   previewWrap: {
     width: APP_ICON_PREVIEW_SIZE,
     height: APP_ICON_PREVIEW_SIZE,
@@ -85,11 +92,13 @@ const styles = StyleSheet.create({
   },
   check: {
     position: 'absolute',
-    right: 4,
-    bottom: 4,
+    right: -4,
+    bottom: -4,
     width: 20,
     height: 20,
     borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
     backgroundColor: APP_ICON_ACTIVE_BORDER,
     alignItems: 'center',
     justifyContent: 'center',
