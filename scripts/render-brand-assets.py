@@ -201,6 +201,11 @@ def main() -> None:
     )
     save_rgba(zero_alpha_rgb(adaptive, CREAM[:3]), ASSETS / "adaptive-icon.png")
 
+    adaptive_dark = rasterize(
+        sun_svg(body=ray, ray=body, ink=ink, background=None, scale=ADAPTIVE_SCALE)
+    )
+    save_rgba(zero_alpha_rgb(adaptive_dark, DARK_BG[:3]), ASSETS / "adaptive-icon-dark.png")
+
     splash = rasterize(sun_svg(body=body, ray=ray, ink=ink, background=None))
     save_rgba(zero_alpha_rgb(splash, CREAM[:3]), ASSETS / "splash-icon.png")
 

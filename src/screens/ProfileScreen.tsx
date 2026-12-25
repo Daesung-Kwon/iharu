@@ -60,6 +60,7 @@ import PrivacyModal from '../components/PrivacyModal';
 import LicenseModal from '../components/LicenseModal';
 import { THEME_OPTIONS } from '../constants/designTokens';
 import SettingsOptionChip from '../components/SettingsOptionChip';
+import AppIconPicker from '../components/AppIconPicker';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { SoftPopColors } from '../constants/theme';
 import { contentColumnStyle, getClayShadow, useLayout } from '../hooks/useLayout';
@@ -82,6 +83,13 @@ import { DEVICE_MOVE_COPY } from '../utils/deviceMove';
 import { decidePinStep, decideRestoreGate } from '../utils/pinFlow';
 import { lockReducer, lockView } from '../utils/lockState';
 import { useAppUpdateBlocker } from '../hooks/useAppUpdateBlocker';
+import {
+  getCurrentAppIcon,
+  setAppIcon,
+  type AppIconId,
+} from '../services/appIconService';
+import { appIconPickerMessage, nextAppIconAfterTap, planAppIconTap } from '../utils/appIconPicker';
+import { playSelectionTick } from '../utils/feedback';
 
 const LAST_BACKUP_KEY = '@settings.lastBackupAt';
 
@@ -182,6 +190,7 @@ export default function ProfileScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastAction, setToastAction] = useState<{ label: string; onPress: () => void } | undefined>();
+  const [appIcon, setAppIconId] = useState<AppIconId>('default');
   const showToast = (message: string, action?: { label: string; onPress: () => void }) => {
     setToastMessage(message);
     setToastAction(action);
@@ -206,6 +215,7 @@ export default function ProfileScreen() {
       }
       setLeadMinutes(await loadNotificationLeadMinutes());
       setLastBackupAt(await AsyncStorage.getItem(LAST_BACKUP_KEY));
+      setAppIconId(await getCurrentAppIcon());
     };
     loadSettings();
   }, []);
@@ -435,6 +445,18 @@ export default function ProfileScreen() {
         return;
       }
     }
+  };
+
+  const handleAppIconTap = async (id: AppIconId) => {
+    if (planAppIconTap(appIcon, id) === 'noop') return;
+    const result = await setAppIcon(id);
+    setAppIconId(nextAppIconAfterTap(appIcon, result));
+    if (result.ok && result.changed) {
+      playSelectionTick();
+      return;
+    }
+    const message = appIconPickerMessage(result);
+    if (message) showToast(message);
   };
 
   // 데이터 백업
@@ -937,6 +959,12 @@ export default function ProfileScreen() {
               </Pressable>
             );
           })}
+        </View>
+
+        {/* 앱 아이콘: 낮 해님 / 밤 해님 */}
+        <View style={[styles.section, isCompact && styles.sectionCompact]}>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>앱 아이콘</Text>
+          <AppIconPicker selected={appIcon} onSelect={(id) => { void handleAppIconTap(id); }} />
         </View>
 
         {/* 설정 잠금 섹션: 화면 전체에서 진입점 1개 */}
