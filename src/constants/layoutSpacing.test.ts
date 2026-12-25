@@ -94,7 +94,7 @@ test('E3 iPad portrait and landscape keep tablet tier and 24pt header-to-body on
   }
 
   const today = read('screens/TodayScreen.tsx');
-  assert.ok(today.includes('{ paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },'));
+  assert.ok(today.includes('TodayDialBoard'));
 
   const plan = read('screens/PlanScheduleScreen.tsx');
   assert.ok(plan.includes('marginTop: 8'));

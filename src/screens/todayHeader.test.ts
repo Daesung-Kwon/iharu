@@ -454,26 +454,15 @@ describe('today header wiring', () => {
     const hook = read('src/hooks/useCollapsingHeader.ts');
     const activity = read('src/screens/ActivitiesScreen.tsx');
     for (const token of [
-      'useCollapsingHeader',
-      'snapLayout: false',
-      'TODAY_ACCESSORY_FADE_AT',
-      'todayListPadding',
-      'todayScrollContentMinHeight',
-      'minHeight: contentMinHeight',
-      'onScrollEndDrag={collapse.onScrollEndDrag}',
-      'onMomentumScrollEnd={collapse.onMomentumScrollEnd}',
-      'ref={collapse.scrollRef}',
-      'scrollEndPadding',
-      'contentInsetAdjustmentBehavior="never"',
-      'TodayCollapsingHeader',
-      'columnMaxWidth={bodyColumn?.maxWidth}',
-      'todayWideColumnStyle()',
+      'TodayDialBoard',
+      'layoutTodayMode',
       'remainingFirst(sortedItems)',
-      'todayCompletionColor',
-      'BrandAccent.text',
+      'CelebrationModal',
+      '완료했어요',
     ]) {
-      assert.ok(screen.includes(token), token);
+      assert.ok(screen.includes(token) || read('src/components/today/TodayDialBoard.tsx').includes(token) || read('src/components/today/TodayFocusStage.tsx').includes(token), token);
     }
+    assert.equal(screen.includes('TodayCollapsingHeader'), false);
     assert.equal(activity.includes('fadeAt'), false);
     assert.equal(activity.includes('snapLayout'), false);
     // Activity keeps a fixed header; only Today collapses.
@@ -507,10 +496,9 @@ describe('today header wiring', () => {
     assert.match(hook, /snapLayout/);
     assert.match(hook, /fadeAt/);
     assert.match(hook, /collapseProgress/);
-    const nowElevation = Number(read('src/screens/TodayScreen.tsx').match(/currentActivityCard:[\s\S]*?elevation:\s*(\d+)/)?.[1]);
     const headerElevation = Number(bar.match(/HEADER_ELEVATION = (\d+)/)?.[1]);
-    assert.equal(nowElevation, 0);
     assert.equal(headerElevation, 0);
+    assert.equal(read('src/components/today/TodayDialBoard.tsx').includes('elevation:'), false);
   });
 
   it('locks the week strip and promise heights the stack is measured from', () => {

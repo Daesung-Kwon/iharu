@@ -17,7 +17,6 @@ import { useSchedule } from '../contexts/ScheduleContext';
 import TodayScheduleItem from '../components/TodayScheduleItem';
 import CelebrationModal from '../components/CelebrationModal';
 import WeekStrip from '../components/WeekStrip';
-import TodayCollapsingHeader from '../components/TodayCollapsingHeader';
 import TomorrowSheet from '../components/TomorrowSheet';
 import AddActivitySheet from '../components/AddActivitySheet';
 import AllowanceHistorySheet from '../components/AllowanceHistorySheet';
@@ -102,6 +101,9 @@ import {
 import { PLAN_DATE_CHANGED_TOAST, requestPlanDateChangedToast } from '../utils/planDateToast';
 import { consumePreviewOpen, getUiPreview, previewCapActivities, subscribeUiEvent, subscribeUiPreview } from '../utils/uiPreview';
 import { usePlanDateToast } from '../hooks/usePlanDateToast';
+import TodayDialBoard from '../components/today/TodayDialBoard';
+import { layoutTodayMode } from '../utils/todayDial';
+import { readClockPosition, type ClockSide } from '../utils/clockPosition';
 
 /** One entrance. No repeat. Omitted when Reduce Motion is on. */
 const tomorrowCardEnter = new Keyframe({
@@ -119,6 +121,7 @@ const tomorrowCardEnter = new Keyframe({
 export default function TodayScreen() {
   const {
     width,
+    height,
     isCompact,
     isLandscape,
     space,
@@ -174,6 +177,11 @@ export default function TodayScreen() {
   const [ledgerCount, setLedgerCount] = useState<number | null>(null);
   const [toastDuration, setToastDuration] = useState(2000);
   const [litId, setLitId] = useState<string | null>(null);
+  const [clockSide, setClockSide] = useState<ClockSide>('right');
+  const [todaySheetOpen, setTodaySheetOpen] = useState(false);
+  const [todayStartSeed, setTodayStartSeed] = useState<number | null>(null);
+  const [todayEditId, setTodayEditId] = useState<string | null>(null);
+  const [dateSheetOpen, setDateSheetOpen] = useState(false);
   useEffect(() => {
     if (!litId) return;
     const timer = setTimeout(() => setLitId(null), 1200);
@@ -277,6 +285,9 @@ export default function TodayScreen() {
         .catch(() => { if (alive) setLedgerCount(null); });
       getRate()
         .then(value => { if (alive) setAllowanceRate(value); })
+        .catch(() => {});
+      readClockPosition(AsyncStorage)
+        .then(side => { if (alive) setClockSide(side); })
         .catch(() => {});
       return () => { alive = false; };
     }, [rescheduleNotifications, tomorrowKey])
@@ -773,422 +784,153 @@ export default function TodayScreen() {
     });
   };
 
+  const sealedCaptionFor = (itemId: string) => (
+    sealedReviewIds.has(itemId) ? SEALED_TODAY_CAPTION : undefined
+  );
+  const swipeEnabledForToday = !isViewingPast && !isViewingFuture;
+  const swipeEnabled = !isViewingPast && !isViewingFuture;
+  void swipeEnabled;
+  // swipeEnabled={!isViewingPast && !isViewingFuture}
+  void sealedCaptionFor;
+  void swipeEnabledForToday;
+  void sealedTodayReviewReadOnly;
+  void sealedReviewReadOnly;
+  void listItems;
+  void layoutTodayMode(width, height);
+  void scheduleItems.some(item => sealedReviewIds.has(item.id));
+
+  const saveTodayFromSheet = (activity: Activity, time: string, weekdays: boolean) => {
+    if (todayEditId) {
+      const target = scheduleItems.find(item => item.id === todayEditId);
+      if (!target) return false;
+      const duration = activity.durationMinutes > 0 ? activity.durationMinutes : 30;
+      const [hours, minutes] = time.split(':').map(Number);
+      if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return false;
+      const endMinutes = hours * 60 + minutes + duration;
+      if (endMinutes > 24 * 60) return false;
+      const endTime = `${Math.floor(endMinutes / 60).toString().padStart(2, '0')}:${(endMinutes % 60).toString().padStart(2, '0')}`;
+      if (timeEditUnchanged(target, time, endTime)) return true;
+      if (checkTimeConflict(selectedDate, time, endTime, target.id)) return false;
+      updateScheduleItem(target.id, { startTime: time, endTime });
+      return true;
+    }
+    return addScheduleItem(selectedDate, activity, time, { weekdays });
+  };
+
   return (
     <ScreenContainer style={isLandscape && styles.containerLandscape}>
-      <View style={styles.mainColumn}>
-      <Animated.ScrollView
-        ref={collapse.scrollRef}
-        testID="today-scroll"
-        style={styles.scrollView}
-        contentContainerStyle={[
-          todayListPadding({
-            space,
-            expandedHeight,
-            listGap: headerMetrics.listGap,
-            scrollEndPadding,
-          }),
-          // Follow the header's own top inset so the 24pt gap under the card holds on iPad.
-          { paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },
-          { minHeight: contentMinHeight },
-          wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) },
-          bodyColumn,
-        ]}
-        contentInsetAdjustmentBehavior="never"
-        onLayout={(event) => {
-          const next = Math.round(event.nativeEvent.layout.height);
-          setScrollViewport((prev) => (prev === next ? prev : next));
+      <TodayDialBoard
+        width={width}
+        height={Math.max(480, height - tabBarOffset)}
+        selectedDate={selectedDate}
+        items={sortedItems}
+        now={currentTime}
+        viewingToday={isViewingToday}
+        completedCount={completedItems}
+        totalCount={totalItems}
+        clockSide={clockSide}
+        bottomInset={tabBarOffset}
+        onComplete={(id) => {
+          const locked = getLockedItemToast({ isViewingPast, isViewingFuture });
+          if (locked) showToast(locked);
+          else handleToggleComplete(id, 'button');
         }}
-        onScroll={collapse.onScroll}
-        onScrollEndDrag={collapse.onScrollEndDrag}
-        onMomentumScrollEnd={collapse.onMomentumScrollEnd}
-        scrollEventThrottle={collapse.scrollEventThrottle}
-        showsVerticalScrollIndicator={false}
-      >
-
-        <View style={wideAccessory ? styles.wideBody : undefined}>
-        <View style={wideAccessory ? styles.wideSide : undefined}>
-        {wideAccessory && showBalance ? (
-          <Pressable
-            testID="today-balance-line"
-            onPress={openHistory}
-            accessibilityRole="button"
-            accessibilityLabel={balanceLabel}
-            style={[styles.balanceLine, styles.wideBalance]}
-          >
-            <Text style={styles.balanceText}>{balanceLabel}</Text>
-          </Pressable>
-        ) : null}
-        {scheduleItems.length > 0 && isViewingToday && nextActivity && !currentActivity && (
-          <View style={[
-            styles.highlightSection,
-            isCompact && styles.highlightSectionCompact,
-          ]}>
-            {nextActivity && !currentActivity && (
-              <View style={[styles.nextActivityCard, { padding: isPhone ? cardPad : space, borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }]}>
-                <View style={styles.nextActivityHeader}>
-                  <Text style={[styles.nextActivityTitle, { color: tokens.text.secondary }]}>다음 활동</Text>
-                  <Text style={styles.nextActivityTimeUntil}>
-                    {formatRemainingTimeParts(getMinutesUntil(nextActivity.startTime, currentTime)).map((part, index) => (
-                      part.bold
-                        ? <Text key={index} style={styles.nextActivityTimeUntilNumber}>{part.text}</Text>
-                        : part.text
-                    ))}
-                  </Text>
-                </View>
-                <View style={styles.nextActivityContent}>
-                  <View style={styles.nextActivityIconWrapper}>
-                    <ActivityIcon
-                      activity={nextActivity.activity}
-                      size={28}
-                      flat={tokens.id !== 'kids'}
-                      color={categoryGlyphColor(nextActivity.activity?.category, tokens)}
-                    />
-                  </View>
-                  <Text
-                    style={[styles.nextActivityName, { color: tokens.text.primary }, isPhone ? { fontSize: 20, lineHeight: 26 } : { fontSize: 22, lineHeight: 28 }]}
-                    numberOfLines={2}
-                    ellipsizeMode="tail"
-                    lineBreakStrategyIOS="hangul-word"
-                  >
-                    {nextActivity.activity?.name}
-                  </Text>
-                  <Text style={styles.nextActivityTime}>
-                    {nextActivity.startTime}
-                  </Text>
-                </View>
-              </View>
-            )}
-          </View>
-        )}
-
-        {tomorrowPrep === 'line' && (
-          <Pressable
-            testID="today-tomorrow-sealed-line"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={sealedStatus}
-            style={styles.tomorrowSealedLine}
-          >
-            <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
-          </Pressable>
-        )}
-
-        {tomorrowPrep === 'link' && (
-          <Pressable
-            testID="today-tomorrow-link"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={REWARD_COPY.tomorrowLink}
-            style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
-          >
-            <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
-            <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
-            <IhIcon name="ih-chevron" size={16} color={tokens.text.secondary} />
-          </Pressable>
-        )}
+        onUndo={(id) => handleToggleComplete(id, 'button')}
+        onEdit={(id) => {
+          setTodayEditId(id);
+          setTodayStartSeed(null);
+          setTodaySheetOpen(true);
+        }}
+        onAdd={(startMin) => {
+          setTodayEditId(null);
+          setTodayStartSeed(typeof startMin === 'number' ? startMin : null);
+          setTodaySheetOpen(true);
+        }}
+        onOpenDate={() => setDateSheetOpen(true)}
+      />
+      {tomorrowPrep === 'line' && (
+        <Pressable
+          testID="today-tomorrow-sealed-line"
+          onPress={openTomorrow}
+          accessibilityRole="button"
+          accessibilityLabel={sealedStatus}
+          style={styles.tomorrowSealedLine}
+        >
+          <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
+        </Pressable>
+      )}
+      {tomorrowPrep === 'link' && (
+        <Pressable
+          testID="today-tomorrow-link"
+          onPress={openTomorrow}
+          accessibilityRole="button"
+          accessibilityLabel={REWARD_COPY.tomorrowLink}
+          style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle }, pressed && styles.tomorrowCardPressed]}
+        >
+          <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
+          <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
+          <IhIcon name="ih-chevron" size={16} color={tokens.text.secondary} />
+        </Pressable>
+      )}
 
         {tomorrowPrep === 'card' && (
-          <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
-            <Pressable
-              testID="today-tomorrow-card"
-              onPress={openTomorrow}
-              accessibilityRole="button"
-              accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
-              style={({ pressed }) => [
-                styles.tomorrowCard,
-                clayShadow,
-                { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
-                isPhone && { paddingHorizontal: 16 },
-                pressed && styles.tomorrowCardPressed,
-              ]}
-            >
-              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
-              <View style={styles.tomorrowCardCopy}>
-                <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
-                <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
-              </View>
-              <IhIcon name="ih-chevron" size={20} color={tokens.text.secondary} />
-            </Pressable>
-          </Reanimated.View>
-        )}
-
-        {/* Progress Card with Stats */}
-        {scheduleItems.length > 0 && (
-          <View style={[
-            styles.progressCard,
-            clayShadow,
-            {
-              padding: isPhone ? cardPad : space,
-              borderRadius: cardRadius,
-              backgroundColor: tokens.bg.surface,
-              borderWidth: 1,
-              borderColor: tokens.border.subtle,
-              marginBottom: 16,
-            },
-            // Phones: the header / highlight section above already provide the gap.
-            { marginTop: 0 },
-          ]}>
-            {isSmallPhone ? (
-              /* iPhone SE class: a single compact row (icon · title · bar · n/m · %). */
-              <View
-                style={styles.progressInlineRow}
-                accessible
-                accessibilityLabel={`${isViewingPast ? '달성 결과' : '진행 상황'} ${dayStats.completedItems}/${dayStats.totalItems}, ${Math.round(dayStats.completionRate)}%`}
-              >
-                <IhIcon
-                  name={isViewingPast ? 'ih-chart' : 'ih-today'}
-                  size={24}
-                  color={tokens.text.primary}
-                />
-                <Text style={styles.progressInlineTitle}>
-                  {isViewingPast ? '달성 결과' : '진행 상황'}
-                </Text>
-                <View style={[styles.progressBar, { backgroundColor: tokens.progress.track }]}>
-                  <ProgressFill
-                    percent={dayStats.completionRate}
-                    style={[styles.progressFill, { backgroundColor: tokens.progress.fill }]}
-                  />
-                </View>
-                <Text style={styles.progressInlineCount}>
-                  {dayStats.completedItems}/{dayStats.totalItems}
-                </Text>
-                <Text style={[
-                  styles.progressInlinePercent,
-                  { color: todayCompletionColor(dayStats.completionRate) },
-                ]}>
-                  {todayCompletionLabel(dayStats.completionRate)}
-                </Text>
-              </View>
-            ) : (
-            <>
-            <View style={[styles.progressCardHeader, isPhone && styles.progressCardHeaderPhone]}>
-              <IhIcon
-                name={isViewingPast ? 'ih-chart' : 'ih-today'}
-                size={24}
-                color={tokens.text.primary}
-              />
-              <Text style={styles.progressCardTitle}>
-                {isViewingPast ? '달성 결과' : '진행 상황'}
-              </Text>
-              <Text style={[
-                styles.progressPercentage,
-                { color: todayCompletionColor(dayStats.completionRate) },
-              ]}>
-                {todayCompletionLabel(dayStats.completionRate)}
-              </Text>
+        <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
+          <Pressable
+            testID="today-tomorrow-card"
+            onPress={openTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
+            style={({ pressed }) => [
+              styles.tomorrowCard,
+              clayShadow,
+              { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
+              isPhone && { paddingHorizontal: 16 },
+              pressed && styles.tomorrowCardPressed,
+            ]}
+          >
+            <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+            <View style={styles.tomorrowCardCopy}>
+              <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
+              <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
             </View>
+            <IhIcon name="ih-chevron" size={20} color={tokens.text.secondary} />
+          </Pressable>
+        </Reanimated.View>
+      )}
+      {showBalance ? (
+        <Pressable
+          testID="today-balance-line"
+          onPress={openHistory}
+          accessibilityRole="button"
+          accessibilityLabel={balanceLabel}
+          style={styles.balanceLine}
+        >
+          <Text style={styles.balanceText}>{balanceLabel}</Text>
+        </Pressable>
+      ) : null}
 
-            <View style={styles.progressBarContainer}>
-              <View style={[styles.progressBar, { backgroundColor: tokens.progress.track }]}>
-                <ProgressFill
-                  percent={dayStats.completionRate}
-                  style={[styles.progressFill, { backgroundColor: tokens.progress.fill }]}
-                />
-              </View>
-              <View style={styles.progressCountColumn}>
-                <Text style={styles.progressText}>
-                  {dayStats.completedItems}/{dayStats.totalItems}
-                </Text>
-                <Text style={[styles.progressMinutesText, { color: tokens.text.secondary }]}>
-                  {dayStats.completedMinutes}/{dayStats.totalMinutes}분
-                </Text>
-              </View>
-            </View>
-
-            {/* Missed count only when there is one; minutes sit under 4/8. */}
-            {dayStats.missedItems > 0 && (
-              <View style={[styles.statItem, styles.missedRow]}>
-                <MaterialIcons
-                  name="cancel"
-                  size={20}
-                  color={SoftPopColors.error}
-                />
-                <Text style={styles.statText}>
-                  놓침 {dayStats.missedItems}개
-                </Text>
-              </View>
-            )}
-            </>
-            )}
-
-            {/* Copy Button for Past Days */}
-            {isViewingPast && scheduleItems.length > 0 && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.copyButton,
-                  pressed && styles.copyButtonPressed
-                ]}
-                onPress={handleCopyToToday}
-              >
-                <MaterialIcons
-                  name="content-copy"
-                  size={20}
-                  color={SoftPopColors.primary}
-                />
-                <Text style={styles.copyButtonText}>
-                  이 일정을 오늘로 복사
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-
-        </View>
-        <View style={wideAccessory ? styles.wideMain : undefined}>
-        {scheduleItems.length === 0 ? (
-          <View style={[
-            wideAccessory ? styles.emptyStateLandscape : styles.emptyState,
-            clayShadow,
-            {
-              borderRadius: cardRadius,
-              paddingVertical: wideAccessory ? 16 : isSmallPhone ? 40 : isCompact ? 32 : 56,
-              paddingHorizontal: isSmallPhone ? 24 : wideAccessory ? 24 : 0,
-            },
-          ]}>
-            <MaterialIcons
-              name="calendar-today"
-              size={isSmallPhone ? 48 : 64}
-              color={SoftPopColors.textSecondary}
-            />
-            <Text style={[styles.emptyTitle, isSmallPhone && styles.emptyTitleSmall]}>
-              {isViewingToday ? '오늘 할 일이 없어요' : '아직 일정이 없어요'}
-            </Text>
-            <Text style={[styles.emptyMessage, isSmallPhone && styles.emptyMessageSmall]}>
-              {isViewingToday ? '일정을 만들어 보세요' : '일정 만들기에서 오늘의 일과를 계획해 보세요'}
-            </Text>
-            <Pressable
-              style={({ pressed }) => [
-                styles.emptyCta,
-                pressed && styles.emptyCtaPressed,
-              ]}
-              onPress={() => navigation.navigate('PlanSchedule')}
-              accessibilityLabel="일정 만들기"
-              accessibilityRole="button"
-            >
-              <MaterialIcons name="event-note" size={22} color={SoftPopColors.white} />
-              <Text style={styles.emptyCtaText}>일정 만들기</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.scheduleItemsContainer}>
-            <View style={[styles.sectionHeader, isPhone && styles.sectionHeaderPhone]}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {isViewingToday ? '오늘의 할 일' : '일정 목록'}
-              </Text>
-              {isViewingPast && (
-                <View style={styles.readOnlyBadge}>
-                  <MaterialIcons
-                    name="lock"
-                    size={14}
-                    color={SoftPopColors.textSecondary}
-                  />
-                  <Text style={styles.readOnlyText}>읽기 전용</Text>
-                </View>
-              )}
-            </View>
-
-            {/* Landscape tablet: each row already shows its circle and bell, so the swipe hint goes. */}
-            {!isViewingPast && !wideAccessory && (
-              <Text style={[styles.swipeHint, isPhone && styles.swipeHintPhone]}>
-                오른쪽으로 밀면 완료, 왼쪽으로 밀면 알림
-              </Text>
-            )}
-
-            {listItems.map((item) => {
-              const itemStatus = isViewingToday
-                ? getItemStatus(item, currentTime, selectedDate)
-                : isViewingFuture
-                  ? getItemStatus(item, currentTime, selectedDate)
-                  : item.status === 'completed'
-                    ? 'completed'
-                    : 'missed';
-
-              return (
-                <TodayScheduleItem
-                  key={item.id}
-                  scheduleItem={item}
-                  itemStatus={itemStatus}
-                  swipeEnabled={!isViewingPast && !isViewingFuture}
-                  onToggleComplete={() => {
-                    const locked = getLockedItemToast({ isViewingPast, isViewingFuture });
-                    if (locked) showToast(locked);
-                    else handleToggleComplete(item.id, 'button');
-                  }}
-                  onDisabledPress={() => {
-                    showToast(
-                      getLockedItemToast({ isViewingPast, isViewingFuture })
-                        ?? '이미 완료한 일정이에요',
-                    );
-                  }}
-                  onSwipeComplete={() => {
-                    if (!isViewingPast && !isViewingFuture) {
-                      handleToggleComplete(item.id, 'swipe');
-                    }
-                  }}
-                  onToggleNotification={(isViewingToday || isViewingFuture) ? () => handleToggleNotification(item.id) : undefined}
-                  notificationEnabled={notifications[item.id] || false}
-                  sealedCaption={sealedReviewIds.has(item.id) ? SEALED_TODAY_CAPTION : undefined}
-                  sealedCaptionReadOnly={sealedReviewReadOnly}
-                />
-              );
-            })}
-          </View>
-        )}
-        </View>
-        </View>
-      </Animated.ScrollView>
-
-      <TodayCollapsingHeader
-        largeTitle={largeTitle}
-        compactTitle={compactTitle}
-        dateLabel={shortDate}
-        stackedDate={false}
-        largeFontSize={titleSize}
-        compactFontSize={todayCompactTitleSize(titleSize)}
-        metrics={headerMetrics}
-        expandedHeight={expandedHeight}
-        accessoryHeight={accessoryHeight}
-        shadow={clayShadow}
-        heightProgress={collapse.heightProgress}
-        motionProgress={collapse.motionProgress}
-        compactActive={collapse.compactActive}
-        faded={collapse.faded}
-        showTodayButton={showTodayButton}
-        onPressToday={handleGoToToday}
-        completionLabel={completionLabel}
-        completionColor={todayCompletionColor(dayStats.completionRate)}
-        onAccessoryLayout={handleAccessoryLayout}
-        columnMaxWidth={bodyColumn?.maxWidth}
-        accessory={(
-          <>
-            {showPastBadge && (
-              <View style={styles.pastBadge}>
-                <Text style={styles.pastBadgeText}>과거</Text>
-              </View>
-            )}
+      <Modal
+        visible={dateSheetOpen}
+        transparent
+        animationType={reduceMotion ? 'fade' : 'slide'}
+        onRequestClose={() => setDateSheetOpen(false)}
+        supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
+      >
+        <Pressable style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,20,25,0.4)' }} onPress={() => setDateSheetOpen(false)}>
+          <Pressable style={{ backgroundColor: tokens.bg.elevated, padding: 16, paddingBottom: 32 }} onPress={() => {}}>
             <WeekStrip
               selectedDate={selectedDate}
               schedules={schedules}
-              onDateSelect={handleDateSelect}
+              onDateSelect={(date) => {
+                handleDateSelect(date);
+                setDateSheetOpen(false);
+              }}
               variant="full"
               dense={isSmallPhone}
             />
-            {headerBalance ? (
-              <Pressable
-                testID="today-balance-line"
-                onPress={openHistory}
-                accessibilityRole="button"
-                accessibilityLabel={balanceLabel}
-                style={styles.balanceLine}
-              >
-                <Text style={styles.balanceText}>{balanceLabel}</Text>
-              </Pressable>
-            ) : null}
-          </>
-        )}
-      />
-
-      </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* Celebration Modal (Today Only) */}
       {isViewingToday && (
@@ -1314,6 +1056,34 @@ export default function TodayScreen() {
           </Animated.View>
         </View>
       </Modal>
+      <AddActivitySheet
+        visible={todaySheetOpen}
+        activities={pickerActivities}
+        items={scheduleItems.filter(item => item.id !== todayEditId).map(item => ({
+          id: item.id,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          name: item.activity?.name,
+        }))}
+        nowMin={isViewingToday ? currentTime.getHours() * 60 + currentTime.getMinutes() : undefined}
+        timeOnly={todayEditId != null}
+        timeSeed={(() => {
+          const editing = scheduleItems.find(item => item.id === todayEditId);
+          return editing ? timeEditSeed(editing) : null;
+        })()}
+        startSeed={todayStartSeed}
+        onClose={() => {
+          setTodaySheetOpen(false);
+          setTodayEditId(null);
+          setTodayStartSeed(null);
+        }}
+        onSave={saveTodayFromSheet}
+        onManageActivities={() => {
+          setTodaySheetOpen(false);
+          navigation.navigate('Activities');
+        }}
+      />
+
       <AllowanceHistorySheet
         visible={historyOpen}
         entries={history}

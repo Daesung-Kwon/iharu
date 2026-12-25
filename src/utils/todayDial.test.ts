@@ -1,0 +1,286 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  CLOCK_SIDE_DEFAULT,
+  COMPACT_MAX_WIDTH,
+  DIAL_VISIBLE_HOURS,
+  EXPANDED_MIN_WIDTH,
+  FOCUS_LINE_RATIO,
+  MINUTES_PER_DAY,
+  PHONE_DIAL_RATIO,
+  PHONE_FOCUS_RATIO,
+  SHORT_ACTIVITY_MAX_MIN,
+  SNAP_NOW_THRESHOLD_MIN,
+  TABLET_CLOCK_RATIO,
+  TABLET_LIST_RATIO,
+  angleDegToMinute,
+  buildDaySlots,
+  countdownCopy,
+  deskFocusCopy,
+  dialHapticCrossed,
+  dialLabelMode,
+  dialRadiusForHeight,
+  emptySlotAt,
+  focusKindForSlot,
+  formatClock,
+  formatHourTick,
+  layoutTodayMode,
+  minuteToAngleDeg,
+  minutesToDegrees,
+  nextSlotAfter,
+  nowMinutes,
+  remainingCopy,
+  snapBackState,
+  sunClearancePx,
+  verticalDialGeometry,
+  type DialItem,
+} from './todayDial';
+import {
+  CLOCK_POSITION_KEY,
+  CLOCK_POSITION_OPTIONS,
+  isClockSide,
+  readClockPosition,
+  writeClockPosition,
+  type ClockPositionStorage,
+} from './clockPosition';
+
+class MemoryStorage implements ClockPositionStorage {
+  values = new Map<string, string>();
+  async getItem(key: string) { return this.values.get(key) ?? null; }
+  async setItem(key: string, value: string) { this.values.set(key, value); }
+}
+
+const ITEMS: DialItem[] = [
+  { id: 'math', name: '수학', startMin: 9 * 60, endMin: 10 * 60, status: 'completed', category: 'study' },
+  { id: 'tkd', name: '태권도', startMin: 10 * 60 + 30, endMin: 12 * 60, status: 'planned', category: 'exercise' },
+  { id: 'lunch', name: '점심', startMin: 12 * 60, endMin: 13 * 60, status: 'planned', category: 'meal' },
+  { id: 'read', name: '독서', startMin: 14 * 60, endMin: 15 * 60, status: 'planned', category: 'reading' },
+  { id: 'play', name: '자유놀이', startMin: 16 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'play' },
+  { id: 'short', name: '간식', startMin: 17 * 60 + 30, endMin: 18 * 60, status: 'planned', category: 'meal' },
+];
+
+describe('1:1 angle and minute mapping', () => {
+  it('maps one minute to a quarter degree and noon to the top', () => {
+    assert.equal(minutesToDegrees(1), 0.25);
+    assert.equal(minutesToDegrees(60), 15);
+    assert.equal(minutesToDegrees(MINUTES_PER_DAY), 360);
+    assert.equal(minuteToAngleDeg(12 * 60), 0);
+    assert.equal(minuteToAngleDeg(18 * 60), 90);
+    assert.equal(minuteToAngleDeg(0), 180);
+    assert.equal(minuteToAngleDeg(6 * 60), 270);
+  });
+
+  it('round-trips every hour through angle and back', () => {
+    for (let hour = 0; hour < 24; hour += 1) {
+      const minute = hour * 60;
+      assert.equal(angleDegToMinute(minuteToAngleDeg(minute)), minute);
+    }
+    assert.equal(angleDegToMinute(minuteToAngleDeg(11 * 60 + 10)), 11 * 60 + 10);
+  });
+});
+
+describe('vertical dial geometry', () => {
+  it('shows about five hours at 1:1 scale and parks the focal line near 45.5%', () => {
+    assert.equal(DIAL_VISIBLE_HOURS, 5);
+    assert.equal(FOCUS_LINE_RATIO, 0.455);
+    const radius = dialRadiusForHeight(700);
+    const visibleArc = radius * minutesToDegrees(DIAL_VISIBLE_HOURS * 60) * Math.PI / 180;
+    assert.ok(Math.abs(visibleArc - 700) < 1, String(visibleArc));
+  });
+
+  it('bleeds the outer arc past the right edge in the default right-handed layout', () => {
+    const geo = verticalDialGeometry({
+      width: 390,
+      height: 700,
+      side: 'right',
+    });
+    assert.equal(PHONE_FOCUS_RATIO, 0.62);
+    assert.equal(PHONE_DIAL_RATIO, 0.38);
+    assert.ok(geo.cx + geo.radius > 390, 'outer arc bleeds past the right edge');
+    assert.ok(geo.focalX < geo.cx, 'focal point sits on the inner left of the wheel');
+    assert.equal(Math.round(geo.focalY), Math.round(700 * FOCUS_LINE_RATIO));
+    assert.equal(geo.labelSide, 'left');
+  });
+
+  it('mirrors the arc to the left edge while keeping focus copy left-aligned', () => {
+    const geo = verticalDialGeometry({
+      width: 390,
+      height: 700,
+      side: 'left',
+    });
+    assert.ok(geo.cx - geo.radius < 0, 'outer arc bleeds past the left edge');
+    assert.ok(geo.focalX > geo.cx, 'focal point sits on the inner right of the wheel');
+    assert.equal(geo.labelSide, 'right');
+    assert.equal(geo.focusAlign, 'left');
+    assert.equal(geo.pillSide, 'left');
+  });
+});
+
+describe('four focus states', () => {
+  const now = 11 * 60 + 10;
+
+  it('marks the current activity as now', () => {
+    const slot = buildDaySlots(ITEMS).find(s => s.kind === 'item' && s.item.id === 'tkd');
+    assert.ok(slot);
+    assert.equal(focusKindForSlot(slot, now, true), 'now');
+    assert.equal(remainingCopy(12 * 60, now), '50분 남음');
+  });
+
+  it('marks a later activity as future when the dial is scrolled ahead', () => {
+    const slot = buildDaySlots(ITEMS).find(s => s.kind === 'item' && s.item.id === 'read');
+    assert.ok(slot);
+    assert.equal(focusKindForSlot(slot, now, true), 'future');
+    assert.equal(countdownCopy(14 * 60, now), '2시간 50분 뒤 시작');
+  });
+
+  it('marks a finished or missed activity as past', () => {
+    const done = buildDaySlots(ITEMS).find(s => s.kind === 'item' && s.item.id === 'math');
+    assert.ok(done);
+    assert.equal(focusKindForSlot(done, now, true), 'past');
+    const missed: DialItem = { id: 'late', name: '숙제', startMin: 8 * 60, endMin: 9 * 60, status: 'planned', category: 'study' };
+    const missedSlot = buildDaySlots([missed, ...ITEMS]).find(s => s.kind === 'item' && s.item.id === 'late');
+    assert.ok(missedSlot);
+    assert.equal(focusKindForSlot(missedSlot, now, true), 'past');
+  });
+
+  it('marks a gap as an empty slot', () => {
+    const gap = emptySlotAt(ITEMS, 13 * 60 + 20);
+    assert.ok(gap);
+    assert.equal(gap.kind, 'empty');
+    assert.equal(gap.startMin, 13 * 60);
+    assert.equal(gap.endMin, 14 * 60);
+    assert.equal(focusKindForSlot(gap, now, true), 'empty');
+  });
+});
+
+describe('snap-back pill', () => {
+  it('hides while the focal minute is still now', () => {
+    const snap = snapBackState(11 * 60 + 10, 11 * 60 + 10);
+    assert.equal(snap.visible, false);
+    assert.equal(snap.direction, null);
+    assert.equal(snap.label, '');
+  });
+
+  it('points up when viewing a future time and down when viewing the past', () => {
+    const future = snapBackState(14 * 60, 11 * 60 + 10);
+    assert.equal(future.visible, true);
+    assert.equal(future.direction, 'up');
+    assert.equal(future.label, '↑ 지금 11:10');
+    const past = snapBackState(9 * 60, 11 * 60 + 10);
+    assert.equal(past.visible, true);
+    assert.equal(past.direction, 'down');
+    assert.equal(past.label, '↓ 지금 11:10');
+  });
+
+  it('treats a one-minute drift as still now', () => {
+    assert.equal(SNAP_NOW_THRESHOLD_MIN, 1);
+    assert.equal(snapBackState(11 * 60 + 11, 11 * 60 + 10).visible, false);
+  });
+});
+
+describe('short activity icon-only rule', () => {
+  it('hides the label for unfocused activities of 30 minutes or less', () => {
+    assert.equal(SHORT_ACTIVITY_MAX_MIN, 30);
+    assert.equal(dialLabelMode(30, false), 'icon');
+    assert.equal(dialLabelMode(20, false), 'icon');
+    assert.equal(dialLabelMode(30, true), 'full');
+    assert.equal(dialLabelMode(90, false), 'full');
+  });
+});
+
+describe('clock position preference', () => {
+  it('defaults to the right and persists left or right', async () => {
+    assert.equal(CLOCK_SIDE_DEFAULT, 'right');
+    assert.equal(CLOCK_POSITION_KEY, '@iharu.clockPosition');
+    assert.deepEqual(CLOCK_POSITION_OPTIONS.map(o => o.label), ['오른쪽 (기본)', '왼쪽']);
+    const store = new MemoryStorage();
+    assert.equal(await readClockPosition(store), 'right');
+    await writeClockPosition(store, 'left');
+    assert.equal(await readClockPosition(store), 'left');
+    await writeClockPosition(store, 'right');
+    assert.equal(await readClockPosition(store), 'right');
+    assert.equal(isClockSide('원판'), false);
+    store.values.set(CLOCK_POSITION_KEY, 'nope');
+    assert.equal(await readClockPosition(store), 'right');
+  });
+});
+
+describe('phone vs tablet layout mode', () => {
+  it('uses the vertical dial on compact windows and split clock on wide landscape', () => {
+    assert.equal(COMPACT_MAX_WIDTH, 600);
+    assert.equal(EXPANDED_MIN_WIDTH, 840);
+    assert.equal(layoutTodayMode(390, 844), 'phone');
+    assert.equal(layoutTodayMode(599, 900), 'phone');
+    assert.equal(layoutTodayMode(820, 1180), 'tabletStack');
+    assert.equal(layoutTodayMode(1180, 820), 'tabletSplit');
+    assert.equal(layoutTodayMode(744, 1133), 'tabletStack');
+    assert.equal(layoutTodayMode(1133, 744), 'tabletSplit');
+    assert.equal(TABLET_CLOCK_RATIO, 0.55);
+    assert.equal(TABLET_LIST_RATIO, 0.45);
+  });
+});
+
+describe('copy, slots, haptics, sun clearance', () => {
+  it('formats clock labels and hour ticks in Korean', () => {
+    assert.equal(formatClock(11 * 60 + 10), '11:10');
+    assert.equal(formatHourTick(9), '9시');
+    assert.equal(formatHourTick(0), '0시');
+    assert.equal(nowMinutes(new Date(2026, 11, 25, 11, 10)), 11 * 60 + 10);
+  });
+
+  it('finds the next activity after the focused slot', () => {
+    const next = nextSlotAfter(ITEMS, 12 * 60);
+    assert.ok(next);
+    assert.equal(next.name, '점심');
+    const afterLunch = nextSlotAfter(ITEMS, 13 * 60);
+    assert.ok(afterLunch);
+    assert.equal(afterLunch.name, '독서');
+  });
+
+  it('fires a tick when the dial crosses a 30-minute mark or a block edge', () => {
+    assert.equal(dialHapticCrossed(11 * 60 + 10, 11 * 60 + 20, ITEMS), false);
+    assert.equal(dialHapticCrossed(11 * 60 + 20, 11 * 60 + 30, ITEMS), true);
+    assert.equal(dialHapticCrossed(11 * 60 + 50, 12 * 60, ITEMS), true);
+  });
+
+  it('keeps 4 to 6 pt of air around the sun rays', () => {
+    assert.ok(sunClearancePx() >= 4 && sunClearancePx() <= 6);
+  });
+
+  it('builds desk-focus copy from the current activity', () => {
+    const copy = deskFocusCopy(ITEMS, 11 * 60 + 10);
+    assert.equal(copy.title, '지금 태권도');
+    assert.equal(copy.range, '10:30 ~ 12:00');
+    assert.equal(copy.remaining, '50분 남음');
+  });
+});
+
+describe('today dial wiring', () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
+
+  it('Today screen mounts the redesigned dial layouts and keeps celebration', () => {
+    const today = read('src/screens/TodayScreen.tsx');
+    assert.ok(today.includes('TodayDialBoard'));
+    assert.ok(today.includes('layoutTodayMode'));
+    assert.ok(today.includes('<CelebrationModal'));
+    assert.ok(today.includes('완료했어요'));
+    assert.equal(today.includes('expo-keep-awake'), false);
+  });
+
+  it('settings exposes 시계 위치 without calling it 원판', () => {
+    const profile = read('src/screens/ProfileScreen.tsx');
+    assert.ok(profile.includes('시계 위치'));
+    assert.ok(profile.includes('오른쪽 (기본)'));
+    assert.ok(profile.includes('왼쪽'));
+    assert.equal(profile.includes('원판'), false);
+  });
+
+  it('vertical dial keeps labels horizontal and uses guarded haptics', () => {
+    const dial = read('src/components/today/VerticalRotatingDial.tsx');
+    assert.ok(dial.includes('playSelectionTick'));
+    assert.equal(dial.includes('rotate('), false);
+    assert.ok(dial.includes('dialHapticCrossed'));
+  });
+});

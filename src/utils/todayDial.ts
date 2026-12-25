@@ -1,0 +1,383 @@
+/**
+ * Pure geometry and focus rules for the Today vertical dial, 24-hour clock,
+ * and tablet split / desk-focus layouts. No React Native imports.
+ */
+
+import type { ClockSide } from './clockPosition';
+import { toMinutes } from './timelineLayout';
+
+export type { ClockSide };
+
+export const MINUTES_PER_DAY = 24 * 60;
+export const DIAL_VISIBLE_HOURS = 5;
+export const FOCUS_LINE_RATIO = 0.455;
+export const SHORT_ACTIVITY_MAX_MIN = 30;
+export const SNAP_NOW_THRESHOLD_MIN = 1;
+export const PHONE_FOCUS_RATIO = 0.62;
+export const PHONE_DIAL_RATIO = 0.38;
+export const TABLET_CLOCK_RATIO = 0.55;
+export const TABLET_LIST_RATIO = 0.45;
+export const COMPACT_MAX_WIDTH = 600;
+export const EXPANDED_MIN_WIDTH = 840;
+export const CLOCK_SIDE_DEFAULT: ClockSide = 'right';
+export const SUN_CLEARANCE_PX = 6;
+export const EMPTY_SLICE_FILL = '#F4F6F7';
+export const REST_SLICE_FILL = '#E8EEF2';
+
+export type TodayLayoutMode = 'phone' | 'tabletStack' | 'tabletSplit';
+export type FocusKind = 'now' | 'future' | 'past' | 'empty';
+export type SnapDirection = 'up' | 'down';
+export type DialLabelMode = 'icon' | 'full';
+
+export type DialItem = {
+  id: string;
+  name: string;
+  startMin: number;
+  endMin: number;
+  status: string;
+  category?: string;
+  startTime?: string;
+  endTime?: string;
+};
+
+export type DaySlot =
+  | { kind: 'item'; startMin: number; endMin: number; item: DialItem }
+  | { kind: 'empty'; startMin: number; endMin: number };
+
+export type SnapBackState = {
+  visible: boolean;
+  direction: SnapDirection | null;
+  label: string;
+};
+
+export type VerticalDialGeometry = {
+  cx: number;
+  cy: number;
+  radius: number;
+  innerRadius: number;
+  focalX: number;
+  focalY: number;
+  labelSide: 'left' | 'right';
+  focusAlign: 'left';
+  pillSide: ClockSide;
+  rotationDeg: number;
+};
+
+export function clampMinute(minute: number): number {
+  if (!Number.isFinite(minute)) return 0;
+  const wrapped = minute % MINUTES_PER_DAY;
+  return wrapped < 0 ? wrapped + MINUTES_PER_DAY : wrapped;
+}
+
+export function nowMinutes(date: Date): number {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+export function formatClock(minute: number): string {
+  const m = Math.round(clampMinute(minute));
+  const hh = Math.floor(m / 60);
+  const mm = m % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function formatHourTick(hour: number): string {
+  const h = ((Math.round(hour) % 24) + 24) % 24;
+  return `${h}시`;
+}
+
+export function formatRangeLabel(startMin: number, endMin: number): string {
+  return `${formatClock(startMin)} ~ ${formatClock(endMin)}`;
+}
+
+/** Clockwise degrees from 12:00 at the top. Noon is 0°, midnight is 180°. */
+export function minuteToAngleDeg(minute: number): number {
+  const m = clampMinute(minute);
+  const angle = ((m - 12 * 60) / MINUTES_PER_DAY) * 360;
+  if (angle === -180) return 180;
+  if (angle < 0) return angle + 360;
+  return angle;
+}
+
+export function angleDegToMinute(angle: number): number {
+  const a = ((angle % 360) + 360) % 360;
+  return Math.round((a / 360) * MINUTES_PER_DAY + 12 * 60) % MINUTES_PER_DAY;
+}
+
+export function minutesToDegrees(minutes: number): number {
+  return minutes * (360 / MINUTES_PER_DAY);
+}
+
+export function dialRadiusForHeight(height: number, visibleHours = DIAL_VISIBLE_HOURS): number {
+  const h = Number.isFinite(height) && height > 0 ? height : 1;
+  const visibleDeg = visibleHours * 15;
+  return h / (visibleDeg * Math.PI / 180);
+}
+
+export function layoutTodayMode(width: number, height: number): TodayLayoutMode {
+  if (!Number.isFinite(width) || width < COMPACT_MAX_WIDTH) return 'phone';
+  if (width >= EXPANDED_MIN_WIDTH && width > height) return 'tabletSplit';
+  return 'tabletStack';
+}
+
+export function dialLabelMode(durationMin: number, focused: boolean): DialLabelMode {
+  if (focused) return 'full';
+  if (durationMin <= SHORT_ACTIVITY_MAX_MIN) return 'icon';
+  return 'full';
+}
+
+export function sunClearancePx(): number {
+  return SUN_CLEARANCE_PX;
+}
+
+export function remainingCopy(endMin: number, nowMin: number): string {
+  const left = Math.max(0, Math.round(endMin - nowMin));
+  const hours = Math.floor(left / 60);
+  const mins = left % 60;
+  if (hours > 0 && mins > 0) return `${hours}시간 ${mins}분 남음`;
+  if (hours > 0) return `${hours}시간 남음`;
+  return `${mins}분 남음`;
+}
+
+export function countdownCopy(startMin: number, nowMin: number): string {
+  const wait = Math.max(0, Math.round(startMin - nowMin));
+  const hours = Math.floor(wait / 60);
+  const mins = wait % 60;
+  if (hours > 0 && mins > 0) return `${hours}시간 ${mins}분 뒤 시작`;
+  if (hours > 0) return `${hours}시간 뒤 시작`;
+  return `${mins}분 뒤 시작`;
+}
+
+export function snapBackState(
+  focusMin: number,
+  nowMin: number,
+  threshold = SNAP_NOW_THRESHOLD_MIN,
+): SnapBackState {
+  const focus = clampMinute(focusMin);
+  const now = clampMinute(nowMin);
+  let delta = focus - now;
+  if (delta > MINUTES_PER_DAY / 2) delta -= MINUTES_PER_DAY;
+  if (delta < -MINUTES_PER_DAY / 2) delta += MINUTES_PER_DAY;
+  if (Math.abs(delta) <= threshold) {
+    return { visible: false, direction: null, label: '' };
+  }
+  const clock = formatClock(now);
+  if (delta > 0) return { visible: true, direction: 'up', label: `↑ 지금 ${clock}` };
+  return { visible: true, direction: 'down', label: `↓ 지금 ${clock}` };
+}
+
+export function sortDialItems(items: readonly DialItem[]): DialItem[] {
+  return [...items].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+}
+
+export function itemFromSchedule(item: {
+  id: string;
+  startTime: string;
+  endTime: string;
+  status: string;
+  activity?: { name?: string; category?: string } | null;
+}): DialItem {
+  return {
+    id: item.id,
+    name: item.activity?.name ?? '일정',
+    startMin: toMinutes(item.startTime),
+    endMin: toMinutes(item.endTime),
+    status: item.status,
+    category: item.activity?.category,
+    startTime: item.startTime,
+    endTime: item.endTime,
+  };
+}
+
+export function buildDaySlots(items: readonly DialItem[]): DaySlot[] {
+  const sorted = sortDialItems(items).filter(item => item.endMin > item.startMin);
+  const slots: DaySlot[] = [];
+  let cursor = 0;
+  for (const item of sorted) {
+    const start = Math.max(0, item.startMin);
+    const end = Math.min(MINUTES_PER_DAY, item.endMin);
+    if (start > cursor) slots.push({ kind: 'empty', startMin: cursor, endMin: start });
+    if (end > start) slots.push({ kind: 'item', startMin: start, endMin: end, item });
+    cursor = Math.max(cursor, end);
+  }
+  if (cursor < MINUTES_PER_DAY) slots.push({ kind: 'empty', startMin: cursor, endMin: MINUTES_PER_DAY });
+  return slots;
+}
+
+export function slotAtMinute(items: readonly DialItem[], minute: number): DaySlot {
+  const m = clampMinute(minute);
+  const slots = buildDaySlots(items);
+  return slots.find(slot => m >= slot.startMin && m < slot.endMin)
+    ?? slots[slots.length - 1]
+    ?? { kind: 'empty', startMin: 0, endMin: MINUTES_PER_DAY };
+}
+
+export function emptySlotAt(items: readonly DialItem[], minute: number): Extract<DaySlot, { kind: 'empty' }> | null {
+  const slot = slotAtMinute(items, minute);
+  return slot.kind === 'empty' ? slot : null;
+}
+
+export function focusKindForSlot(slot: DaySlot, nowMin: number, viewingToday: boolean): FocusKind {
+  if (slot.kind === 'empty') return 'empty';
+  if (!viewingToday) {
+    return slot.item.status === 'completed' ? 'past' : 'future';
+  }
+  const now = clampMinute(nowMin);
+  if (now >= slot.startMin && now < slot.endMin && slot.item.status !== 'completed') return 'now';
+  if (slot.endMin <= now || slot.item.status === 'completed') return 'past';
+  return 'future';
+}
+
+export function nextSlotAfter(items: readonly DialItem[], minute: number): DialItem | null {
+  const m = clampMinute(minute);
+  return sortDialItems(items).find(item => item.startMin >= m) ?? null;
+}
+
+export function currentDialItem(items: readonly DialItem[], nowMin: number): DialItem | null {
+  const now = clampMinute(nowMin);
+  return sortDialItems(items).find(item => now >= item.startMin && now < item.endMin && item.status !== 'completed') ?? null;
+}
+
+export function deskFocusCopy(items: readonly DialItem[], nowMin: number): {
+  title: string;
+  range: string;
+  remaining: string;
+  item: DialItem | null;
+} {
+  const current = currentDialItem(items, nowMin);
+  if (current) {
+    return {
+      title: `지금 ${current.name}`,
+      range: formatRangeLabel(current.startMin, current.endMin),
+      remaining: remainingCopy(current.endMin, nowMin),
+      item: current,
+    };
+  }
+  const next = nextSlotAfter(items, nowMin);
+  if (next) {
+    return {
+      title: next.name,
+      range: formatRangeLabel(next.startMin, next.endMin),
+      remaining: countdownCopy(next.startMin, nowMin),
+      item: next,
+    };
+  }
+  return { title: '빈 시간', range: formatRangeLabel(nowMin, MINUTES_PER_DAY), remaining: '', item: null };
+}
+
+export function dialHapticCrossed(prevMin: number, nextMin: number, items: readonly DialItem[]): boolean {
+  const a = clampMinute(prevMin);
+  const b = clampMinute(nextMin);
+  if (a === b) return false;
+  if (Math.floor(a / 30) !== Math.floor(b / 30)) return true;
+  for (const item of items) {
+    if ((a < item.startMin && b >= item.startMin) || (a >= item.startMin && b < item.startMin)) return true;
+    if ((a < item.endMin && b >= item.endMin) || (a >= item.endMin && b < item.endMin)) return true;
+  }
+  return false;
+}
+
+export function verticalDialGeometry(input: {
+  width: number;
+  height: number;
+  side: ClockSide;
+  focusMin?: number;
+}): VerticalDialGeometry {
+  const width = Number.isFinite(input.width) ? input.width : 390;
+  const height = Number.isFinite(input.height) ? input.height : 700;
+  const radius = dialRadiusForHeight(height);
+  const innerRadius = radius * 0.74;
+  const focalY = height * FOCUS_LINE_RATIO;
+  const side = input.side === 'left' ? 'left' : 'right';
+  const dialStart = width * PHONE_FOCUS_RATIO;
+  const cx = side === 'right' ? dialStart + radius : width * PHONE_DIAL_RATIO - radius;
+  const focalX = side === 'right' ? cx - radius : cx + radius;
+  const focusMin = input.focusMin ?? 12 * 60;
+  const targetAngle = side === 'right' ? 270 : 90;
+  const rotationDeg = targetAngle - minuteToAngleDeg(focusMin);
+  return {
+    cx,
+    cy: focalY,
+    radius,
+    innerRadius,
+    focalX,
+    focalY,
+    labelSide: side === 'right' ? 'left' : 'right',
+    focusAlign: 'left',
+    pillSide: side,
+    rotationDeg,
+  };
+}
+
+export function polarPoint(
+  cx: number,
+  cy: number,
+  radius: number,
+  angleFromTopClockwise: number,
+): { x: number; y: number } {
+  const rad = ((angleFromTopClockwise - 90) * Math.PI) / 180;
+  return {
+    x: cx + radius * Math.cos(rad),
+    y: cy + radius * Math.sin(rad),
+  };
+}
+
+export function donutSlicePath(
+  cx: number,
+  cy: number,
+  rOuter: number,
+  rInner: number,
+  startAngle: number,
+  endAngle: number,
+): string {
+  let sweep = endAngle - startAngle;
+  while (sweep <= 0) sweep += 360;
+  const large = sweep > 180 ? 1 : 0;
+  const o1 = polarPoint(cx, cy, rOuter, startAngle);
+  const o2 = polarPoint(cx, cy, rOuter, startAngle + sweep);
+  const i2 = polarPoint(cx, cy, rInner, startAngle + sweep);
+  const i1 = polarPoint(cx, cy, rInner, startAngle);
+  return [
+    `M ${o1.x} ${o1.y}`,
+    `A ${rOuter} ${rOuter} 0 ${large} 1 ${o2.x} ${o2.y}`,
+    `L ${i2.x} ${i2.y}`,
+    `A ${rInner} ${rInner} 0 ${large} 0 ${i1.x} ${i1.y}`,
+    'Z',
+  ].join(' ');
+}
+
+export function dialAngle(minute: number, rotationDeg: number): number {
+  return minuteToAngleDeg(minute) + rotationDeg;
+}
+
+export function sliceFill(category: string | undefined, tile: string, restFill = REST_SLICE_FILL): string {
+  if (category === 'rest') return restFill;
+  return tile;
+}
+
+export function progressRatio(startMin: number, endMin: number, nowMin: number): number {
+  const span = endMin - startMin;
+  if (span <= 0) return 0;
+  return Math.max(0, Math.min(1, (nowMin - startMin) / span));
+}
+
+export function completionCountLabel(done: number, total: number): string {
+  return `${done}/${total} 완료`;
+}
+
+export function dateHeaderLabel(date: Date): string {
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const week = ['일', '월', '화', '수', '목', '금', '토'][date.getDay()] ?? '';
+  return `${month}월 ${day}일 ${week}요일`;
+}
+
+export function gapFillSlots(items: readonly DialItem[]): { startMin: number; endMin: number }[] {
+  return buildDaySlots(items)
+    .filter((slot): slot is Extract<DaySlot, { kind: 'empty' }> => slot.kind === 'empty')
+    .filter(slot => slot.endMin - slot.startMin >= 10)
+    .map(slot => ({ startMin: slot.startMin, endMin: slot.endMin }));
+}
+
+export function focusMinuteForSlot(slot: DaySlot): number {
+  return Math.round((slot.startMin + slot.endMin) / 2);
+}
