@@ -20,6 +20,7 @@ type Props = {
   nowMin: number;
   nextItem: DialItem | null;
   viewingToday: boolean;
+  compact?: boolean;
   onComplete: () => void;
   onUndo: () => void;
   onEdit: () => void;
@@ -32,6 +33,7 @@ export default function TodayFocusStage({
   nowMin,
   nextItem,
   viewingToday,
+  compact = false,
   onComplete,
   onUndo,
   onEdit,
@@ -66,7 +68,7 @@ export default function TodayFocusStage({
     : 0;
 
   return (
-    <View style={styles.stage} testID="today-focus-stage">
+    <View style={[styles.stage, compact && styles.stageCompact]} testID="today-focus-stage">
       <View style={styles.statusRow}>
         <View style={[styles.iconTile, { backgroundColor: tile }]}>
           {item ? (
@@ -169,6 +171,13 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 8,
     backgroundColor: '#FFFFFF',
+  },
+  stageCompact: {
+    flex: 0,
+    justifyContent: 'flex-start',
+    paddingTop: 4,
+    paddingBottom: 8,
+    width: '100%',
   },
   statusRow: {
     flexDirection: 'row',

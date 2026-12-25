@@ -18,6 +18,9 @@ export const DAY_LIST_START_MIN = 7 * 60;
 export const DAY_LIST_END_MIN = 22 * 60;
 export const DAY_CLOCK_LABEL_PAD = 28;
 export const SUN_SIZE_PX = 32;
+export const PHONE_OVERVIEW_CLOCK = 320;
+export const TABLET_PORTRAIT_CLOCK = 440;
+export const HOUR_TICK_NUDGE_PX = 6;
 export const SHORT_ACTIVITY_MAX_MIN = 30;
 export const SNAP_NOW_THRESHOLD_MIN = 1;
 export const PHONE_FOCUS_RATIO = 0.62;
@@ -437,7 +440,16 @@ export function verticalDialMinuteY(
 }
 
 export function verticalHourTickLeft(side: ClockSide, width: number): number {
-  return side === 'right' ? width * PHONE_FOCUS_RATIO + 8 : 8;
+  return side === 'right'
+    ? width * PHONE_FOCUS_RATIO + 8 - HOUR_TICK_NUDGE_PX
+    : Math.max(2, 8 - HOUR_TICK_NUDGE_PX);
+}
+
+export function overviewClockSize(mode: TodayLayoutMode, width: number): number {
+  if (mode === 'tabletStack') {
+    return Math.min(TABLET_PORTRAIT_CLOCK, Math.max(420, width - 64));
+  }
+  return Math.min(PHONE_OVERVIEW_CLOCK, Math.max(310, width - 48));
 }
 
 export function slotArcAngles(
@@ -464,6 +476,7 @@ export function verticalSunLayout(input: {
   focusMin: number;
   side: ClockSide;
   width: number;
+  height?: number;
 }): { left: number; top: number; visible: boolean } {
   const { geo, nowMin, focusMin, side, width } = input;
   if (!inVisibleDialWindow(nowMin, focusMin)) {
@@ -479,7 +492,12 @@ export function verticalSunLayout(input: {
   const left = side === 'right'
     ? Math.max(width * PHONE_FOCUS_RATIO + 4, Math.min(point.x - half, width - SUN_SIZE_PX - 4))
     : Math.min(width * PHONE_DIAL_RATIO - SUN_SIZE_PX - 4, Math.max(4, point.x - half));
-  return { left, top: point.y - half, visible: true };
+  const top = point.y - half;
+  const height = input.height;
+  if (height != null && (top < 0 || top + SUN_SIZE_PX > height)) {
+    return { left, top, visible: false };
+  }
+  return { left, top, visible: true };
 }
 
 export function dayClockViewport(columnWidth: number, columnHeight: number): {

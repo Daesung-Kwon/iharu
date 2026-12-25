@@ -56,7 +56,7 @@ export default function VerticalRotatingDial({
   const startFocus = useRef(focusMin);
   const lastHaptic = useRef(focusMin);
   const pxPerMin = Math.max(1, (geo.radius * Math.PI) / 180 * 0.25);
-  const sun = verticalSunLayout({ geo, nowMin, focusMin, side, width });
+  const sun = verticalSunLayout({ geo, nowMin, focusMin, side, width, height });
 
   const pan = useRef(
     PanResponder.create({
@@ -181,7 +181,7 @@ export default function VerticalRotatingDial({
 
 const styles = StyleSheet.create({
   host: {
-    overflow: 'visible',
+    overflow: 'hidden',
     backgroundColor: 'transparent',
   },
   hour: {

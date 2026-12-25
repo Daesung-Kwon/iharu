@@ -11,7 +11,6 @@ import {
   dialLabelMode,
   donutSlicePath,
   formatHourTick,
-  dayClockViewport,
   minuteToAngleDeg,
   polarPoint,
   sliceFill,
@@ -41,10 +40,9 @@ export default function DayClockOverview({
   onPressItem,
 }: Props) {
   const { tokens } = useDesignTheme();
-  const view = dayClockViewport(size, size);
   const cx = size / 2;
   const cy = size / 2;
-  const radius = Math.min(view.radius, size * 0.34);
+  const radius = size * 0.38;
   const inner = radius * 0.62;
   const slots = useMemo(() => buildDaySlots(items), [items]);
   const sun = polarPoint(cx, cy, radius + sunClearancePx() + 10, minuteToAngleDeg(nowMin));
@@ -129,7 +127,7 @@ export default function DayClockOverview({
         </View>
       ) : null}
 
-      <View pointerEvents="box-none" style={[styles.center, { width: inner * 1.6, height: inner * 1.6, left: cx - inner * 0.8, top: cy - inner * 0.8 }]}>
+      <View pointerEvents="box-none" style={[styles.center, { width: inner * 1.85, height: inner * 1.85, left: cx - inner * 0.925, top: cy - inner * 0.925, paddingHorizontal: 8 }]}>
         {center}
       </View>
     </View>

@@ -14,6 +14,7 @@ import {
   focusMinuteForSlot,
   itemFromSchedule,
   layoutTodayMode,
+  overviewClockSize,
   nextSlotAfter,
   nowMinutes,
   slotAtMinute,
@@ -152,13 +153,14 @@ export default function TodayDialBoard({
     </View>
   );
 
-  const stage = (
+  const stage = (compact = false) => (
     <TodayFocusStage
       slot={slot}
       kind={kind}
       nowMin={nowMin}
       nextItem={nextItem}
       viewingToday={viewingToday}
+      compact={compact}
       onComplete={() => focusedItem && onComplete(focusedItem.id)}
       onUndo={() => focusedItem && onUndo(focusedItem.id)}
       onEdit={() => focusedItem && onEdit(focusedItem.id)}
@@ -212,7 +214,11 @@ export default function TodayDialBoard({
               }}
               center={(
                 <View style={styles.splitCenter}>
-                  <Text style={[styles.splitNow, { color: tokens.text.primary }]}>
+                  <Text
+                    style={[styles.splitNow, { color: tokens.text.primary }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
                     {current ? `지금 ${current.name}` : '빈 시간'}
                   </Text>
                   {current ? (
@@ -264,13 +270,14 @@ export default function TodayDialBoard({
   const bodyHeight = Math.max(320, height - 120 - bottomInset);
 
   if (mode === 'tabletStack' || overview) {
-    const clockSize = mode === 'tabletStack'
-      ? Math.min(width - 64, bodyHeight * 0.42, 420)
-      : Math.min(width - 48, bodyHeight * 0.62);
+    const clockSize = overviewClockSize(mode === 'tabletStack' ? 'tabletStack' : 'phone', width);
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
-        <ScrollView contentContainerStyle={styles.stack} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={[styles.stack, mode === 'tabletStack' && styles.stackTight]}
+          showsVerticalScrollIndicator={false}
+        >
           <DayClockOverview
             size={clockSize}
             items={dialItems}
@@ -283,13 +290,17 @@ export default function TodayDialBoard({
             }}
             center={(
               <View style={styles.splitCenter}>
-                <Text style={[styles.splitNow, { color: tokens.text.primary }]}>
+                <Text
+                  style={[styles.splitNow, { color: tokens.text.primary }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
                   {current ? `지금 ${current.name}` : (focusedItem?.name ?? '빈 시간')}
                 </Text>
               </View>
             )}
           />
-          {stage}
+          {stage(true)}
           {mode === 'tabletStack' ? (
             <TodayTimelinePanel
               items={dialItems}
@@ -335,7 +346,7 @@ export default function TodayDialBoard({
           pointerEvents="box-none"
           style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}
         >
-          {stage}
+          {stage()}
         </View>
         <View style={styles.dialAbs} pointerEvents="box-none">
           <VerticalRotatingDial
@@ -387,6 +398,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    zIndex: 5,
+    backgroundColor: '#FFFFFF',
   },
   headerActions: {
     flexDirection: 'row',
@@ -431,7 +444,7 @@ const styles = StyleSheet.create({
   },
   phoneBody: {
     flexDirection: 'row',
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   focusCol: {
     zIndex: 2,
@@ -521,7 +534,11 @@ const styles = StyleSheet.create({
   },
   stack: {
     alignItems: 'center',
-    paddingBottom: 24,
-    gap: 16,
+    paddingBottom: 16,
+    gap: 12,
+  },
+  stackTight: {
+    gap: 8,
+    paddingTop: 4,
   },
 });

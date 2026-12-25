@@ -40,8 +40,12 @@ import {
   verticalDialVisibleSlots,
   dayClockCardinalLabelsFit,
   dayClockViewport,
+  overviewClockSize,
   timelineGapFillSlots,
+  verticalHourTickLeft,
   DIAL_VISIBLE_HALF_MIN,
+  PHONE_OVERVIEW_CLOCK,
+  TABLET_PORTRAIT_CLOCK,
   type DialItem,
 } from './todayDial';
 import {
@@ -306,6 +310,22 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     const rightLabel = view.size / 2 + view.labelRadius + 18;
     assert.ok(leftLabel >= 0, String(leftLabel));
     assert.ok(rightLabel <= view.size, String(rightLabel));
+  });
+
+  it('restores overview clock diameters and keeps hour ticks off the popped wedge', () => {
+    assert.equal(PHONE_OVERVIEW_CLOCK, 320);
+    assert.equal(TABLET_PORTRAIT_CLOCK, 440);
+    assert.equal(overviewClockSize('phone', 390), 320);
+    assert.ok(overviewClockSize('phone', 390) >= 310 && overviewClockSize('phone', 390) <= 330);
+    assert.equal(overviewClockSize('tabletStack', 834), 440);
+    assert.ok(overviewClockSize('tabletStack', 834) >= 420 && overviewClockSize('tabletStack', 834) <= 460);
+    assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 2);
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes("overflow: 'hidden'"));
+    assert.ok(board.includes('overviewClockSize'));
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.equal(clock.includes('dayClockViewport(size, size)'), false);
+    assert.ok(clock.includes('numberOfLines={1}') || board.includes('numberOfLines={1}'));
   });
 
   it('skips overnight gap-fill rows outside 07:00-22:00', () => {
