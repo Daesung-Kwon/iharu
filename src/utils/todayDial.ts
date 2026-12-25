@@ -21,6 +21,12 @@ export const SUN_SIZE_PX = 32;
 export const PHONE_OVERVIEW_CLOCK = 320;
 export const TABLET_PORTRAIT_CLOCK = 440;
 export const HOUR_TICK_NUDGE_PX = 6;
+export const HOUR_TICK_CLEARANCE_PX = 14;
+export const HOUR_TICK_WIDTH_PX = 36;
+export const SLEEP_START_MIN = 22 * 60;
+export const SLEEP_END_MIN = 7 * 60;
+export const SLEEP_SLICE_FILL = '#E8ECF2';
+export const SLEEP_LABEL = '🌙 수면';
 export const SHORT_ACTIVITY_MAX_MIN = 30;
 export const SNAP_NOW_THRESHOLD_MIN = 1;
 export const PHONE_FOCUS_RATIO = 0.62;
@@ -52,7 +58,7 @@ export type DialItem = {
 
 export type DaySlot =
   | { kind: 'item'; startMin: number; endMin: number; item: DialItem }
-  | { kind: 'empty'; startMin: number; endMin: number };
+  | { kind: 'empty'; startMin: number; endMin: number; sleep?: boolean };
 
 export type SnapBackState = {
   visible: boolean;
@@ -298,8 +304,14 @@ export function verticalDialGeometry(input: {
   const innerRadius = radius * 0.74;
   const focalY = height * FOCUS_LINE_RATIO;
   const side = input.side === 'left' ? 'left' : 'right';
-  const dialStart = width * PHONE_FOCUS_RATIO;
-  const cx = side === 'right' ? dialStart + radius : width * PHONE_DIAL_RATIO - radius;
+  const popped = radius + FOCUS_POP_OUT_PX + 2;
+  const tickLeft = side === 'right'
+    ? width * PHONE_FOCUS_RATIO + 4
+    : Math.max(4, width * PHONE_DIAL_RATIO - 4 - HOUR_TICK_WIDTH_PX);
+  const poppedOuter = side === 'right'
+    ? tickLeft + HOUR_TICK_WIDTH_PX + HOUR_TICK_CLEARANCE_PX
+    : tickLeft - HOUR_TICK_CLEARANCE_PX;
+  const cx = side === 'right' ? poppedOuter + popped : poppedOuter - popped;
   const focalX = side === 'right' ? cx - radius : cx + radius;
   const focusMin = input.focusMin ?? 12 * 60;
   const targetAngle = side === 'right' ? 270 : 90;
@@ -439,10 +451,85 @@ export function verticalDialMinuteY(
   return polarPoint(geo.cx, geo.cy, geo.radius, dialAngle(minute, geo.rotationDeg, side)).y;
 }
 
-export function verticalHourTickLeft(side: ClockSide, width: number): number {
+export function verticalHourTickLeft(side: ClockSide, width: number, _geo?: VerticalDialGeometry): number {
   return side === 'right'
-    ? width * PHONE_FOCUS_RATIO + 8 - HOUR_TICK_NUDGE_PX
-    : Math.max(2, 8 - HOUR_TICK_NUDGE_PX);
+    ? width * PHONE_FOCUS_RATIO + 4
+    : Math.max(4, width * PHONE_DIAL_RATIO - 4 - HOUR_TICK_WIDTH_PX);
+}
+
+export function poppedWedgeOuterX(geo: VerticalDialGeometry, side: ClockSide): number {
+  const popped = geo.radius + FOCUS_POP_OUT_PX + 2;
+  return side === 'right' ? geo.cx - popped : geo.cx + popped;
+}
+
+export function hourTickClearsPoppedWedge(
+  side: ClockSide,
+  width: number,
+  geo: VerticalDialGeometry,
+): boolean {
+  const tickLeft = verticalHourTickLeft(side, width, geo);
+  const tickRight = tickLeft + HOUR_TICK_WIDTH_PX;
+  const outer = poppedWedgeOuterX(geo, side);
+  if (side === 'right') return outer - tickRight >= HOUR_TICK_CLEARANCE_PX - 0.5;
+  return tickLeft - outer >= HOUR_TICK_CLEARANCE_PX - 0.5;
+}
+
+export function dialLabelFitsInView(y: number, height: number, labelHeight: number, pad = 16): boolean {
+  return y - labelHeight / 2 >= pad && y + labelHeight / 2 <= height - pad;
+}
+
+export function emptyDurationCopy(startMin: number, endMin: number): string {
+  const span = Math.max(0, Math.round(endMin - startMin));
+  const hours = Math.floor(span / 60);
+  const mins = span % 60;
+  if (hours > 0 && mins > 0) return `${hours}시간 ${mins}분 비어 있어요`;
+  if (hours > 0) return `${hours}시간 비어 있어요`;
+  return `${mins}분 비어 있어요`;
+}
+
+export function emptySlotFocusModel(slot: Extract<DaySlot, { kind: 'empty' }>): {
+  status: string;
+  title: string;
+  range: string;
+  detail: string;
+} {
+  return {
+    status: '비어 있는 시간',
+    title: '빈 시간',
+    range: formatRangeLabel(slot.startMin, slot.endMin),
+    detail: emptyDurationCopy(slot.startMin, slot.endMin),
+  };
+}
+
+export function isSleepMinute(minute: number): boolean {
+  const m = clampMinute(minute);
+  return m >= SLEEP_START_MIN || m < SLEEP_END_MIN;
+}
+
+export function clockRenderSlots(items: readonly DialItem[]): DaySlot[] {
+  const slots: DaySlot[] = [];
+  for (const slot of buildDaySlots(items)) {
+    if (slot.kind === 'item') {
+      slots.push(slot);
+      continue;
+    }
+    const cuts = [slot.startMin, slot.endMin];
+    if (slot.startMin < SLEEP_END_MIN && slot.endMin > SLEEP_END_MIN) cuts.push(SLEEP_END_MIN);
+    if (slot.startMin < SLEEP_START_MIN && slot.endMin > SLEEP_START_MIN) cuts.push(SLEEP_START_MIN);
+    const points = [...new Set(cuts)].sort((a, b) => a - b);
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const startMin = points[i];
+      const endMin = points[i + 1];
+      if (endMin <= startMin) continue;
+      slots.push({
+        kind: 'empty',
+        startMin,
+        endMin,
+        sleep: isSleepMinute(startMin) && isSleepMinute(Math.max(startMin, endMin - 1)),
+      });
+    }
+  }
+  return slots;
 }
 
 export function overviewClockSize(mode: TodayLayoutMode, width: number): number {
@@ -485,19 +572,40 @@ export function verticalSunLayout(input: {
   const point = polarPoint(
     geo.cx,
     geo.cy,
-    geo.radius + SUN_CLEARANCE_PX + 10,
+    geo.radius,
     dialAngle(nowMin, geo.rotationDeg, side),
   );
   const half = SUN_SIZE_PX / 2;
+  const outer = poppedWedgeOuterX(geo, side);
   const left = side === 'right'
-    ? Math.max(width * PHONE_FOCUS_RATIO + 4, Math.min(point.x - half, width - SUN_SIZE_PX - 4))
-    : Math.min(width * PHONE_DIAL_RATIO - SUN_SIZE_PX - 4, Math.max(4, point.x - half));
+    ? Math.min(width - SUN_SIZE_PX - 4, outer + 52)
+    : Math.max(4, outer - 52 - SUN_SIZE_PX);
   const top = point.y - half;
   const height = input.height;
   if (height != null && (top < 0 || top + SUN_SIZE_PX > height)) {
     return { left, top, visible: false };
   }
+  const tickLeft = verticalHourTickLeft(side, width, geo);
+  const tickRight = tickLeft + HOUR_TICK_WIDTH_PX;
+  const sunRight = left + SUN_SIZE_PX;
+  const overlapsTickColumn = !(sunRight + 4 < tickLeft || left - 4 > tickRight);
+  if (overlapsTickColumn) {
+    const shifted = side === 'right' ? tickRight + 8 : tickLeft - SUN_SIZE_PX - 8;
+    return { left: shifted, top, visible: true };
+  }
   return { left, top, visible: true };
+}
+
+export function sunClearsHourTicks(
+  sunLeft: number,
+  side: ClockSide,
+  width: number,
+  geo: VerticalDialGeometry,
+): boolean {
+  const tickLeft = verticalHourTickLeft(side, width, geo);
+  const tickRight = tickLeft + HOUR_TICK_WIDTH_PX;
+  const sunRight = sunLeft + SUN_SIZE_PX;
+  return sunRight + 2 <= tickLeft || sunLeft >= tickRight + 2;
 }
 
 export function dayClockViewport(columnWidth: number, columnHeight: number): {

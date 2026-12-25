@@ -10,6 +10,7 @@ import {
   FOCUS_POP_OUT_PX,
   clampMinute,
   dialHapticCrossed,
+  dialLabelFitsInView,
   dialLabelMode,
   dialAngle,
   donutSlicePath,
@@ -79,6 +80,7 @@ export default function VerticalRotatingDial({
 
   return (
     <View style={[styles.host, { width, height }]} {...pan.panHandlers} testID="today-vertical-dial">
+      <View pointerEvents="none" style={styles.topPad} />
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         {slots.map((slot) => {
           const arc = slotArcAngles(slot.startMin, slot.endMin, geo.rotationDeg, side);
@@ -115,7 +117,7 @@ export default function VerticalRotatingDial({
               styles.hour,
               {
                 top: point.y - 8,
-                left: verticalHourTickLeft(side, width),
+                left: verticalHourTickLeft(side, width, geo),
                 color: tokens.text.muted,
                 zIndex: 3,
               },
@@ -137,8 +139,9 @@ export default function VerticalRotatingDial({
           (geo.radius + geo.innerRadius) / 2 + (focused ? FOCUS_POP_OUT_PX : 0),
           angle,
         );
-        if (point.y < 0 || point.y > height) return null;
         const mode = dialLabelMode(slot.item.endMin - slot.item.startMin, focused);
+        const labelH = mode === 'full' ? 48 : 28;
+        if (!dialLabelFitsInView(point.y, height, labelH)) return null;
         const ink = categoryColor(slot.item.category).ink;
         const left = side === 'right'
           ? Math.max(width * 0.68, Math.min(point.x - 28, width - 76))
@@ -181,8 +184,17 @@ export default function VerticalRotatingDial({
 
 const styles = StyleSheet.create({
   host: {
-    overflow: 'hidden',
+    overflow: 'visible',
     backgroundColor: 'transparent',
+  },
+  topPad: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 16,
+    backgroundColor: '#FFFFFF',
+    zIndex: 6,
   },
   hour: {
     position: 'absolute',

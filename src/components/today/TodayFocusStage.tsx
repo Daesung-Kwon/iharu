@@ -7,6 +7,7 @@ import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
 import {
   countdownCopy,
+  emptySlotFocusModel,
   formatRangeLabel,
   remainingCopy,
   type DaySlot,
@@ -51,17 +52,18 @@ export default function TodayFocusStage({
       ? '예정된 일정'
       : kind === 'past'
         ? (completed ? '완료한 일정' : '지난 일정')
-        : '빈 시간';
+        : '비어 있는 시간';
 
-  const title = item?.name ?? '빈 시간';
-  const range = formatRangeLabel(slot.startMin, slot.endMin);
+  const emptyCopy = slot.kind === 'empty' ? emptySlotFocusModel(slot) : null;
+  const title = item?.name ?? emptyCopy?.title ?? '빈 시간';
+  const range = emptyCopy?.range ?? formatRangeLabel(slot.startMin, slot.endMin);
   const detail = kind === 'now' && item
     ? remainingCopy(item.endMin, nowMin)
     : kind === 'future' && item
       ? countdownCopy(item.startMin, nowMin)
       : kind === 'past' && item
         ? (completed ? '완료했어요' : '아직 완료하지 않았어요')
-        : range;
+        : (emptyCopy?.detail ?? range);
 
   const progress = kind === 'now' && item && item.endMin > item.startMin
     ? Math.max(0, Math.min(100, ((nowMin - item.startMin) / (item.endMin - item.startMin)) * 100))

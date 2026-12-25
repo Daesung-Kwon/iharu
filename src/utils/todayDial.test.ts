@@ -41,8 +41,12 @@ import {
   dayClockCardinalLabelsFit,
   dayClockViewport,
   overviewClockSize,
+  emptySlotFocusModel,
+  hourTickClearsPoppedWedge,
+  sunClearsHourTicks,
   timelineGapFillSlots,
   verticalHourTickLeft,
+  verticalSunLayout,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -319,7 +323,7 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.ok(overviewClockSize('phone', 390) >= 310 && overviewClockSize('phone', 390) <= 330);
     assert.equal(overviewClockSize('tabletStack', 834), 440);
     assert.ok(overviewClockSize('tabletStack', 834) >= 420 && overviewClockSize('tabletStack', 834) <= 460);
-    assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 2);
+    assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overflow: 'hidden'"));
     assert.ok(board.includes('overviewClockSize'));
@@ -339,6 +343,44 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.equal(gaps.some(gap => gap.startMin < 7 * 60), false);
     assert.equal(gaps.some(gap => gap.endMin > 22 * 60), false);
     assert.equal(gaps.some(gap => gap.startMin === 0 && gap.endMin === 9 * 60), false);
+  });
+});
+
+describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
+  it('keeps hour ticks outside the popped wedge and sun off the tick column', () => {
+    for (const side of ['right', 'left'] as const) {
+      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: 11 * 60 + 10 });
+      assert.equal(hourTickClearsPoppedWedge(side, 390, geo), true, side);
+      const sun = verticalSunLayout({
+        geo,
+        nowMin: 11 * 60 + 10,
+        focusMin: 11 * 60 + 10,
+        side,
+        width: 390,
+        height: 700,
+      });
+      assert.equal(sun.visible, true);
+      assert.equal(sunClearsHourTicks(sun.left, side, 390, geo), true, side);
+    }
+  });
+
+  it('never duplicates empty-slot title or time range', () => {
+    const model = emptySlotFocusModel({ kind: 'empty', startMin: 13 * 60, endMin: 14 * 60 });
+    assert.equal(model.status, '비어 있는 시간');
+    assert.equal(model.title, '빈 시간');
+    assert.equal(model.range, '13:00 ~ 14:00');
+    assert.equal(model.detail, '1시간 비어 있어요');
+    assert.notEqual(model.title, model.range);
+    assert.notEqual(model.detail, model.range);
+    assert.notEqual(model.status, model.title);
+  });
+
+  it('iPad portrait puts the CTA in the clock and drops the duplicate focus block and add button', () => {
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes("mode === 'tabletStack' && current"));
+    assert.ok(board.includes("mode === 'tabletStack' ? null : stage(true)"));
+    assert.ok(board.includes("mode === 'tabletStack' ? null : ("));
+    assert.ok(board.includes('+ 일정 추가') || readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8').includes('+ 일정 추가'));
   });
 });
 

@@ -7,7 +7,9 @@ import { categoryColor, categoryTileColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import {
   MINUTES_PER_DAY,
-  buildDaySlots,
+  SLEEP_LABEL,
+  SLEEP_SLICE_FILL,
+  clockRenderSlots,
   dialLabelMode,
   donutSlicePath,
   formatHourTick,
@@ -44,7 +46,7 @@ export default function DayClockOverview({
   const cy = size / 2;
   const radius = size * 0.38;
   const inner = radius * 0.62;
-  const slots = useMemo(() => buildDaySlots(items), [items]);
+  const slots = useMemo(() => clockRenderSlots(items), [items]);
   const sun = polarPoint(cx, cy, radius + sunClearancePx() + 10, minuteToAngleDeg(nowMin));
 
   return (
@@ -54,7 +56,7 @@ export default function DayClockOverview({
           const start = minuteToAngleDeg(slot.startMin);
           const sweep = ((slot.endMin - slot.startMin) / MINUTES_PER_DAY) * 360;
           const fill = slot.kind === 'empty'
-            ? '#F4F6F7'
+            ? (slot.sleep ? SLEEP_SLICE_FILL : '#F4F6F7')
             : sliceFill(
               slot.item.category,
               categoryTileColor(slot.item.category, tokens) ?? categoryColor(slot.item.category).tile,
@@ -86,6 +88,18 @@ export default function DayClockOverview({
       })}
 
       {slots.map((slot) => {
+        if (slot.kind === 'empty' && slot.sleep && slot.endMin - slot.startMin >= 60) {
+          const mid = (slot.startMin + slot.endMin) / 2;
+          const point = polarPoint(cx, cy, (radius + inner) / 2, minuteToAngleDeg(mid > 24 * 60 ? mid - 24 * 60 : mid));
+          return (
+            <Text
+              key={`sleep-${slot.startMin}`}
+              style={[styles.sleepLabel, { left: point.x - 28, top: point.y - 8, color: tokens.text.secondary }]}
+            >
+              {SLEEP_LABEL}
+            </Text>
+          );
+        }
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
         const compactClock = size <= 330;
@@ -169,6 +183,14 @@ const styles = StyleSheet.create({
   markLabelCompact: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  sleepLabel: {
+    position: 'absolute',
+    width: 56,
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '600',
   },
   doneDot: {
     width: 20,

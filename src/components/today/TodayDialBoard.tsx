@@ -297,10 +297,25 @@ export default function TodayDialBoard({
                 >
                   {current ? `지금 ${current.name}` : (focusedItem?.name ?? '빈 시간')}
                 </Text>
+                {mode === 'tabletStack' && current ? (
+                  <Text style={[styles.splitRemain, { color: tokens.text.secondary }]}>
+                    {`${Math.max(0, current.endMin - nowMin)}분 남음`}
+                  </Text>
+                ) : null}
+                {mode === 'tabletStack' && current && current.status !== 'completed' ? (
+                  <Pressable
+                    onPress={() => onComplete(current.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="완료했어요"
+                    style={[styles.splitCta, { backgroundColor: tokens.action.primary }]}
+                  >
+                    <Text style={[styles.splitCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
+                  </Pressable>
+                ) : null}
               </View>
             )}
           />
-          {stage(true)}
+          {mode === 'tabletStack' ? null : stage(true)}
           {mode === 'tabletStack' ? (
             <TodayTimelinePanel
               fill={false}
@@ -324,6 +339,7 @@ export default function TodayDialBoard({
             />
           ) : null}
         </ScrollView>
+        {mode === 'tabletStack' ? null : (
         <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }]}>
           <Pressable
             onPress={() => onAdd()}
@@ -334,6 +350,7 @@ export default function TodayDialBoard({
             <Text style={[styles.addPillText, { color: tokens.text.primary }]}>+ 일정</Text>
           </Pressable>
         </View>
+        )}
       </View>
     );
   }
@@ -446,6 +463,7 @@ const styles = StyleSheet.create({
   phoneBody: {
     flexDirection: 'row',
     overflow: 'hidden',
+    paddingTop: 8,
   },
   focusCol: {
     zIndex: 2,
