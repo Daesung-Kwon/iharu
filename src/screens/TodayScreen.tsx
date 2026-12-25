@@ -847,8 +847,10 @@ export default function TodayScreen() {
           setTodaySheetOpen(true);
         }}
         onOpenDate={() => setDateSheetOpen(true)}
+        tomorrowLabel={tomorrowPrep === 'hidden' ? null : (tomorrowPrep === 'line' ? sealedStatus : REWARD_COPY.tomorrowLink)}
+        onTomorrow={openTomorrow}
       />
-      {tomorrowPrep === 'line' && (
+      {!(isLandscape && !isPhone) && tomorrowPrep === 'line' && (
         <Pressable
           testID="today-tomorrow-sealed-line"
           onPress={openTomorrow}
@@ -859,7 +861,7 @@ export default function TodayScreen() {
           <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
         </Pressable>
       )}
-      {tomorrowPrep === 'link' && (
+      {!(isLandscape && !isPhone) && tomorrowPrep === 'link' && (
         <Pressable
           testID="today-tomorrow-link"
           onPress={openTomorrow}
@@ -873,7 +875,7 @@ export default function TodayScreen() {
         </Pressable>
       )}
 
-        {tomorrowPrep === 'card' && (
+        {!(isLandscape && !isPhone) && tomorrowPrep === 'card' && (
         <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
           <Pressable
             testID="today-tomorrow-card"
@@ -1327,7 +1329,7 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   containerLandscape: {
-    flexDirection: 'row',
+    flexDirection: 'column',
   },
   wideAccessoryRow: {
     flexDirection: 'row',

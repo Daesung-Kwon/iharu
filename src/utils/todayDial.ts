@@ -10,7 +10,14 @@ export type { ClockSide };
 
 export const MINUTES_PER_DAY = 24 * 60;
 export const DIAL_VISIBLE_HOURS = 5;
+export const DIAL_VISIBLE_HALF_HOURS = 3.5;
+export const DIAL_VISIBLE_HALF_MIN = DIAL_VISIBLE_HALF_HOURS * 60;
 export const FOCUS_LINE_RATIO = 0.455;
+export const FOCUS_POP_OUT_PX = 6;
+export const DAY_LIST_START_MIN = 7 * 60;
+export const DAY_LIST_END_MIN = 22 * 60;
+export const DAY_CLOCK_LABEL_PAD = 28;
+export const SUN_SIZE_PX = 32;
 export const SHORT_ACTIVITY_MAX_MIN = 30;
 export const SNAP_NOW_THRESHOLD_MIN = 1;
 export const PHONE_FOCUS_RATIO = 0.62;
@@ -293,7 +300,7 @@ export function verticalDialGeometry(input: {
   const focalX = side === 'right' ? cx - radius : cx + radius;
   const focusMin = input.focusMin ?? 12 * 60;
   const targetAngle = side === 'right' ? 270 : 90;
-  const rotationDeg = targetAngle - minuteToAngleDeg(focusMin);
+  const rotationDeg = targetAngle - verticalMinuteToAngleDeg(focusMin, side);
   return {
     cx,
     cy: focalY,
@@ -345,8 +352,171 @@ export function donutSlicePath(
   ].join(' ');
 }
 
-export function dialAngle(minute: number, rotationDeg: number): number {
-  return minuteToAngleDeg(minute) + rotationDeg;
+/** Right-mode vertical dial runs counter-clockwise so later minutes sit below the focal line. */
+export function verticalMinuteToAngleDeg(minute: number, side: ClockSide): number {
+  const clockwise = minuteToAngleDeg(minute);
+  if (side !== 'right') return clockwise;
+  return (360 - clockwise) % 360;
+}
+
+export function dialAngle(minute: number, rotationDeg: number, side: ClockSide = 'left'): number {
+  return verticalMinuteToAngleDeg(minute, side) + rotationDeg;
+}
+
+export function minuteDelta(fromMin: number, toMin: number): number {
+  let delta = clampMinute(toMin) - clampMinute(fromMin);
+  if (delta > MINUTES_PER_DAY / 2) delta -= MINUTES_PER_DAY;
+  if (delta < -MINUTES_PER_DAY / 2) delta += MINUTES_PER_DAY;
+  return delta;
+}
+
+export function inVisibleDialWindow(
+  minute: number,
+  focusMin: number,
+  halfWindow = DIAL_VISIBLE_HALF_MIN,
+): boolean {
+  return Math.abs(minuteDelta(focusMin, minute)) <= halfWindow;
+}
+
+export function clipSlotToVisibleWindow(
+  startMin: number,
+  endMin: number,
+  focusMin: number,
+  halfWindow = DIAL_VISIBLE_HALF_MIN,
+): { startMin: number; endMin: number } | null {
+  let start = startMin;
+  let end = endMin;
+  while (start - focusMin > MINUTES_PER_DAY / 2) start -= MINUTES_PER_DAY;
+  while (focusMin - start > MINUTES_PER_DAY / 2) start += MINUTES_PER_DAY;
+  while (end - focusMin > MINUTES_PER_DAY / 2) end -= MINUTES_PER_DAY;
+  while (focusMin - end > MINUTES_PER_DAY / 2) end += MINUTES_PER_DAY;
+  if (end < start) end += MINUTES_PER_DAY;
+  const visStart = focusMin - halfWindow;
+  const visEnd = focusMin + halfWindow;
+  const clippedStart = Math.max(start, visStart);
+  const clippedEnd = Math.min(end, visEnd);
+  if (clippedEnd - clippedStart < 1) return null;
+  return { startMin: clippedStart, endMin: clippedEnd };
+}
+
+export function verticalDialVisibleHours(
+  focusMin: number,
+  halfWindow = DIAL_VISIBLE_HALF_MIN,
+): number[] {
+  const hours: number[] = [];
+  for (let hour = 0; hour < 24; hour += 1) {
+    if (inVisibleDialWindow(hour * 60, focusMin, halfWindow)) hours.push(hour);
+  }
+  return hours;
+}
+
+export function verticalDialVisibleSlots(
+  items: readonly DialItem[],
+  focusMin: number,
+  halfWindow = DIAL_VISIBLE_HALF_MIN,
+): DaySlot[] {
+  const visible: DaySlot[] = [];
+  for (const slot of buildDaySlots(items)) {
+    const clipped = clipSlotToVisibleWindow(slot.startMin, slot.endMin, focusMin, halfWindow);
+    if (!clipped) continue;
+    if (slot.kind === 'item') {
+      visible.push({ kind: 'item', startMin: clipped.startMin, endMin: clipped.endMin, item: slot.item });
+    } else {
+      visible.push({ kind: 'empty', startMin: clipped.startMin, endMin: clipped.endMin });
+    }
+  }
+  return visible;
+}
+
+export function verticalDialMinuteY(
+  minute: number,
+  geo: VerticalDialGeometry,
+  side: ClockSide,
+): number {
+  return polarPoint(geo.cx, geo.cy, geo.radius, dialAngle(minute, geo.rotationDeg, side)).y;
+}
+
+export function verticalHourTickLeft(side: ClockSide, width: number): number {
+  return side === 'right' ? width * PHONE_FOCUS_RATIO + 8 : 8;
+}
+
+export function slotArcAngles(
+  startMin: number,
+  endMin: number,
+  rotationDeg: number,
+  side: ClockSide,
+): { start: number; sweep: number } {
+  const startAngle = dialAngle(startMin, rotationDeg, side);
+  const endAngle = dialAngle(endMin, rotationDeg, side);
+  if (side === 'right') {
+    let sweep = startAngle - endAngle;
+    while (sweep <= 0) sweep += 360;
+    return { start: endAngle, sweep };
+  }
+  let sweep = endAngle - startAngle;
+  while (sweep <= 0) sweep += 360;
+  return { start: startAngle, sweep };
+}
+
+export function verticalSunLayout(input: {
+  geo: VerticalDialGeometry;
+  nowMin: number;
+  focusMin: number;
+  side: ClockSide;
+  width: number;
+}): { left: number; top: number; visible: boolean } {
+  const { geo, nowMin, focusMin, side, width } = input;
+  if (!inVisibleDialWindow(nowMin, focusMin)) {
+    return { left: 0, top: 0, visible: false };
+  }
+  const point = polarPoint(
+    geo.cx,
+    geo.cy,
+    geo.radius + SUN_CLEARANCE_PX + 10,
+    dialAngle(nowMin, geo.rotationDeg, side),
+  );
+  const half = SUN_SIZE_PX / 2;
+  const left = side === 'right'
+    ? Math.max(width * PHONE_FOCUS_RATIO + 4, Math.min(point.x - half, width - SUN_SIZE_PX - 4))
+    : Math.min(width * PHONE_DIAL_RATIO - SUN_SIZE_PX - 4, Math.max(4, point.x - half));
+  return { left, top: point.y - half, visible: true };
+}
+
+export function dayClockViewport(columnWidth: number, columnHeight: number): {
+  size: number;
+  radius: number;
+  inner: number;
+  labelRadius: number;
+  pad: number;
+} {
+  const pad = DAY_CLOCK_LABEL_PAD;
+  const width = Number.isFinite(columnWidth) ? columnWidth : 320;
+  const height = Number.isFinite(columnHeight) ? columnHeight : 320;
+  const size = Math.max(280, Math.min(width - pad * 2, height - pad * 2));
+  const radius = size * 0.34;
+  return {
+    size,
+    radius,
+    inner: radius * 0.62,
+    labelRadius: radius + 16,
+    pad,
+  };
+}
+
+export function dayClockCardinalLabelsFit(columnWidth: number, columnHeight: number): boolean {
+  const view = dayClockViewport(columnWidth, columnHeight);
+  const left = view.size / 2 - view.labelRadius - 18;
+  const right = view.size / 2 + view.labelRadius + 18;
+  return left >= 0 && right <= view.size && view.pad >= 24;
+}
+
+export function timelineGapFillSlots(items: readonly DialItem[]): { startMin: number; endMin: number }[] {
+  return gapFillSlots(items)
+    .map(gap => ({
+      startMin: Math.max(gap.startMin, DAY_LIST_START_MIN),
+      endMin: Math.min(gap.endMin, DAY_LIST_END_MIN),
+    }))
+    .filter(gap => gap.endMin - gap.startMin >= 10);
 }
 
 export function sliceFill(category: string | undefined, tile: string, restFill = REST_SLICE_FILL): string {

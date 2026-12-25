@@ -7,7 +7,7 @@ import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
 import {
   formatClock,
   formatRangeLabel,
-  gapFillSlots,
+  timelineGapFillSlots,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -35,7 +35,7 @@ export default function TodayTimelinePanel({
   const { tokens } = useDesignTheme();
   const scrollRef = useRef<ScrollView>(null);
   const rowY = useRef<Record<string, number>>({});
-  const gaps = gapFillSlots(items);
+  const gaps = timelineGapFillSlots(items);
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin);
 
   useEffect(() => {

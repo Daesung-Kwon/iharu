@@ -11,6 +11,7 @@ import {
   dialLabelMode,
   donutSlicePath,
   formatHourTick,
+  dayClockViewport,
   minuteToAngleDeg,
   polarPoint,
   sliceFill,
@@ -40,15 +41,16 @@ export default function DayClockOverview({
   onPressItem,
 }: Props) {
   const { tokens } = useDesignTheme();
+  const view = dayClockViewport(size, size);
   const cx = size / 2;
   const cy = size / 2;
-  const radius = size * 0.42;
+  const radius = Math.min(view.radius, size * 0.34);
   const inner = radius * 0.62;
   const slots = useMemo(() => buildDaySlots(items), [items]);
-  const sun = polarPoint(cx, cy, radius + sunClearancePx() + 8, minuteToAngleDeg(nowMin));
+  const sun = polarPoint(cx, cy, radius + sunClearancePx() + 10, minuteToAngleDeg(nowMin));
 
   return (
-    <View style={{ width: size, height: size }} testID="today-day-clock">
+    <View style={{ width: size, height: size, overflow: 'visible' }} testID="today-day-clock">
       <Svg width={size} height={size}>
         {slots.map((slot) => {
           const start = minuteToAngleDeg(slot.startMin);
@@ -74,7 +76,7 @@ export default function DayClockOverview({
       </Svg>
 
       {HOURS.map((hour) => {
-        const point = polarPoint(cx, cy, radius + 20, minuteToAngleDeg(hour * 60));
+        const point = polarPoint(cx, cy, radius + 16, minuteToAngleDeg(hour * 60));
         return (
           <Text
             key={hour}

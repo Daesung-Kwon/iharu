@@ -22,7 +22,7 @@ assert.notEqual(tomorrowLinkStart, -1, "todayScreen: could not find tomorrowPrep
 
 // Find the closing `)}` of this JSX expression — look for the next block boundary after the start
 const blockEndMarker = todayScreenSrc.indexOf(
-  ')}\n\n        {tomorrowPrep',
+  "tomorrowPrep === 'card'",
   tomorrowLinkStart + 1
 );
 assert.notEqual(blockEndMarker, -1, "todayScreen: could not find end of tomorrowPrep === 'link' block");

@@ -7,8 +7,7 @@ import { categoryColor, categoryTileColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { playSelectionTick } from '../../utils/feedback';
 import {
-  MINUTES_PER_DAY,
-  buildDaySlots,
+  FOCUS_POP_OUT_PX,
   clampMinute,
   dialHapticCrossed,
   dialLabelMode,
@@ -17,8 +16,12 @@ import {
   formatHourTick,
   polarPoint,
   sliceFill,
-  sunClearancePx,
+  slotArcAngles,
   verticalDialGeometry,
+  verticalDialVisibleHours,
+  verticalDialVisibleSlots,
+  verticalHourTickLeft,
+  verticalSunLayout,
   type DialItem,
 } from '../../utils/todayDial';
 import type { ClockSide } from '../../utils/clockPosition';
@@ -46,12 +49,14 @@ export default function VerticalRotatingDial({
 }: Props) {
   const { tokens } = useDesignTheme();
   const geo = verticalDialGeometry({ width, height, side, focusMin });
-  const slots = useMemo(() => buildDaySlots(items), [items]);
+  const slots = useMemo(() => verticalDialVisibleSlots(items, focusMin), [items, focusMin]);
+  const hours = useMemo(() => verticalDialVisibleHours(focusMin), [focusMin]);
   const focusRef = useRef(focusMin);
   focusRef.current = focusMin;
   const startFocus = useRef(focusMin);
   const lastHaptic = useRef(focusMin);
   const pxPerMin = Math.max(1, (geo.radius * Math.PI) / 180 * 0.25);
+  const sun = verticalSunLayout({ geo, nowMin, focusMin, side, width });
 
   const pan = useRef(
     PanResponder.create({
@@ -72,39 +77,37 @@ export default function VerticalRotatingDial({
     }),
   ).current;
 
-  const hours = [];
-  for (let hour = 0; hour < 24; hour += 1) hours.push(hour);
-
   return (
     <View style={[styles.host, { width, height }]} {...pan.panHandlers} testID="today-vertical-dial">
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         {slots.map((slot) => {
-          const start = dialAngle(slot.startMin, geo.rotationDeg);
+          const arc = slotArcAngles(slot.startMin, slot.endMin, geo.rotationDeg, side);
           const fill = slot.kind === 'empty'
             ? '#F4F6F7'
             : sliceFill(
               slot.item.category,
               categoryTileColor(slot.item.category, tokens) ?? categoryColor(slot.item.category).tile,
             );
-          const focused = focusMin >= slot.startMin && focusMin < slot.endMin;
+          const focused = slot.kind === 'item' && focusMin >= slot.item.startMin && focusMin < slot.item.endMin;
+          const outer = focused ? geo.radius + FOCUS_POP_OUT_PX : geo.radius;
           return (
             <Path
-              key={`${slot.kind}-${slot.startMin}`}
-              d={donutSlicePath(geo.cx, geo.cy, geo.radius, geo.innerRadius, start, start + ((slot.endMin - slot.startMin) / MINUTES_PER_DAY) * 360)}
+              key={`${slot.kind}-${slot.startMin}-${slot.kind === 'item' ? slot.item.id : 'gap'}`}
+              d={donutSlicePath(geo.cx, geo.cy, outer, geo.innerRadius, arc.start, arc.start + arc.sweep)}
               fill={fill}
-              stroke={focused && slot.kind === 'item' ? tokens.text.primary : '#FFFFFF'}
-              strokeWidth={focused && slot.kind === 'item' ? 2 : 1}
+              stroke={focused ? tokens.text.primary : '#FFFFFF'}
+              strokeWidth={focused ? 2 : 1}
             />
           );
         })}
       </Svg>
 
       {hours.map((hour) => {
-        const angle = dialAngle(hour * 60, geo.rotationDeg);
-        const point = polarPoint(geo.cx, geo.cy, geo.radius - 20, angle);
-        if (point.y < -8 || point.y > height + 8) return null;
-        if (side === 'right' && point.x < width * 0.5) return null;
-        if (side === 'left' && point.x > width * 0.5) return null;
+        const angle = dialAngle(hour * 60, geo.rotationDeg, side);
+        const point = polarPoint(geo.cx, geo.cy, geo.innerRadius - 8, angle);
+        if (point.y < 0 || point.y > height) return null;
+        if (side === 'right' && point.x > geo.cx) return null;
+        if (side === 'left' && point.x < geo.cx) return null;
         return (
           <Text
             key={`h-${hour}`}
@@ -112,8 +115,9 @@ export default function VerticalRotatingDial({
               styles.hour,
               {
                 top: point.y - 8,
-                left: side === 'right' ? width * 0.58 : 8,
+                left: verticalHourTickLeft(side, width),
                 color: tokens.text.muted,
+                zIndex: 3,
               },
             ]}
           >
@@ -125,15 +129,20 @@ export default function VerticalRotatingDial({
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
-        const angle = dialAngle(mid, geo.rotationDeg);
-        const point = polarPoint(geo.cx, geo.cy, (geo.radius + geo.innerRadius) / 2, angle);
+        const angle = dialAngle(mid, geo.rotationDeg, side);
+        const focused = focusMin >= slot.item.startMin && focusMin < slot.item.endMin;
+        const point = polarPoint(
+          geo.cx,
+          geo.cy,
+          (geo.radius + geo.innerRadius) / 2 + (focused ? FOCUS_POP_OUT_PX : 0),
+          angle,
+        );
         if (point.y < 0 || point.y > height) return null;
-        const focused = focusMin >= slot.startMin && focusMin < slot.endMin;
-        const mode = dialLabelMode(slot.endMin - slot.startMin, focused);
+        const mode = dialLabelMode(slot.item.endMin - slot.item.startMin, focused);
         const ink = categoryColor(slot.item.category).ink;
         const left = side === 'right'
-          ? Math.max(width * 0.64, Math.min(point.x - 28, width - 72))
-          : Math.max(8, Math.min(point.x - 28, width * 0.28));
+          ? Math.max(width * 0.68, Math.min(point.x - 28, width - 76))
+          : Math.max(36, Math.min(point.x - 28, width * 0.30));
         return (
           <View
             key={slot.item.id}
@@ -161,17 +170,8 @@ export default function VerticalRotatingDial({
         );
       })}
 
-      {viewingToday ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.sun,
-            {
-              top: polarPoint(geo.cx, geo.cy, geo.radius + sunClearancePx(), dialAngle(nowMin, geo.rotationDeg)).y - 16,
-              left: polarPoint(geo.cx, geo.cy, geo.radius + sunClearancePx(), dialAngle(nowMin, geo.rotationDeg)).x - 16,
-            },
-          ]}
-        >
+      {viewingToday && sun.visible ? (
+        <View pointerEvents="none" style={[styles.sun, { top: sun.top, left: sun.left }]}>
           <HaruSun mood="happy" size={32} />
         </View>
       ) : null}
@@ -181,11 +181,12 @@ export default function VerticalRotatingDial({
 
 const styles = StyleSheet.create({
   host: {
-    overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
+    overflow: 'visible',
+    backgroundColor: 'transparent',
   },
   hour: {
     position: 'absolute',
+    minWidth: 36,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
   mark: {
     position: 'absolute',
     alignItems: 'center',
-    width: 64,
+    width: 72,
   },
   markLabel: {
     marginTop: 4,
@@ -220,5 +221,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 32,
     height: 32,
+    zIndex: 4,
   },
 });

@@ -35,6 +35,13 @@ import {
   snapBackState,
   sunClearancePx,
   verticalDialGeometry,
+  verticalDialMinuteY,
+  verticalDialVisibleHours,
+  verticalDialVisibleSlots,
+  dayClockCardinalLabelsFit,
+  dayClockViewport,
+  timelineGapFillSlots,
+  DIAL_VISIBLE_HALF_MIN,
   type DialItem,
 } from './todayDial';
 import {
@@ -254,6 +261,58 @@ describe('copy, slots, haptics, sun clearance', () => {
     assert.equal(copy.title, '지금 태권도');
     assert.equal(copy.range, '10:30 ~ 12:00');
     assert.equal(copy.remaining, '50분 남음');
+  });
+});
+
+describe('vertical dial direction, window, and iPad clock margins', () => {
+  const focus = 11 * 60 + 10;
+
+  it('puts earlier minutes above and later minutes below in both clock sides', () => {
+    for (const side of ['right', 'left'] as const) {
+      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: focus });
+      const earlierY = verticalDialMinuteY(9 * 60, geo, side);
+      const focusY = verticalDialMinuteY(focus, geo, side);
+      const laterY = verticalDialMinuteY(14 * 60, geo, side);
+      assert.ok(earlierY < focusY, `${side} earlier y ${earlierY} < focus ${focusY}`);
+      assert.ok(laterY > focusY, `${side} later y ${laterY} > focus ${focusY}`);
+    }
+  });
+
+  it('excludes opposite-hemisphere hours and blocks from vertical dial render data', () => {
+    assert.equal(DIAL_VISIBLE_HALF_MIN, 210);
+    const hours = verticalDialVisibleHours(focus);
+    assert.ok(hours.includes(9) && hours.includes(14));
+    assert.equal(hours.includes(0), false);
+    assert.equal(hours.includes(1), false);
+    assert.equal(hours.includes(22), false);
+    assert.equal(hours.includes(23), false);
+    const slots = verticalDialVisibleSlots(ITEMS, focus);
+    assert.equal(slots.some(slot => slot.kind === 'item' && slot.item.id === 'tkd'), true);
+    assert.equal(slots.some(slot => slot.startMin >= 20 * 60), false);
+    for (const side of ['right', 'left'] as const) {
+      const hoursForSide = verticalDialVisibleHours(focus);
+      assert.deepEqual(hoursForSide, hours);
+      void side;
+    }
+  });
+
+  it('leaves enough iPad Option A clock margin for 6시 and 18시 labels', () => {
+    const columnWidth = 1194 * 0.55;
+    const columnHeight = 834 - 120;
+    const view = dayClockViewport(columnWidth, columnHeight);
+    assert.ok(view.pad >= 24);
+    assert.equal(dayClockCardinalLabelsFit(columnWidth, columnHeight), true);
+    const leftLabel = view.size / 2 - view.labelRadius - 18;
+    const rightLabel = view.size / 2 + view.labelRadius + 18;
+    assert.ok(leftLabel >= 0, String(leftLabel));
+    assert.ok(rightLabel <= view.size, String(rightLabel));
+  });
+
+  it('skips overnight gap-fill rows outside 07:00-22:00', () => {
+    const gaps = timelineGapFillSlots(ITEMS);
+    assert.equal(gaps.some(gap => gap.startMin < 7 * 60), false);
+    assert.equal(gaps.some(gap => gap.endMin > 22 * 60), false);
+    assert.equal(gaps.some(gap => gap.startMin === 0 && gap.endMin === 9 * 60), false);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   completionCountLabel,
   currentDialItem,
   dateHeaderLabel,
+  dayClockViewport,
   focusKindForSlot,
   focusMinuteForSlot,
   itemFromSchedule,
@@ -19,6 +20,7 @@ import {
   snapBackState,
   type DialItem,
 } from '../../utils/todayDial';
+import { setTodayDeskFocusActive } from '../../utils/todayChrome';
 import DayClockOverview from './DayClockOverview';
 import DeskFocusClock from './DeskFocusClock';
 import TodayFocusStage from './TodayFocusStage';
@@ -49,6 +51,8 @@ type Props = {
   onEdit: (id: string) => void;
   onAdd: (startMin?: number) => void;
   onOpenDate: () => void;
+  tomorrowLabel?: string | null;
+  onTomorrow?: () => void;
 };
 
 export default function TodayDialBoard({
@@ -67,6 +71,8 @@ export default function TodayDialBoard({
   onEdit,
   onAdd,
   onOpenDate,
+  tomorrowLabel,
+  onTomorrow,
 }: Props) {
   const { tokens } = useDesignTheme();
   const mode = layoutTodayMode(width, height);
@@ -98,6 +104,11 @@ export default function TodayDialBoard({
     if (focusedItem) setSelectedId(focusedItem.id);
   }, [focusedItem?.id]);
 
+  useEffect(() => {
+    setTodayDeskFocusActive(deskFocus);
+    return () => setTodayDeskFocusActive(false);
+  }, [deskFocus]);
+
   const header = (
     <View style={styles.header}>
       <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
@@ -107,25 +118,37 @@ export default function TodayDialBoard({
           <Text style={[styles.count, { color: tokens.text.secondary }]}>{completionCountLabel(completedCount, totalCount)}</Text>
         ) : null}
       </Pressable>
-      {mode === 'tabletSplit' ? (
-        <Pressable
-          onPress={() => setDeskFocus(true)}
-          accessibilityRole="button"
-          accessibilityLabel="집중 시계"
-          style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-        >
-          <Text style={[styles.toggleText, { color: tokens.text.primary }]}>집중 시계</Text>
-        </Pressable>
-      ) : (
-        <Pressable
-          onPress={() => setOverview(v => !v)}
-          accessibilityRole="button"
-          accessibilityLabel={overview ? '세로 시계' : '24시간'}
-          style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-        >
-          <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
-        </Pressable>
-      )}
+      <View style={styles.headerActions}>
+        {mode === 'tabletSplit' && tomorrowLabel && onTomorrow ? (
+          <Pressable
+            onPress={onTomorrow}
+            accessibilityRole="button"
+            accessibilityLabel={tomorrowLabel}
+            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+          >
+            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{tomorrowLabel}</Text>
+          </Pressable>
+        ) : null}
+        {mode === 'phone' ? (
+          <Pressable
+            onPress={() => setOverview(v => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={overview ? '세로 시계' : '24시간'}
+            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+          >
+            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => setDeskFocus(true)}
+            accessibilityRole="button"
+            accessibilityLabel="집중 시계"
+            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+          >
+            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>집중 시계</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 
@@ -143,7 +166,8 @@ export default function TodayDialBoard({
     />
   );
 
-  if (mode === 'tabletSplit' && deskFocus) {
+  if (deskFocus && mode !== 'phone') {
+    const deskView = dayClockViewport(width - 48, height - 80);
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         <View style={styles.header}>
@@ -155,7 +179,7 @@ export default function TodayDialBoard({
           </View>
         </View>
         <DeskFocusClock
-          size={Math.min(width * 0.72, height * 0.72)}
+          size={deskView.size}
           items={dialItems}
           nowMin={nowMin}
           viewingToday={viewingToday}
@@ -167,12 +191,14 @@ export default function TodayDialBoard({
   }
 
   if (mode === 'tabletSplit') {
-    const clockSize = Math.min(height - 120, width * TABLET_CLOCK_RATIO - 24);
+    const clockColW = width * TABLET_CLOCK_RATIO;
+    const clockView = dayClockViewport(clockColW, height - 120);
+    const clockSize = clockView.size;
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
         <View style={styles.split}>
-          <View style={[styles.clockCol, { width: `${TABLET_CLOCK_RATIO * 100}%` }]}>
+          <View style={[styles.clockCol, { width: `${TABLET_CLOCK_RATIO * 100}%`, paddingHorizontal: clockView.pad }]}>
             <DayClockOverview
               size={clockSize}
               items={dialItems}
@@ -238,7 +264,9 @@ export default function TodayDialBoard({
   const bodyHeight = Math.max(320, height - 120 - bottomInset);
 
   if (mode === 'tabletStack' || overview) {
-    const clockSize = Math.min(width - 32, bodyHeight * 0.72);
+    const clockSize = mode === 'tabletStack'
+      ? Math.min(width - 64, bodyHeight * 0.42, 420)
+      : Math.min(width - 48, bodyHeight * 0.62);
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
@@ -284,7 +312,7 @@ export default function TodayDialBoard({
             />
           ) : null}
         </ScrollView>
-        <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 8 }]}>
+        <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }]}>
           <Pressable
             onPress={() => onAdd()}
             accessibilityRole="button"
@@ -303,7 +331,10 @@ export default function TodayDialBoard({
     <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
       {header}
       <View style={[styles.phoneBody, { height: bodyHeight }]}>
-        <View style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}>
+        <View
+          pointerEvents="box-none"
+          style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}
+        >
           {stage}
         </View>
         <View style={styles.dialAbs} pointerEvents="box-none">
@@ -357,6 +388,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   dateHit: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -395,10 +431,11 @@ const styles = StyleSheet.create({
   },
   phoneBody: {
     flexDirection: 'row',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   focusCol: {
     zIndex: 2,
+    backgroundColor: '#FFFFFF',
   },
   focusColRight: {
     marginLeft: '38%',
@@ -451,6 +488,7 @@ const styles = StyleSheet.create({
   clockCol: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
   },
   rule: {
     width: 1,
