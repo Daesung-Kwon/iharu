@@ -378,11 +378,63 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
       focused: false,
       labelHeight: 48,
     });
-    if (edge) {
-      assert.ok(edge.x >= 24 && edge.x <= 366);
-      assert.ok(edge.y >= 40 && edge.y <= 660);
-    }
+    assert.equal(edge, null);
     assert.equal(overnightSleepLabelMinute(clockRenderSlots(ITEMS)), 180);
+  });
+
+  it('keeps focused wedge labels inside the fill and hides off-screen edge labels', () => {
+    for (const side of ['right', 'left'] as const) {
+      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: 11 * 60 + 10 });
+      const label = wedgeLabelPlacement({
+        geo,
+        side,
+        width: 390,
+        height: 700,
+        midMin: 11 * 60 + 15,
+        focused: true,
+        labelHeight: 48,
+      });
+      assert.ok(label, side);
+      const outer = geo.radius + 6;
+      const dist = Math.hypot(label.x - geo.cx, label.y - geo.cy);
+      assert.ok(dist >= geo.innerRadius && dist <= outer, side);
+      assert.ok(label.x >= 0 && label.x <= 390, side);
+      if (side === 'right') assert.ok(label.x <= 390 - 36, 'right focused label stays on screen');
+      if (side === 'left') assert.ok(label.x >= 36, 'left focused label stays on screen');
+      assert.ok(label.y >= 40 && label.y <= 660, side);
+      const rimX = side === 'right' ? geo.cx - outer : geo.cx + outer;
+      assert.ok(Math.abs(label.x - rimX) >= 8, `${side} label stays off the rim`);
+      const sun = verticalSunLayout({
+        geo,
+        nowMin: 11 * 60 + 10,
+        focusMin: 11 * 60 + 10,
+        side,
+        width: 390,
+        height: 700,
+      });
+      const sunGap = Math.hypot(label.x - (sun.left + 16), label.y - (sun.top + 16));
+      assert.ok(sunGap >= 36, `${side} sun gap ${sunGap}`);
+    }
+    const scrolled = verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 14 * 60 + 30 });
+    assert.equal(wedgeLabelPlacement({
+      geo: scrolled,
+      side: 'right',
+      width: 390,
+      height: 700,
+      midMin: 16 * 60 + 45,
+      focused: false,
+      labelHeight: 48,
+    }), null);
+    const lunch = wedgeLabelPlacement({
+      geo: verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 11 * 60 + 10 }),
+      side: 'right',
+      width: 390,
+      height: 700,
+      midMin: 12 * 60 + 30,
+      focused: false,
+      labelHeight: 48,
+    });
+    assert.ok(lunch);
   });
 
   it('never duplicates empty-slot title or time range', () => {

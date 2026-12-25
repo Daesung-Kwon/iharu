@@ -595,6 +595,16 @@ export function verticalSunLayout(input: {
   return { left, top, visible: true };
 }
 
+function pointInsideWedge(
+  geo: VerticalDialGeometry,
+  outer: number,
+  x: number,
+  y: number,
+): boolean {
+  const dist = Math.hypot(x - geo.cx, y - geo.cy);
+  return dist >= geo.innerRadius && dist <= outer;
+}
+
 export function wedgeLabelPlacement(input: {
   geo: VerticalDialGeometry;
   side: ClockSide;
@@ -606,16 +616,33 @@ export function wedgeLabelPlacement(input: {
 }): { x: number; y: number } | null {
   const { geo, side, width, height, midMin, focused, labelHeight } = input;
   const outer = geo.radius + (focused ? FOCUS_POP_OUT_PX : 0);
-  const band = (outer + geo.innerRadius) / 2;
-  const point = polarPoint(geo.cx, geo.cy, band, dialAngle(midMin, geo.rotationDeg, side));
-  const x = side === 'right' ? point.x + 8 : point.x - 8;
-  const y = point.y;
+  const angle = dialAngle(midMin, geo.rotationDeg, side);
   const topSafeY = 16;
   const bottomSafeY = height - 16;
-  if (y < topSafeY + 24 || y > bottomSafeY - 24) return null;
-  if (x < 24 || x > width - 24) return null;
-  const dist = Math.hypot(x - geo.cx, y - geo.cy);
-  if (dist < geo.innerRadius || dist > outer) return null;
+  const yMin = topSafeY + 24;
+  const yMax = bottomSafeY - 24;
+  const visible: { x: number; y: number }[] = [];
+  for (let radius = geo.innerRadius + 4; radius <= outer - 4; radius += 2) {
+    const point = polarPoint(geo.cx, geo.cy, radius, angle);
+    if (point.y < yMin || point.y > yMax) continue;
+    if (point.x < 0 || point.x > width) continue;
+    visible.push(point);
+  }
+  // A mostly off-screen wedge has no on-screen fill left for a label.
+  if (visible.length < 6) return null;
+  const mid = visible[Math.floor(visible.length / 2)];
+  const nudgedX = side === 'right' ? mid.x + 8 : mid.x - 8;
+  let x = pointInsideWedge(geo, outer, nudgedX, mid.y) && nudgedX >= 0 && nudgedX <= width
+    ? nudgedX
+    : mid.x;
+  const y = mid.y;
+  // Keep the 72pt label box on screen when that point is still inside the wedge.
+  const half = 36;
+  const fittedX = side === 'right' ? Math.min(x, width - half) : Math.max(x, half);
+  if (fittedX !== x && pointInsideWedge(geo, outer, fittedX, y)) x = fittedX;
+  if (!pointInsideWedge(geo, outer, x, y)) return null;
+  if (y < yMin || y > yMax) return null;
+  if (x < 0 || x > width) return null;
   void labelHeight;
   return { x, y };
 }
