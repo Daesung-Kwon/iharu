@@ -20,6 +20,7 @@ const ICON_MASTERS = [
   ['assets/icon-dark.png', 1024, 1024, 2],
   ['assets/icon-tinted.png', 1024, 1024, 6],
   ['assets/adaptive-icon.png', 1024, 1024, 6],
+  ['assets/adaptive-icon-dark.png', 1024, 1024, 6],
   ['assets/adaptive-icon-monochrome.png', 1024, 1024, 6],
   ['assets/splash-icon.png', 1024, 1024, 6],
   ['assets/favicon.png', 48, 48, 2],
@@ -38,7 +39,7 @@ test('launcher masters and platform marks match the cream sun spec', () => {
   assert.equal(dark.width, 1024);
   assert.equal(dark.colorType, 2);
 
-  for (const name of ['icon-tinted.png', 'adaptive-icon.png', 'adaptive-icon-monochrome.png', 'splash-icon.png']) {
+  for (const name of ['icon-tinted.png', 'adaptive-icon.png', 'adaptive-icon-dark.png', 'adaptive-icon-monochrome.png', 'splash-icon.png']) {
     const info = pngInfo(join(root, 'assets', name));
     assert.equal(info.width, 1024, name);
     assert.equal(info.height, 1024, name);

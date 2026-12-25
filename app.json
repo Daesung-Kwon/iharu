@@ -101,7 +101,21 @@
           "sounds": []
         }
       ],
-      "expo-iap"
+      "expo-iap",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Dark",
+            "ios": "./assets/icon-dark.png",
+            "android": {
+              "foregroundImage": "./assets/adaptive-icon-dark.png",
+              "backgroundColor": "#16181C",
+              "monochromeImage": "./assets/adaptive-icon-monochrome.png"
+            }
+          }
+        ]
+      ]
     ],
     "extra": {
       "eas": {

@@ -5,4 +5,5 @@
   <color name="colorPrimaryDark">#FFFBF2</color>
   <color name="activityBackground">#FFFBF2</color>
   <color name="notification_icon_color">#0F1419</color>
+  <color name="iconBackgroundDark">#16181C</color>
 </resources>
