@@ -13,6 +13,7 @@ import {
   clockRenderSlots,
   clockWedgeShowsLabel,
   fitClockWedgeLabel,
+  focusedLabelRadius,
   heroClockGeometry,
   resolveClockMarkCollisions,
   shortWedgeShowsIcon,
@@ -77,23 +78,32 @@ export default function DayClockOverview({
     const duration = slot.endMin - slot.startMin;
     const mid = (slot.startMin + slot.endMin) / 2;
     const compactClock = !hero && size <= 330;
-    const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
+    const focused = slot.item.id === focusId;
+    const labelRadius = focusedLabelRadius(
+      (radius + inner) / 2 + (compactClock ? 4 : 0),
+      radius,
+      focused && !hero,
+    );
     const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
     const wantsLabel = clockWedgeShowsLabel(duration);
     const fitted = wantsLabel ? fitClockWedgeLabel(slot.item.name, markWidth - 4, baseFont, minFont) : null;
     const lines = fitted?.lines ?? [];
-    const showIcon = lines.length > 0 || shortWedgeShowsIcon(duration, labelRadius, iconSize);
+    const completed = slot.item.status === 'completed';
+    const showCheck = completed;
+    const showIcon = !completed && (duration >= 60 || shortWedgeShowsIcon(duration, labelRadius, iconSize));
     const lineHeight = hero ? 18 : 16;
     return [{
       id: slot.item.id,
       durationMin: duration,
+      completed,
+      showCheck,
       showIcon,
       lines,
       fontSize: fitted?.fontSize ?? baseFont,
       x: point.x,
       y: point.y,
-      width: showIcon || lines.length > 0 ? markWidth : 0,
-      height: (showIcon ? iconSize : 0) + lines.length * lineHeight,
+      width: showCheck || showIcon || lines.length > 0 ? markWidth : 0,
+      height: (showCheck || showIcon ? iconSize : 0) + lines.length * lineHeight,
     }];
   }));
   const markById = new Map(marks.map(mark => [mark.id, mark]));
@@ -161,10 +171,15 @@ export default function DayClockOverview({
         if (slot.kind !== 'item') return null;
         const mid = (slot.startMin + slot.endMin) / 2;
         const compactClock = !hero && size <= 330;
-        const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
-        const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
+        const focused = slot.item.id === focusId;
+        const labelRadius = focusedLabelRadius(
+          (radius + inner) / 2 + (compactClock ? 4 : 0),
+          radius,
+          focused && !hero,
+        );
+        const point = markById.get(slot.item.id) ?? polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
         const mark = markById.get(slot.item.id);
-        if (!mark || (!mark.showIcon && mark.lines.length === 0)) return null;
+        if (!mark || (!mark.showCheck && !mark.showIcon && mark.lines.length === 0)) return null;
         const ink = categoryColor(slot.item.category).ink;
         return (
           <Pressable
@@ -172,21 +187,19 @@ export default function DayClockOverview({
             onPress={() => onPressItem?.(slot.item.id)}
             accessibilityRole="button"
             accessibilityLabel={slot.item.name}
-            style={[styles.mark, { width: markWidth, left: point.x - markWidth / 2, top: point.y - (hero ? 24 : 20) }]}
+            style={[styles.mark, { width: markWidth, left: mark.x - markWidth / 2, top: mark.y - (hero ? 24 : 20) }]}
           >
-            {mark.showIcon ? (
-              slot.item.status === 'completed' ? (
-                <View style={[styles.doneDot, hero && styles.doneDotHero]}>
-                  <Text style={styles.doneCheck}>✓</Text>
-                </View>
-              ) : (
-                <ActivityIcon
-                  activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
-                  size={iconSize}
-                  flat
-                  color={ink}
-                />
-              )
+            {mark.showCheck ? (
+              <View style={[styles.doneDot, hero && styles.doneDotHero]}>
+                <Text style={styles.doneCheck}>✓</Text>
+              </View>
+            ) : mark.showIcon ? (
+              <ActivityIcon
+                activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
+                size={iconSize}
+                flat
+                color={ink}
+              />
             ) : null}
             {mark.lines.map((line) => (
               <Text

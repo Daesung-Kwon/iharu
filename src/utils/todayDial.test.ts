@@ -59,6 +59,7 @@ import {
   shortWedgeShowsIcon,
   fitClockWedgeLabel,
   resolveClockMarkCollisions,
+  focusedLabelRadius,
   heroClockGeometry,
   dialDiameterFromAvailable,
   heroSunClearsOuterStroke,
@@ -553,14 +554,14 @@ describe('iPad hero dial diameter and wedge labels', () => {
 
   it('drops the shorter wedge icon when marks are closer than 4pt', () => {
     const resolved = resolveClockMarkCollisions([
-      { id: 'play', durationMin: 90, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 40, y: 40, width: 48, height: 36 },
-      { id: 'snack', durationMin: 30, showIcon: true, lines: [], fontSize: 12, x: 70, y: 40, width: 20, height: 20 },
+      { id: 'play', durationMin: 90, completed: false, showCheck: false, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 40, y: 40, width: 48, height: 36 },
+      { id: 'snack', durationMin: 30, completed: false, showCheck: false, showIcon: true, lines: [], fontSize: 12, x: 70, y: 40, width: 20, height: 20 },
     ]);
     assert.equal(resolved.find(mark => mark.id === 'snack')?.showIcon, false);
     assert.equal(resolved.find(mark => mark.id === 'play')?.showIcon, true);
     const clear = resolveClockMarkCollisions([
-      { id: 'play', durationMin: 90, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 20, y: 20, width: 40, height: 32 },
-      { id: 'read', durationMin: 60, showIcon: true, lines: ['독서'], fontSize: 12, x: 90, y: 20, width: 28, height: 32 },
+      { id: 'play', durationMin: 90, completed: false, showCheck: false, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 20, y: 20, width: 40, height: 32 },
+      { id: 'read', durationMin: 60, completed: false, showCheck: false, showIcon: true, lines: ['독서'], fontSize: 12, x: 90, y: 20, width: 28, height: 32 },
     ]);
     assert.equal(clear.every(mark => mark.showIcon), true);
   });
@@ -573,6 +574,22 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
     assert.equal(clock.includes('수학 문'), false);
     assert.ok(clock.includes('minFont = hero ? 13 : 11'));
+  });
+
+  it('keeps the completion check and every 60-minute wedge icon', () => {
+    const resolved = resolveClockMarkCollisions([
+      { id: 'math', durationMin: 60, completed: true, showCheck: true, showIcon: false, lines: ['수학', '문제집'], fontSize: 12, x: 40, y: 30, width: 52, height: 48 },
+      { id: 'tkd', durationMin: 90, completed: false, showCheck: false, showIcon: true, lines: ['태권도'], fontSize: 12, x: 62, y: 36, width: 48, height: 36 },
+      { id: 'lunch', durationMin: 60, completed: false, showCheck: false, showIcon: true, lines: ['점심'], fontSize: 12, x: 80, y: 70, width: 36, height: 36 },
+      { id: 'read', durationMin: 60, completed: false, showCheck: false, showIcon: true, lines: ['독서'], fontSize: 12, x: 96, y: 78, width: 36, height: 36 },
+    ]);
+    assert.equal(resolved.find(mark => mark.id === 'math')?.showCheck, true);
+    assert.equal(resolved.find(mark => mark.id === 'lunch')?.showIcon, true);
+    assert.equal(resolved.find(mark => mark.id === 'read')?.showIcon, true);
+    assert.ok(focusedLabelRadius(102.5, 121.6, true) <= 102.5 - 4);
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.ok(clock.includes('mark.showCheck'));
+    assert.ok(clock.includes('duration >= 60'));
   });
 
   it('leaves iPhone overview and vertical dial dimensions unchanged', () => {

@@ -700,6 +700,8 @@ export function shortWedgeShowsIcon(durationMin: number, iconRadius: number, ico
 export type ClockMarkLayout = {
   id: string;
   durationMin: number;
+  completed: boolean;
+  showCheck: boolean;
   showIcon: boolean;
   lines: string[];
   fontSize: number;
@@ -731,22 +733,46 @@ function markGap(a: ClockMarkLayout, b: ClockMarkLayout): number {
   return Math.hypot(dx, dy);
 }
 
+function markVisible(mark: ClockMarkLayout): boolean {
+  return mark.showCheck || mark.showIcon || mark.lines.length > 0;
+}
+
+function nudgeMarkAway(mark: ClockMarkLayout, other: ClockMarkLayout, minGap: number): void {
+  const dx = mark.x - other.x;
+  const dy = mark.y - other.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const need = (mark.width + other.width) / 2 + minGap;
+  const push = Math.max(0, need - Math.abs(dx)) || minGap;
+  mark.x += (dx / dist) * push;
+  mark.y += (dy / dist) * push;
+}
+
 export function resolveClockMarkCollisions(marks: ClockMarkLayout[], minGap = 4): ClockMarkLayout[] {
   const next = marks.map(mark => ({ ...mark, lines: [...mark.lines] }));
   for (let i = 0; i < next.length; i += 1) {
     for (let j = i + 1; j < next.length; j += 1) {
-      if (!next[i].showIcon && next[i].lines.length === 0) continue;
-      if (!next[j].showIcon && next[j].lines.length === 0) continue;
+      if (!markVisible(next[i]) || !markVisible(next[j])) continue;
       if (markGap(next[i], next[j]) >= minGap) continue;
-      const drop = next[i].durationMin <= next[j].durationMin ? next[i] : next[j];
-      drop.showIcon = false;
-      if (drop.lines.length === 0) {
-        drop.width = 0;
-        drop.height = 0;
+      const short = next[i].durationMin < 60 ? next[i] : next[j].durationMin < 60 ? next[j] : null;
+      if (short?.showIcon) {
+        short.showIcon = false;
+        if (!short.showCheck && short.lines.length === 0) {
+          short.width = 0;
+          short.height = 0;
+        }
+        continue;
       }
+      const mover = next[i].durationMin <= next[j].durationMin ? next[i] : next[j];
+      const other = mover === next[i] ? next[j] : next[i];
+      if (mover.durationMin >= 60) nudgeMarkAway(mover, other, minGap);
     }
   }
   return next;
+}
+
+export function focusedLabelRadius(labelRadius: number, outerRadius: number, focused: boolean, pad = 4): number {
+  if (!focused) return labelRadius;
+  return Math.min(labelRadius - pad, outerRadius - pad - 12);
 }
 
 export function hourLabelRadiusForSun(radius: number, sunSize: number, hourAngle: number, sunAngle: number): number {
