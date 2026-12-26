@@ -201,8 +201,8 @@ export default function TodayDialBoard({
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
-        <View style={styles.split}>
-          <View style={[styles.clockCol, { width: clockColW }]}>
+        <View style={[styles.split, { paddingBottom: bottomInset }]}>
+          <View style={[styles.clockCol, styles.clockColCentered, { width: clockColW }]}>
             <DayClockOverview
               size={diameter}
               heroDiameter={diameter}
@@ -278,14 +278,8 @@ export default function TodayDialBoard({
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
       : overviewClockSize('phone', width);
     const portraitType = portrait ? tabletClockType(clockSize) : null;
-    return (
-      <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
-        {header}
-        <ScrollView
-          ref={stackRef}
-          contentContainerStyle={[styles.stack, mode === 'tabletStack' && styles.stackTight]}
-          showsVerticalScrollIndicator={false}
-        >
+    const clock = (
+      <>
           <DayClockOverview
             size={clockSize}
             heroDiameter={portrait ? clockSize : undefined}
@@ -330,20 +324,10 @@ export default function TodayDialBoard({
           />
           {mode === 'tabletStack' ? null : stage(true)}
           {mode === 'tabletStack' ? (
-            <View
-              onLayout={(event) => { listTop.current = event.nativeEvent.layout.y; }}
-              style={styles.portraitList}
-            >
+            <View style={styles.portraitList}>
             <TodayTimelinePanel
-              fill={false}
+              fill
               scrollToCurrentOnMount
-              onCurrentRowLayout={(y) => {
-                if (didScrollToCurrent.current) return;
-                didScrollToCurrent.current = true;
-                const rowTop = listTop.current + y;
-                if (rowTop + 220 <= height) return;
-                stackRef.current?.scrollTo({ y: Math.max(0, rowTop - 8), animated: false });
-              }}
               items={dialItems}
               nowMin={nowMin}
               selectedId={selectedId}
@@ -364,7 +348,22 @@ export default function TodayDialBoard({
             />
             </View>
           ) : null}
+    </>
+    );
+    return (
+      <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
+        {header}
+        {portrait ? (
+          <View style={styles.portraitBody}>{clock}</View>
+        ) : (
+        <ScrollView
+          ref={stackRef}
+          contentContainerStyle={styles.stack}
+          showsVerticalScrollIndicator={false}
+        >
+          {clock}
         </ScrollView>
+        )}
         {mode === 'tabletStack' ? null : (
         <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }]}>
           <Pressable
@@ -548,6 +547,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'visible',
   },
+  clockColCentered: {
+    paddingTop: 40,
+    paddingBottom: 12,
+    justifyContent: 'center',
+  },
+  portraitBody: {
+    flex: 1,
+    alignItems: 'center',
+    paddingTop: 32,
+  },
   rule: {
     width: 1,
   },
@@ -588,5 +597,7 @@ const styles = StyleSheet.create({
   },
   portraitList: {
     alignSelf: 'stretch',
+    flex: 1,
+    width: '100%',
   },
 });

@@ -57,6 +57,8 @@ import {
   clockWedgeShowsLabel,
   heroClockGeometry,
   dialDiameterFromAvailable,
+  heroSunClearsOuterStroke,
+  heroSunLayout,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -331,7 +333,7 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.equal(TABLET_PORTRAIT_CLOCK, 440);
     assert.equal(overviewClockSize('phone', 390), 320);
     assert.ok(overviewClockSize('phone', 390) >= 310 && overviewClockSize('phone', 390) <= 330);
-    assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 834 * 0.62) < 0.01);
+    assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 500) <= 4);
     assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overflow: 'hidden'"));
@@ -498,10 +500,18 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const focus = tabletDialDiameter('focus', 1194, 834);
     const portrait = tabletDialDiameter('portrait', 834, 1194);
     assert.ok(Math.abs(split - 580) <= 12, `split ${split}`);
-    assert.ok(Math.abs(focus - 600) <= 24, `focus ${focus}`);
-    assert.ok(Math.abs(portrait - 520) <= 4, `portrait ${portrait}`);
-    assert.ok(tabletDialRenderDiameter('focus', 1194, 834) >= tabletDialRenderDiameter('split', 1194, 834));
-    assert.ok(tabletDialRenderDiameter('focus', 1366, 1024) >= tabletDialRenderDiameter('split', 1366, 1024));
+    assert.ok(Math.abs(focus - 610) <= 8, `focus ${focus}`);
+    assert.ok(focus <= 620, `focus cap ${focus}`);
+    assert.ok(Math.abs(portrait - 500) <= 4, `portrait ${portrait}`);
+    const splitRender = tabletDialRenderDiameter('split', 1194, 834);
+    const focusRender = tabletDialRenderDiameter('focus', 1194, 834);
+    assert.ok(focusRender >= splitRender + 16, `focus ${focusRender} split ${splitRender}`);
+    assert.ok(tabletDialRenderDiameter('focus', 1366, 1024) >= tabletDialRenderDiameter('split', 1366, 1024) + 16);
+    const sun = heroSunLayout(splitRender, 11 * 60 + 10);
+    assert.ok(sun.centerRadius - sun.haloRadius >= sun.radius + 6);
+    assert.ok(heroSunClearsOuterStroke(splitRender, 11 * 60 + 10));
+    assert.ok(heroSunClearsOuterStroke(focusRender, 12 * 60));
+    assert.ok(heroSunClearsOuterStroke(tabletDialRenderDiameter('portrait', 834, 1194), 11 * 60 + 10));
     const split13 = tabletDialDiameter('split', 1366, 1024);
     const focus13 = tabletDialDiameter('focus', 1366, 1024);
     const portrait13 = tabletDialDiameter('portrait', 1024, 1366);
@@ -520,6 +530,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.equal(clockWedgeShowsLabel(59), false);
     assert.deepEqual(wrapClockWedgeLabel('수학 문제집'), ['수학', '문제집']);
     assert.deepEqual(wrapClockWedgeLabel('태권도'), ['태권도']);
+    assert.equal(ITEMS.some(item => item.endMin - item.startMin < 60), true);
     const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
     assert.equal(clock.includes('수학 문'), false);
     assert.ok(clock.includes('wrapClockWedgeLabel'));

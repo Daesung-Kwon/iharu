@@ -37,13 +37,19 @@ export const TABLET_LIST_MIN_WIDTH = 480;
 export const DIAL_EDGE_MARGIN = 24;
 export const DIAL_LABEL_BAND = 28;
 export const DIAL_DIVIDER_MARGIN = 32;
-export const TABLET_FOCUS_TOP = 64;
-export const TABLET_FOCUS_BOTTOM = 88;
+export const TABLET_FOCUS_TOP = 56;
+export const TABLET_FOCUS_BOTTOM = 64;
+export const TABLET_FOCUS_DIAL_CAP = 620;
+export const TABLET_FOCUS_SPLIT_GAP = 16;
+export const TABLET_PORTRAIT_DIAL_SHRINK = 17;
 export const TABLET_SPLIT_CHROME = 120;
 export const HERO_CLOCK_BASE = 440;
 export const HOUR_LABEL_OUTSET = 16;
 export const HERO_SUN_SIZE = 30;
+export const HERO_SUN_HALO_PAD = 4;
+export const HERO_SUN_RIM_GAP = 7;
 export const HERO_HOUR_LABEL_HALF = 14;
+export const HERO_RING_STROKE = 2;
 export const COMPACT_MAX_WIDTH = 600;
 export const EXPANDED_MIN_WIDTH = 840;
 export const CLOCK_SIDE_DEFAULT: ClockSide = 'right';
@@ -545,7 +551,7 @@ export function clockRenderSlots(items: readonly DialItem[]): DaySlot[] {
 
 export function overviewClockSize(mode: TodayLayoutMode, width: number): number {
   if (mode === 'tabletStack') {
-    return tabletDialDiameter('portrait', width, width);
+    return tabletDialRenderDiameter('portrait', width, width);
   }
   return Math.min(PHONE_OVERVIEW_CLOCK, Math.max(310, width - 48));
 }
@@ -572,9 +578,10 @@ export function tabletSplitClockWidth(screenWidth: number, diameter = 0): number
 }
 
 export function tabletDialDiameter(kind: TabletDialKind, screenWidth: number, screenHeight: number): number {
-  if (kind === 'portrait') return screenWidth * 0.62;
+  if (kind === 'portrait') return Math.max(0, screenWidth * 0.62 - TABLET_PORTRAIT_DIAL_SHRINK);
   if (kind === 'focus') {
-    return dialDiameterFromAvailable(screenWidth, screenHeight - TABLET_FOCUS_TOP - TABLET_FOCUS_BOTTOM);
+    const raw = dialDiameterFromAvailable(screenWidth, screenHeight - TABLET_FOCUS_TOP - TABLET_FOCUS_BOTTOM);
+    return Math.min(TABLET_FOCUS_DIAL_CAP, raw);
   }
   return dialDiameterFromAvailable(
     tabletSplitClockWidth(screenWidth),
@@ -598,7 +605,8 @@ export function tabletDialRenderDiameter(kind: TabletDialKind, screenWidth: numb
     return capDialDiameterForMargins(raw, screenWidth / 2, DIAL_EDGE_MARGIN);
   }
   if (kind === 'focus') {
-    return raw;
+    const split = tabletDialRenderDiameter('split', screenWidth, screenHeight);
+    return Math.max(raw, split + TABLET_FOCUS_SPLIT_GAP);
   }
   const clockW = tabletSplitClockWidth(screenWidth, raw);
   const radius = raw / 2;
@@ -610,8 +618,30 @@ export function tabletDialRenderDiameter(kind: TabletDialKind, screenWidth: numb
       capDialDiameterForMargins(raw, clockW / 2, DIAL_DIVIDER_MARGIN),
       capDialDiameterForMargins(raw, clockW / 2, DIAL_EDGE_MARGIN),
     );
-  // The focus clock stays the largest dial on the same screen.
-  return Math.min(fitted, tabletDialDiameter('focus', screenWidth, screenHeight) - 8);
+  const focus = tabletDialDiameter('focus', screenWidth, screenHeight);
+  return Math.min(fitted, focus - TABLET_FOCUS_SPLIT_GAP);
+}
+
+export function heroSunLayout(diameter: number, nowMin: number): {
+  radius: number;
+  centerRadius: number;
+  haloRadius: number;
+  angle: number;
+} {
+  const radius = diameter / 2;
+  const haloRadius = HERO_SUN_SIZE / 2 + HERO_SUN_HALO_PAD;
+  return {
+    radius,
+    haloRadius,
+    centerRadius: radius + HERO_SUN_RIM_GAP + haloRadius,
+    angle: minuteToAngleDeg(nowMin),
+  };
+}
+
+export function heroSunClearsOuterStroke(diameter: number, nowMin: number): boolean {
+  const sun = heroSunLayout(diameter, nowMin);
+  const strokeOuter = sun.radius + HERO_RING_STROKE / 2;
+  return sun.centerRadius - sun.haloRadius >= strokeOuter;
 }
 
 export function heroClockGeometry(diameter: number): { radius: number; inner: number; thickness: number } {

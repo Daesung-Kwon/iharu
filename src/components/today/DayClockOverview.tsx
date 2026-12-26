@@ -13,6 +13,7 @@ import {
   clockRenderSlots,
   clockWedgeShowsLabel,
   heroClockGeometry,
+  heroSunLayout,
   hourLabelRadiusForSun,
   overnightSleepLabelMinute,
   dialLabelMode,
@@ -54,14 +55,15 @@ export default function DayClockOverview({
   const hero = heroDiameter != null && heroDiameter > 0;
   const geometry = hero ? heroClockGeometry(heroDiameter) : null;
   const type = hero ? tabletClockType(heroDiameter) : null;
-  const viewSize = hero ? heroDiameter + 96 : size;
+  const viewSize = hero ? heroDiameter + 72 : size;
   const cx = viewSize / 2;
   const cy = viewSize / 2;
   const radius = geometry ? geometry.radius : size * 0.38;
   const inner = geometry ? geometry.inner : radius * 0.62;
   const slots = useMemo(() => clockRenderSlots(items), [items]);
   const sunAngle = minuteToAngleDeg(nowMin);
-  const sunRadius = hero ? radius : radius + sunClearancePx() + 10;
+  const heroSun = hero && heroDiameter ? heroSunLayout(heroDiameter, nowMin) : null;
+  const sunRadius = heroSun ? heroSun.centerRadius : radius + sunClearancePx() + 10;
   const sun = polarPoint(cx, cy, sunRadius, sunAngle);
   const sunSize = hero ? HERO_SUN_SIZE : 32;
   const iconSize = hero ? 24 : 20;

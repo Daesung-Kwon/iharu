@@ -22,7 +22,6 @@ type Props = {
   onFill: (startMin: number) => void;
   fill?: boolean;
   scrollToCurrentOnMount?: boolean;
-  onCurrentRowLayout?: (y: number) => void;
 };
 
 export default function TodayTimelinePanel({
@@ -36,7 +35,6 @@ export default function TodayTimelinePanel({
   onFill,
   fill = true,
   scrollToCurrentOnMount = false,
-  onCurrentRowLayout,
 }: Props) {
   const { tokens } = useDesignTheme();
   const scrollRef = useRef<ScrollView>(null);
@@ -44,12 +42,24 @@ export default function TodayTimelinePanel({
   const gaps = timelineGapFillSlots(items);
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin);
 
+  const currentId = viewingToday
+    ? sorted.find(item => nowMin >= item.startMin && nowMin < item.endMin && item.status !== 'completed')?.id ?? null
+    : null;
+
   useEffect(() => {
+    if (!scrollToCurrentOnMount || !currentId) return;
+    const y = rowY.current[currentId];
+    if (y == null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: false });
+  }, [scrollToCurrentOnMount, currentId]);
+
+  useEffect(() => {
+    if (scrollToCurrentOnMount) return;
     if (!selectedId) return;
     const y = rowY.current[selectedId];
     if (y == null) return;
     scrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true });
-  }, [selectedId]);
+  }, [selectedId, scrollToCurrentOnMount]);
 
   const rows: Array<{ type: 'item'; item: DialItem } | { type: 'gap'; startMin: number; endMin: number }> = [];
   let cursor = 0;
@@ -75,7 +85,7 @@ export default function TodayTimelinePanel({
           <Text style={[styles.add, { color: tokens.text.primary }]}>+ 일정 추가</Text>
         </Pressable>
       </View>
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+      <ScrollView ref={scrollRef} style={styles.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {rows.map((row) => {
           if (row.type === 'gap') {
             return (
@@ -103,7 +113,9 @@ export default function TodayTimelinePanel({
               onPress={() => onSelect(item.id)}
               onLayout={(e) => {
                 rowY.current[item.id] = e.nativeEvent.layout.y;
-                if (scrollToCurrentOnMount && current) onCurrentRowLayout?.(e.nativeEvent.layout.y);
+                if (scrollToCurrentOnMount && current) {
+                  scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y), animated: false });
+                }
               }}
               accessibilityRole="button"
               accessibilityLabel={`${item.name}, ${formatRangeLabel(item.startMin, item.endMin)}`}
@@ -198,6 +210,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '600',
+  },
+  scroll: {
+    flex: 1,
   },
   list: {
     paddingBottom: 24,
