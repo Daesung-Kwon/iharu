@@ -195,10 +195,28 @@ h1 {
   border-color: var(--border-strong);
 }
 
-.android-note {
-  margin: var(--space-12) 0 0;
+.android-block {
+  margin-top: var(--space-16);
+}
+
+.android-preview,
+.android-caution {
+  margin: var(--space-8) 0 0;
   color: var(--text-secondary);
   font-size: 15px;
+}
+
+.android-caution {
+  color: var(--text-muted);
+}
+
+.android-apk-btn {
+  display: none;
+}
+
+.android-qr a {
+  display: block;
+  text-decoration: none;
 }
 
 .hero-shot {
@@ -340,6 +358,12 @@ h2 {
   gap: var(--space-24);
 }
 
+.download-qrs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-24);
+}
+
 .qr {
   margin: 0;
   width: 176px;
@@ -348,6 +372,8 @@ h2 {
 .qr img {
   width: 160px;
   height: 160px;
+  min-width: 120px;
+  min-height: 120px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--bg-canvas);
@@ -357,6 +383,10 @@ h2 {
   margin-top: var(--space-8);
   color: var(--text-secondary);
   font-size: 15px;
+}
+
+.android-qr {
+  width: 280px;
 }
 
 .site-footer {
@@ -422,6 +452,14 @@ h2 {
 }
 
 @media (max-width: 599px) {
+  .android-qr {
+    display: none;
+  }
+
+  .android-apk-btn {
+    display: inline-flex;
+  }
+
   .policy-main .toc li {
     margin: 0;
     height: 40px;
@@ -534,6 +572,10 @@ h2 {
   .download {
     grid-template-columns: minmax(0, 2fr) auto;
     align-items: start;
+  }
+
+  .hero .android-qr {
+    margin-top: var(--space-16);
   }
 }
 

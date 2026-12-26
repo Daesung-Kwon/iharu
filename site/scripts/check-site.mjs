@@ -13,6 +13,7 @@ const errors = [];
 const htmlFiles = ['index.html', 'privacy.html'];
 const allowedExternal = [
   /^https:\/\/apps\.apple\.com\/app\/id6758513674$/,
+  /^https:\/\/github\.com\/Daesung-Kwon\/iharu\/releases\/latest$/,
   /^https:\/\/iharu\.wodybody\.com\/(?:|privacy\.html|assets\/og\.png)$/,
   /^mailto:i\.haru\.dev@gmail\.com$/,
 ];
@@ -38,6 +39,9 @@ for (const file of htmlFiles) {
   if (!/<title>[^<]+<\/title>/.test(html)) errors.push(`${file}: missing title`);
   if (/api\.qrserver\.com|iharu\.app|BMJUA|스티커|qrserver/.test(html)) {
     errors.push(`${file}: stale or external leftover`);
+  }
+  if (/(?:href|src)=["'][^"']*(?:scripts\/|README\.md)/.test(html)) {
+    errors.push(`${file}: page must not reference scripts/ or README.md`);
   }
   if (/linear-gradient|backdrop-filter|box-shadow/.test(html)) {
     errors.push(`${file}: forbidden visual effect in HTML`);
