@@ -64,6 +64,23 @@ import {
   dialDiameterFromAvailable,
   heroSunClearsOuterStroke,
   heroSunLayout,
+  layoutPhoneDayClockMarks,
+  phoneDayClockMarksContained,
+  phoneClockBoxInsideWedge,
+  phoneDayClockObstacles,
+  polarPoint,
+  resolvePhoneNeighborOverlaps,
+  timelineCurrentItemId,
+  timelineRowsFromCurrent,
+  timelineScrollOffsetForCurrent,
+  tabletTickClearanceGaps,
+  phoneDayClockLabelBand,
+  DAY_CLOCK_TICK_CLEARANCE,
+  TODAY_HEADER_BUTTON_BOTTOM,
+  TODAY_PHONE_CLOCK_TOP_INSET,
+  TODAY_PHONE_FAB_HEIGHT,
+  TODAY_PHONE_SCROLL_BOTTOM_INSET,
+  TABLET_TAB_BAR_RESERVE,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -91,6 +108,16 @@ const ITEMS: DialItem[] = [
   { id: 'read', name: '독서', startMin: 14 * 60, endMin: 15 * 60, status: 'planned', category: 'reading' },
   { id: 'play', name: '자유놀이', startMin: 16 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'play' },
   { id: 'short', name: '간식', startMin: 17 * 60 + 30, endMin: 18 * 60, status: 'planned', category: 'meal' },
+];
+
+const PHONE_DAY_SEED: DialItem[] = [
+  { id: 'math', name: '수학 문제집', startMin: 9 * 60, endMin: 10 * 60, status: 'completed', category: 'study' },
+  { id: 'tkd', name: '태권도', startMin: 10 * 60 + 30, endMin: 12 * 60, status: 'planned', category: 'exercise' },
+  { id: 'lunch', name: '점심', startMin: 12 * 60, endMin: 13 * 60, status: 'planned', category: 'meal' },
+  { id: 'read', name: '독서', startMin: 14 * 60, endMin: 15 * 60, status: 'planned', category: 'reading' },
+  { id: 'play', name: '자유놀이', startMin: 16 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'play' },
+  { id: 'snack', name: '간식', startMin: 17 * 60 + 30, endMin: 18 * 60, status: 'planned', category: 'meal' },
+  { id: 'dinner', name: '저녁', startMin: 19 * 60, endMin: 20 * 60, status: 'planned', category: 'meal' },
 ];
 
 describe('1:1 angle and minute mapping', () => {
@@ -597,9 +624,211 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.equal(overviewClockSize('phone', 390), 320);
     assert.equal(overviewClockSize('phone', 375), 320);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
-    assert.ok(board.includes("overviewClockSize('phone', width)"));
+    assert.ok(board.includes("overviewClockSize('phone', width, height + bottomInset)"));
     assert.ok(board.includes('heroDiameter={portrait ? clockSize : undefined}'));
     const dial = readFileSync(join(process.cwd(), 'src/components/today/VerticalRotatingDial.tsx'), 'utf8');
     assert.ok(dial.includes('size={24}'));
+  });
+
+  it('keeps every iPhone 24h mark inside its wedge and clear of ticks and the sun', () => {
+    const size = PHONE_OVERVIEW_CLOCK;
+    const nowMin = 11 * 60 + 10;
+    const cx = size / 2;
+    const cy = size / 2;
+    const radius = size * 0.38;
+    const inner = radius * 0.62;
+    assert.equal(phoneDayClockMarksContained(size, PHONE_DAY_SEED, nowMin, 'tkd'), true);
+    const marks = layoutPhoneDayClockMarks(size, PHONE_DAY_SEED, 'tkd', nowMin);
+    const obstacles = phoneDayClockObstacles(size, nowMin);
+    const math = marks.find(mark => mark.id === 'math');
+    const lunch = marks.find(mark => mark.id === 'lunch');
+    const snack = marks.find(mark => mark.id === 'snack');
+    assert.equal(math?.showCheck, true);
+    assert.equal(lunch?.showIcon, true);
+    assert.ok((lunch?.iconSize ?? 0) >= 16);
+    assert.equal(snack, undefined);
+    for (const mark of marks) {
+      for (const box of mark.boxes) {
+        assert.equal(
+          phoneClockBoxInsideWedge(box, cx, cy, inner, radius, mark.startMin, mark.endMin),
+          true,
+          `${mark.id} box escaped its wedge`,
+        );
+        for (const obstacle of obstacles) {
+          const overlap = box.x < obstacle.x + obstacle.width
+            && box.x + box.width > obstacle.x
+            && box.y < obstacle.y + obstacle.height
+            && box.y + box.height > obstacle.y;
+          assert.equal(overlap, false, `${mark.id} overlapped a tick or the sun`);
+        }
+      }
+    }
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.ok(clock.includes('layoutPhoneDayClockMarks'));
+    assert.ok(clock.includes('phoneClockMarkStackHeight'));
+  });
+
+  it('leaves iPad hero clock mark layout unchanged', () => {
+    const diameter = 580.52;
+    const geometry = heroClockGeometry(diameter);
+    const viewSize = diameter + 72;
+    const cx = viewSize / 2;
+    const cy = viewSize / 2;
+    const iconSize = 24;
+    const markWidth = 78;
+    const baseFont = 15;
+    const minFont = 13;
+    const lineHeight = 18;
+    const marks = resolveClockMarkCollisions(clockRenderSlots(PHONE_DAY_SEED).flatMap((slot) => {
+      if (slot.kind !== 'item') return [];
+      const duration = slot.endMin - slot.startMin;
+      const mid = (slot.startMin + slot.endMin) / 2;
+      const labelRadius = focusedLabelRadius((geometry.radius + geometry.inner) / 2, geometry.radius, false);
+      const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
+      const wantsLabel = clockWedgeShowsLabel(duration);
+      const fitted = wantsLabel ? fitClockWedgeLabel(slot.item.name, markWidth - 4, baseFont, minFont) : null;
+      const lines = fitted?.lines ?? [];
+      const completed = slot.item.status === 'completed';
+      const showCheck = completed;
+      const showIcon = !completed && (duration >= 60 || shortWedgeShowsIcon(duration, labelRadius, iconSize));
+      return [{
+        id: slot.item.id,
+        durationMin: duration,
+        completed,
+        showCheck,
+        showIcon,
+        lines,
+        fontSize: fitted?.fontSize ?? baseFont,
+        x: point.x,
+        y: point.y,
+        width: showCheck || showIcon || lines.length > 0 ? markWidth : 0,
+        height: (showCheck || showIcon ? iconSize : 0) + lines.length * lineHeight,
+      }];
+    }));
+    const snapshot = marks.map(mark => ({
+      id: mark.id,
+      showCheck: mark.showCheck,
+      showIcon: mark.showIcon,
+      lines: mark.lines,
+      fontSize: mark.fontSize,
+      x: Number(mark.x.toFixed(3)),
+      y: Number(mark.y.toFixed(3)),
+      width: mark.width,
+      height: mark.height,
+    }));
+    assert.deepEqual(snapshot, [
+      { id: 'math', showCheck: true, showIcon: false, lines: ['수학', '문제집'], fontSize: 15, x: 183.134, y: 139.734, width: 78, height: 60 },
+      { id: 'tkd', showCheck: false, showIcon: true, lines: ['태권도'], fontSize: 15, x: 280.392, y: 95.667, width: 78, height: 42 },
+      { id: 'lunch', showCheck: false, showIcon: true, lines: ['점심'], fontSize: 15, x: 362.389, y: 92.983, width: 78, height: 42 },
+      { id: 'read', showCheck: false, showIcon: true, lines: ['독서'], fontSize: 15, x: 469.386, y: 139.734, width: 78, height: 42 },
+      { id: 'play', showCheck: false, showIcon: true, lines: ['자유놀이'], fontSize: 15, x: 548.893, y: 250.686, width: 78, height: 42 },
+      { id: 'snack', showCheck: false, showIcon: false, lines: [], fontSize: 15, x: 560.867, y: 310.883, width: 0, height: 0 },
+      { id: 'dinner', showCheck: false, showIcon: true, lines: ['저녁'], fontSize: 15, x: 543.474, y: 416.233, width: 78, height: 42 },
+    ]);
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.ok(clock.includes('hero ? resolveClockMarkCollisions'));
+    assert.ok(clock.includes('heroDiameter'));
+    assert.ok(clock.includes('mark.y - (hero ? 24 : 20)'));
+    assert.equal(clock.includes('layoutPhoneDayClockMarks(size, items, focusId, nowMin)'), true);
+  });
+
+  it('sizes dials from available height so tick labels clear header buttons and the tab bar by 24pt', () => {
+    const split11 = tabletDialRenderDiameter('split', 1194, 834);
+    const focus11 = tabletDialRenderDiameter('focus', 1194, 834);
+    const split13 = tabletDialRenderDiameter('split', 1366, 1024);
+    const focus13 = tabletDialRenderDiameter('focus', 1366, 1024);
+    assert.equal(split13, 604);
+    assert.equal(focus13, 620);
+    assert.ok(split11 < 580.52, `11 split ${split11}`);
+    assert.ok(focus11 >= split11 + 16, `focus ${focus11} split ${split11}`);
+    for (const [kind, diameter, height] of [
+      ['split', split11, 834],
+      ['focus', focus11, 834],
+      ['split', split13, 1024],
+      ['focus', focus13, 1024],
+      ['portrait', tabletDialRenderDiameter('portrait', 834, 1194), 1194],
+    ] as const) {
+      const gaps = tabletTickClearanceGaps(kind, diameter, height);
+      assert.ok(gaps.top >= DAY_CLOCK_TICK_CLEARANCE, `${kind} ${height} top ${gaps.top}`);
+      if (kind !== 'portrait') assert.ok(gaps.bottom >= DAY_CLOCK_TICK_CLEARANCE, `${kind} ${height} bottom ${gaps.bottom}`);
+    }
+    const phone = overviewClockSize('phone', 393, 852);
+    assert.equal(phone, 320);
+    const phoneTop = TODAY_HEADER_BUTTON_BOTTOM + TODAY_PHONE_CLOCK_TOP_INSET + phoneDayClockLabelBand(phone).top;
+    assert.ok(phoneTop - TODAY_HEADER_BUTTON_BOTTOM >= DAY_CLOCK_TICK_CLEARANCE, `phone top ${phoneTop - TODAY_HEADER_BUTTON_BOTTOM}`);
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes('TODAY_PHONE_CLOCK_TOP_INSET'));
+  });
+
+  it('scrolls a vertical Today list so the in-progress row is first', () => {
+    assert.equal(timelineCurrentItemId(PHONE_DAY_SEED, 11 * 60 + 10, true), 'tkd');
+    assert.equal(timelineScrollOffsetForCurrent(148), 148);
+    assert.equal(timelineScrollOffsetForCurrent(-12), 0);
+    assert.deepEqual(timelineRowsFromCurrent(['math', 'tkd', 'lunch'], 1), ['tkd', 'lunch']);
+    assert.deepEqual(timelineRowsFromCurrent(['math', 'tkd'], -1), ['math', 'tkd']);
+    const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(panel.includes('timelineScrollOffsetForCurrent'));
+    assert.ok(panel.includes('onContentSizeChange={scrollCurrentToTop}'));
+    assert.ok(panel.includes('timelineRowsFromCurrent'));
+    assert.equal((board.match(/scrollToCurrentOnMount/g) ?? []).length >= 2, true);
+  });
+
+  it('hides a 30-minute wedge icon before a neighboring label and keeps a 4pt gap', () => {
+    const play: Parameters<typeof resolvePhoneNeighborOverlaps>[0][number] = {
+      id: 'play',
+      startMin: 16 * 60,
+      endMin: 17 * 60 + 30,
+      showCheck: false,
+      showIcon: true,
+      iconSize: 20,
+      lines: ['자유놀이'],
+      fontSize: 12,
+      x: 250,
+      y: 140,
+      boxes: [
+        { x: 240, y: 120, width: 20, height: 20 },
+        { x: 226, y: 142, width: 48, height: 16 },
+      ],
+    };
+    const snack: typeof play = {
+      id: 'snack',
+      startMin: 17 * 60 + 30,
+      endMin: 18 * 60,
+      showCheck: false,
+      showIcon: true,
+      iconSize: 20,
+      lines: [],
+      fontSize: 12,
+      x: 262,
+      y: 156,
+      boxes: [{ x: 252, y: 146, width: 20, height: 20 }],
+    };
+    const resolved = resolvePhoneNeighborOverlaps([play, snack]);
+    assert.equal(resolved.find(mark => mark.id === 'snack')?.showIcon ?? false, false);
+    assert.deepEqual(resolved.find(mark => mark.id === 'play')?.lines, ['자유놀이']);
+    const laidOut = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    assert.equal(laidOut.find(mark => mark.id === 'snack'), undefined);
+    for (let i = 0; i < laidOut.length; i += 1) {
+      for (let j = i + 1; j < laidOut.length; j += 1) {
+        for (const a of laidOut[i].boxes) {
+          for (const b of laidOut[j].boxes) {
+            const dx = Math.max(0, Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)));
+            const dy = Math.max(0, Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)));
+            const gap = dx === 0 && dy === 0 ? 0 : Math.hypot(dx, dy);
+            assert.ok(gap >= 4, `${laidOut[i].id}/${laidOut[j].id} gap ${gap}`);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps iPhone scroll content above the add button by the FAB height plus 16pt', () => {
+    assert.equal(TODAY_PHONE_FAB_HEIGHT, 44);
+    assert.equal(TODAY_PHONE_SCROLL_BOTTOM_INSET, TODAY_PHONE_FAB_HEIGHT + 16);
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes('TODAY_PHONE_SCROLL_BOTTOM_INSET'));
+    assert.ok(TODAY_PHONE_SCROLL_BOTTOM_INSET >= TODAY_PHONE_FAB_HEIGHT + 16);
+    assert.equal(TABLET_TAB_BAR_RESERVE >= 76, true);
   });
 });

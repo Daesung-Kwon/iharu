@@ -19,15 +19,16 @@ import {
   shortWedgeShowsIcon,
   heroSunLayout,
   hourLabelRadiusForSun,
+  layoutPhoneDayClockMarks,
   overnightSleepLabelMinute,
   donutSlicePath,
   formatHourTick,
   minuteToAngleDeg,
+  phoneClockMarkStackHeight,
   polarPoint,
   sliceFill,
   sunClearancePx,
   tabletClockType,
-  wrapClockWedgeLabel,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -73,7 +74,9 @@ export default function DayClockOverview({
   const markWidth = hero ? 78 : 56;
   const baseFont = hero ? 15 : (size <= 330 ? 12 : 13);
   const minFont = hero ? 13 : 11;
-  const marks = resolveClockMarkCollisions(slots.flatMap((slot) => {
+  const phoneMarks = hero ? [] : layoutPhoneDayClockMarks(size, items, focusId, nowMin);
+  const phoneMarkById = new Map(phoneMarks.map(mark => [mark.id, mark]));
+  const marks = hero ? resolveClockMarkCollisions(slots.flatMap((slot) => {
     if (slot.kind !== 'item') return [];
     const duration = slot.endMin - slot.startMin;
     const mid = (slot.startMin + slot.endMin) / 2;
@@ -105,7 +108,7 @@ export default function DayClockOverview({
       width: showCheck || showIcon || lines.length > 0 ? markWidth : 0,
       height: (showCheck || showIcon ? iconSize : 0) + lines.length * lineHeight,
     }];
-  }));
+  })) : [];
   const markById = new Map(marks.map(mark => [mark.id, mark]));
 
   return (
@@ -169,6 +172,49 @@ export default function DayClockOverview({
       })()}
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
+        if (!hero) {
+          const phoneMark = phoneMarkById.get(slot.item.id);
+          if (!phoneMark || (!phoneMark.showCheck && !phoneMark.showIcon && phoneMark.lines.length === 0)) return null;
+          const compactClock = size <= 330;
+          const ink = categoryColor(slot.item.category).ink;
+          const stackHeight = phoneClockMarkStackHeight(phoneMark);
+          return (
+            <Pressable
+              key={slot.item.id}
+              onPress={() => onPressItem?.(slot.item.id)}
+              accessibilityRole="button"
+              accessibilityLabel={slot.item.name}
+              style={[styles.mark, { width: markWidth, left: phoneMark.x - markWidth / 2, top: phoneMark.y - stackHeight / 2 }]}
+            >
+              {phoneMark.showCheck ? (
+                <View style={[styles.doneDot, { width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
+                  <Text style={[styles.doneCheck, phoneMark.iconSize < 20 && styles.doneCheckCompact]}>✓</Text>
+                </View>
+              ) : phoneMark.showIcon ? (
+                <ActivityIcon
+                  activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
+                  size={phoneMark.iconSize}
+                  flat
+                  color={ink}
+                />
+              ) : null}
+              {phoneMark.lines.map((line) => (
+                <Text
+                  key={line}
+                  style={[
+                    styles.markLabel,
+                    compactClock && styles.markLabelCompact,
+                    styles.markLabelPhone,
+                    { color: tokens.text.primary, fontSize: phoneMark.fontSize },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {line}
+                </Text>
+              ))}
+            </Pressable>
+          );
+        }
         const mid = (slot.startMin + slot.endMin) / 2;
         const compactClock = !hero && size <= 330;
         const focused = slot.item.id === focusId;
@@ -275,6 +321,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 18,
   },
+  markLabelPhone: {
+    marginTop: 2,
+  },
   sleepLabel: {
     position: 'absolute',
     width: 56,
@@ -299,6 +348,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  doneCheckCompact: {
+    fontSize: 12,
   },
   sun: {
     position: 'absolute',

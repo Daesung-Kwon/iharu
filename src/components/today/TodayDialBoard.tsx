@@ -15,6 +15,8 @@ import {
   tabletClockType,
   tabletDialRenderDiameter,
   tabletSplitClockWidth,
+  TODAY_PHONE_CLOCK_TOP_INSET,
+  TODAY_PHONE_SCROLL_BOTTOM_INSET,
   nextSlotAfter,
   nowMinutes,
   slotAtMinute,
@@ -246,6 +248,7 @@ export default function TodayDialBoard({
           <View style={[styles.rule, { backgroundColor: tokens.border.subtle }]} />
           <View style={{ width: width - clockColW, paddingLeft: 24 }}>
             <TodayTimelinePanel
+              scrollToCurrentOnMount
               items={dialItems}
               nowMin={nowMin}
               selectedId={selectedId}
@@ -276,7 +279,7 @@ export default function TodayDialBoard({
     const portrait = mode === 'tabletStack';
     const clockSize = portrait
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
-      : overviewClockSize('phone', width);
+      : overviewClockSize('phone', width, height + bottomInset);
     const portraitType = portrait ? tabletClockType(clockSize) : null;
     const clock = (
       <>
@@ -358,7 +361,7 @@ export default function TodayDialBoard({
         ) : (
         <ScrollView
           ref={stackRef}
-          contentContainerStyle={styles.stack}
+          contentContainerStyle={[styles.stack, { paddingTop: TODAY_PHONE_CLOCK_TOP_INSET, paddingBottom: TODAY_PHONE_SCROLL_BOTTOM_INSET }]}
           showsVerticalScrollIndicator={false}
         >
           {clock}

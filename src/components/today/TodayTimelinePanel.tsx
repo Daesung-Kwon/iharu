@@ -7,7 +7,10 @@ import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
 import {
   formatClock,
   formatRangeLabel,
+  timelineCurrentItemId,
   timelineGapFillSlots,
+  timelineRowsFromCurrent,
+  timelineScrollOffsetForCurrent,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -42,15 +45,17 @@ export default function TodayTimelinePanel({
   const gaps = timelineGapFillSlots(items);
   const sorted = [...items].sort((a, b) => a.startMin - b.startMin);
 
-  const currentId = viewingToday
-    ? sorted.find(item => nowMin >= item.startMin && nowMin < item.endMin && item.status !== 'completed')?.id ?? null
-    : null;
+  const currentId = timelineCurrentItemId(sorted, nowMin, viewingToday);
 
-  useEffect(() => {
+  const scrollCurrentToTop = () => {
     if (!scrollToCurrentOnMount || !currentId) return;
     const y = rowY.current[currentId];
     if (y == null) return;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: false });
+    scrollRef.current?.scrollTo({ y: timelineScrollOffsetForCurrent(y), animated: false });
+  };
+
+  useEffect(() => {
+    scrollCurrentToTop();
   }, [scrollToCurrentOnMount, currentId]);
 
   useEffect(() => {
@@ -71,6 +76,10 @@ export default function TodayTimelinePanel({
   }
   const tail = gaps.find(g => g.startMin === cursor);
   if (tail) rows.push({ type: 'gap', startMin: tail.startMin, endMin: tail.endMin });
+  const currentIndex = currentId
+    ? rows.findIndex(row => row.type === 'item' && row.item.id === currentId)
+    : -1;
+  const visibleRows = scrollToCurrentOnMount ? timelineRowsFromCurrent(rows, currentIndex) : rows;
 
   return (
     <View style={[styles.panel, !fill && styles.panelStacked]} testID="today-timeline-panel">
@@ -85,8 +94,14 @@ export default function TodayTimelinePanel({
           <Text style={[styles.add, { color: tokens.text.primary }]}>+ 일정 추가</Text>
         </Pressable>
       </View>
-      <ScrollView ref={scrollRef} style={styles.scroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-        {rows.map((row) => {
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.list}
+        onContentSizeChange={scrollCurrentToTop}
+      >
+        {visibleRows.map((row) => {
           if (row.type === 'gap') {
             return (
               <Pressable
@@ -114,7 +129,7 @@ export default function TodayTimelinePanel({
               onLayout={(e) => {
                 rowY.current[item.id] = e.nativeEvent.layout.y;
                 if (scrollToCurrentOnMount && current) {
-                  scrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y), animated: false });
+                  scrollRef.current?.scrollTo({ y: timelineScrollOffsetForCurrent(e.nativeEvent.layout.y), animated: false });
                 }
               }}
               accessibilityRole="button"
