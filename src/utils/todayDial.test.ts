@@ -50,6 +50,13 @@ import {
   overnightSleepLabelMinute,
   clockRenderSlots,
   wedgeLabelPlacement,
+  tabletDialDiameter,
+  tabletDialRenderDiameter,
+  tabletSplitClockWidth,
+  wrapClockWedgeLabel,
+  clockWedgeShowsLabel,
+  heroClockGeometry,
+  dialDiameterFromAvailable,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -235,8 +242,8 @@ describe('phone vs tablet layout mode', () => {
     assert.equal(layoutTodayMode(1180, 820), 'tabletSplit');
     assert.equal(layoutTodayMode(744, 1133), 'tabletStack');
     assert.equal(layoutTodayMode(1133, 744), 'tabletSplit');
-    assert.equal(TABLET_CLOCK_RATIO, 0.55);
-    assert.equal(TABLET_LIST_RATIO, 0.45);
+    assert.equal(TABLET_CLOCK_RATIO, 0.58);
+    assert.equal(TABLET_LIST_RATIO, 0.42);
   });
 });
 
@@ -308,7 +315,7 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
   });
 
   it('leaves enough iPad Option A clock margin for 6시 and 18시 labels', () => {
-    const columnWidth = 1194 * 0.55;
+    const columnWidth = 1194 * 0.58;
     const columnHeight = 834 - 120;
     const view = dayClockViewport(columnWidth, columnHeight);
     assert.ok(view.pad >= 24);
@@ -324,8 +331,7 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.equal(TABLET_PORTRAIT_CLOCK, 440);
     assert.equal(overviewClockSize('phone', 390), 320);
     assert.ok(overviewClockSize('phone', 390) >= 310 && overviewClockSize('phone', 390) <= 330);
-    assert.equal(overviewClockSize('tabletStack', 834), 440);
-    assert.ok(overviewClockSize('tabletStack', 834) >= 420 && overviewClockSize('tabletStack', 834) <= 460);
+    assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 834 * 0.62) < 0.01);
     assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overflow: 'hidden'"));
@@ -482,5 +488,52 @@ describe('today dial wiring', () => {
     assert.ok(dial.includes('playSelectionTick'));
     assert.equal(dial.includes('rotate('), false);
     assert.ok(dial.includes('dialHapticCrossed'));
+  });
+});
+
+describe('iPad hero dial diameter and wedge labels', () => {
+  it('sizes 11-inch and 13-inch iPad dials from the available-space formula', () => {
+    assert.equal(dialDiameterFromAvailable(692.52, 714) , Math.min(692.52 - 104, 714 - 104));
+    const split = tabletDialDiameter('split', 1194, 834);
+    const focus = tabletDialDiameter('focus', 1194, 834);
+    const portrait = tabletDialDiameter('portrait', 834, 1194);
+    assert.ok(Math.abs(split - 580) <= 12, `split ${split}`);
+    assert.ok(Math.abs(focus - 600) <= 24, `focus ${focus}`);
+    assert.ok(Math.abs(portrait - 520) <= 4, `portrait ${portrait}`);
+    assert.ok(tabletDialRenderDiameter('focus', 1194, 834) >= tabletDialRenderDiameter('split', 1194, 834));
+    assert.ok(tabletDialRenderDiameter('focus', 1366, 1024) >= tabletDialRenderDiameter('split', 1366, 1024));
+    const split13 = tabletDialDiameter('split', 1366, 1024);
+    const focus13 = tabletDialDiameter('focus', 1366, 1024);
+    const portrait13 = tabletDialDiameter('portrait', 1024, 1366);
+    assert.ok(split13 > split, `13-inch split ${split13}`);
+    assert.ok(focus13 > focus, `13-inch focus ${focus13}`);
+    assert.ok(portrait13 > portrait, `13-inch portrait ${portrait13}`);
+    assert.ok(tabletSplitClockWidth(1194) >= 1194 - Math.max(480, 1194 * 0.42) - 0.01);
+    assert.ok(1194 - tabletSplitClockWidth(1194, split) >= 480);
+    const ring = heroClockGeometry(portrait);
+    assert.ok(ring.inner * 2 >= portrait * 0.6);
+    assert.ok(Math.abs(ring.thickness - portrait * 0.19) < 0.01);
+  });
+
+  it('wraps hour-or-longer wedge names and hides labels under one hour', () => {
+    assert.equal(clockWedgeShowsLabel(60), true);
+    assert.equal(clockWedgeShowsLabel(59), false);
+    assert.deepEqual(wrapClockWedgeLabel('수학 문제집'), ['수학', '문제집']);
+    assert.deepEqual(wrapClockWedgeLabel('태권도'), ['태권도']);
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.equal(clock.includes('수학 문'), false);
+    assert.ok(clock.includes('wrapClockWedgeLabel'));
+    assert.ok(clock.includes('clockWedgeShowsLabel'));
+  });
+
+  it('leaves iPhone overview and vertical dial dimensions unchanged', () => {
+    assert.equal(PHONE_OVERVIEW_CLOCK, 320);
+    assert.equal(overviewClockSize('phone', 390), 320);
+    assert.equal(overviewClockSize('phone', 375), 320);
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes("overviewClockSize('phone', width)"));
+    assert.ok(board.includes('heroDiameter={portrait ? clockSize : undefined}'));
+    const dial = readFileSync(join(process.cwd(), 'src/components/today/VerticalRotatingDial.tsx'), 'utf8');
+    assert.ok(dial.includes('size={24}'));
   });
 });

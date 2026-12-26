@@ -6,10 +6,14 @@ import { HaruSun } from '../icons/HaruSun';
 import { categoryColor, categoryTileColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import {
+  HERO_SUN_SIZE,
   MINUTES_PER_DAY,
   SLEEP_LABEL,
   SLEEP_SLICE_FILL,
   clockRenderSlots,
+  clockWedgeShowsLabel,
+  heroClockGeometry,
+  hourLabelRadiusForSun,
   overnightSleepLabelMinute,
   dialLabelMode,
   donutSlicePath,
@@ -18,6 +22,8 @@ import {
   polarPoint,
   sliceFill,
   sunClearancePx,
+  tabletClockType,
+  wrapClockWedgeLabel,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -29,6 +35,7 @@ type Props = {
   viewingToday: boolean;
   center?: React.ReactNode;
   onPressItem?: (id: string) => void;
+  heroDiameter?: number;
 };
 
 const HOURS = [0, 6, 12, 18];
@@ -41,18 +48,27 @@ export default function DayClockOverview({
   viewingToday,
   center,
   onPressItem,
+  heroDiameter,
 }: Props) {
   const { tokens } = useDesignTheme();
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size * 0.38;
-  const inner = radius * 0.62;
+  const hero = heroDiameter != null && heroDiameter > 0;
+  const geometry = hero ? heroClockGeometry(heroDiameter) : null;
+  const type = hero ? tabletClockType(heroDiameter) : null;
+  const viewSize = hero ? heroDiameter + 96 : size;
+  const cx = viewSize / 2;
+  const cy = viewSize / 2;
+  const radius = geometry ? geometry.radius : size * 0.38;
+  const inner = geometry ? geometry.inner : radius * 0.62;
   const slots = useMemo(() => clockRenderSlots(items), [items]);
-  const sun = polarPoint(cx, cy, radius + sunClearancePx() + 10, minuteToAngleDeg(nowMin));
+  const sunAngle = minuteToAngleDeg(nowMin);
+  const sunRadius = hero ? radius : radius + sunClearancePx() + 10;
+  const sun = polarPoint(cx, cy, sunRadius, sunAngle);
+  const sunSize = hero ? HERO_SUN_SIZE : 32;
+  const iconSize = hero ? 24 : 20;
 
   return (
-    <View style={{ width: size, height: size, overflow: 'visible' }} testID="today-day-clock">
-      <Svg width={size} height={size}>
+    <View style={{ width: viewSize, height: viewSize, overflow: 'visible' }} testID="today-day-clock">
+      <Svg width={viewSize} height={viewSize}>
         {slots.map((slot) => {
           const start = minuteToAngleDeg(slot.startMin);
           const sweep = ((slot.endMin - slot.startMin) / MINUTES_PER_DAY) * 360;
@@ -77,11 +93,19 @@ export default function DayClockOverview({
       </Svg>
 
       {HOURS.map((hour) => {
-        const point = polarPoint(cx, cy, radius + 16, minuteToAngleDeg(hour * 60));
+        const angle = minuteToAngleDeg(hour * 60);
+        const labelRadius = hero
+          ? hourLabelRadiusForSun(radius, sunSize, angle, sunAngle)
+          : radius + 16;
+        const point = polarPoint(cx, cy, labelRadius, angle);
         return (
           <Text
             key={hour}
-            style={[styles.hour, { left: point.x - 16, top: point.y - 8, color: tokens.text.muted }]}
+            style={[
+              styles.hour,
+              hero && styles.hourHero,
+              { left: point.x - 18, top: point.y - 10, color: hero ? tokens.text.secondary : tokens.text.muted },
+            ]}
           >
             {formatHourTick(hour)}
           </Text>
@@ -103,52 +127,72 @@ export default function DayClockOverview({
       })()}
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
+        const duration = slot.endMin - slot.startMin;
         const mid = (slot.startMin + slot.endMin) / 2;
-        const compactClock = size <= 330;
+        const compactClock = !hero && size <= 330;
         const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
         const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
         const focused = slot.item.id === focusId;
-        const mode = dialLabelMode(slot.endMin - slot.startMin, focused || slot.endMin - slot.startMin > 30);
+        const showLabel = hero
+          ? clockWedgeShowsLabel(duration)
+          : dialLabelMode(duration, focused || duration > 30) === 'full';
+        const chord = 2 * labelRadius * Math.sin((duration / MINUTES_PER_DAY) * Math.PI);
+        const fitsOneLine = slot.item.name.length * 15 * 0.92 <= chord;
+        const lines = hero && showLabel && !fitsOneLine
+          ? wrapClockWedgeLabel(slot.item.name)
+          : [slot.item.name];
         const ink = categoryColor(slot.item.category).ink;
+        const markWidth = hero ? 78 : 56;
         return (
           <Pressable
             key={slot.item.id}
             onPress={() => onPressItem?.(slot.item.id)}
             accessibilityRole="button"
             accessibilityLabel={slot.item.name}
-            style={[styles.mark, { left: point.x - 28, top: point.y - 20 }]}
+            style={[styles.mark, { width: markWidth, left: point.x - markWidth / 2, top: point.y - (hero ? 24 : 20) }]}
           >
             {slot.item.status === 'completed' ? (
-              <View style={styles.doneDot}>
+              <View style={[styles.doneDot, hero && styles.doneDotHero]}>
                 <Text style={styles.doneCheck}>✓</Text>
               </View>
             ) : (
               <ActivityIcon
                 activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
-                size={20}
+                size={iconSize}
                 flat
                 color={ink}
               />
             )}
-            {mode === 'full' ? (
-              <Text
-                style={[
-                  styles.markLabel,
-                  compactClock && styles.markLabelCompact,
-                  { color: tokens.text.primary },
-                ]}
-                numberOfLines={1}
-              >
-                {slot.item.name}
-              </Text>
+            {showLabel ? (
+              lines.map((line) => (
+                <Text
+                  key={line}
+                  style={[
+                    styles.markLabel,
+                    compactClock && styles.markLabelCompact,
+                    hero && styles.markLabelHero,
+                    { color: tokens.text.primary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {line}
+                </Text>
+              ))
             ) : null}
           </Pressable>
         );
       })}
 
       {viewingToday ? (
-        <View pointerEvents="none" style={[styles.sun, { left: sun.x - 16, top: sun.y - 16 }]}>
-          <HaruSun mood="happy" size={32} />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.sun,
+            hero && styles.sunHero,
+            { left: sun.x - sunSize / 2 - (hero ? 4 : 0), top: sun.y - sunSize / 2 - (hero ? 4 : 0), width: sunSize + (hero ? 8 : 0), height: sunSize + (hero ? 8 : 0) },
+          ]}
+        >
+          <HaruSun mood="happy" size={sunSize} />
         </View>
       ) : null}
 
@@ -162,12 +206,16 @@ export default function DayClockOverview({
 const styles = StyleSheet.create({
   hour: {
     position: 'absolute',
-    width: 32,
+    width: 36,
     textAlign: 'center',
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+  },
+  hourHero: {
+    fontSize: 15,
+    lineHeight: 20,
   },
   mark: {
     position: 'absolute',
@@ -186,6 +234,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  markLabelHero: {
+    marginTop: 2,
+    fontSize: 15,
+    lineHeight: 18,
+  },
   sleepLabel: {
     position: 'absolute',
     width: 56,
@@ -202,6 +255,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  doneDotHero: {
+    width: 24,
+    height: 24,
+  },
   doneCheck: {
     color: '#FFFFFF',
     fontSize: 13,
@@ -211,6 +268,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 32,
     height: 32,
+  },
+  sunHero: {
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   center: {
     position: 'absolute',

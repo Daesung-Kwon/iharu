@@ -1,20 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
 import type { ClockSide } from '../../utils/clockPosition';
 import {
-  TABLET_CLOCK_RATIO,
-  TABLET_LIST_RATIO,
   completionCountLabel,
   currentDialItem,
   dateHeaderLabel,
-  dayClockViewport,
   focusKindForSlot,
   focusMinuteForSlot,
   itemFromSchedule,
   layoutTodayMode,
   overviewClockSize,
+  tabletClockType,
+  tabletDialRenderDiameter,
+  tabletSplitClockWidth,
   nextSlotAfter,
   nowMinutes,
   slotAtMinute,
@@ -83,6 +83,9 @@ export default function TodayDialBoard({
   const [overview, setOverview] = useState(false);
   const [deskFocus, setDeskFocus] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const stackRef = useRef<ScrollView>(null);
+  const listTop = useRef(0);
+  const didScrollToCurrent = useRef(false);
 
   useEffect(() => {
     if (viewingToday) setFocusMin(nowMin);
@@ -169,19 +172,18 @@ export default function TodayDialBoard({
   );
 
   if (deskFocus && mode !== 'phone') {
-    const deskView = dayClockViewport(width - 48, height - 80);
+    const screenH = height + bottomInset;
+    const diameter = tabletDialRenderDiameter('focus', width, screenH);
+    const type = tabletClockType(diameter);
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
-        <View style={styles.header}>
-          <View style={styles.dateHit}>
-            <Text style={[styles.dateMeta, { color: tokens.text.secondary }]}>{dateHeaderLabel(selectedDate)}</Text>
-            {totalCount > 0 ? (
-              <Text style={[styles.count, { color: tokens.text.secondary }]}>{completionCountLabel(completedCount, totalCount)}</Text>
-            ) : null}
-          </View>
-        </View>
         <DeskFocusClock
-          size={deskView.size}
+          size={diameter}
+          diameter={diameter}
+          screenHeight={screenH}
+          dateLabel={dateHeaderLabel(selectedDate)}
+          countLabel={totalCount > 0 ? completionCountLabel(completedCount, totalCount) : null}
+          type={type}
           items={dialItems}
           nowMin={nowMin}
           viewingToday={viewingToday}
@@ -193,16 +195,17 @@ export default function TodayDialBoard({
   }
 
   if (mode === 'tabletSplit') {
-    const clockColW = width * TABLET_CLOCK_RATIO;
-    const clockView = dayClockViewport(clockColW, height - 120);
-    const clockSize = clockView.size;
+    const diameter = tabletDialRenderDiameter('split', width, height + bottomInset);
+    const clockColW = tabletSplitClockWidth(width, diameter);
+    const type = tabletClockType(diameter);
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
         <View style={styles.split}>
-          <View style={[styles.clockCol, { width: `${TABLET_CLOCK_RATIO * 100}%`, paddingHorizontal: clockView.pad }]}>
+          <View style={[styles.clockCol, { width: clockColW }]}>
             <DayClockOverview
-              size={clockSize}
+              size={diameter}
+              heroDiameter={diameter}
               items={dialItems}
               nowMin={nowMin}
               focusId={selectedId ?? current?.id}
@@ -213,16 +216,16 @@ export default function TodayDialBoard({
                 if (found) setFocusMin(focusMinuteForSlot({ kind: 'item', startMin: found.startMin, endMin: found.endMin, item: found }));
               }}
               center={(
-                <View style={styles.splitCenter}>
+                <View style={[styles.splitCenter, { gap: 8 * type.scale }]}>
                   <Text
-                    style={[styles.splitNow, { color: tokens.text.primary }]}
+                    style={[styles.splitNow, { color: tokens.text.primary, fontSize: type.title, lineHeight: type.title + 8 }]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
                     {current ? `지금 ${current.name}` : '빈 시간'}
                   </Text>
                   {current ? (
-                    <Text style={[styles.splitRemain, { color: tokens.text.secondary }]}>
+                    <Text style={[styles.splitRemain, { color: tokens.text.primary, fontSize: type.remaining, lineHeight: type.remaining + 6 }]}>
                       {`${Math.max(0, current.endMin - nowMin)}분 남음`}
                     </Text>
                   ) : null}
@@ -231,9 +234,9 @@ export default function TodayDialBoard({
                       onPress={() => onComplete(current.id)}
                       accessibilityRole="button"
                       accessibilityLabel="완료했어요"
-                      style={[styles.splitCta, { backgroundColor: tokens.action.primary }]}
+                      style={[styles.splitCta, { backgroundColor: tokens.action.primary, minHeight: type.buttonHeight, borderRadius: type.buttonHeight / 2 }]}
                     >
-                      <Text style={[styles.splitCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
+                      <Text style={[styles.splitCtaText, { color: tokens.action.onPrimary, fontSize: type.buttonFont }]}>완료했어요</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -241,7 +244,7 @@ export default function TodayDialBoard({
             />
           </View>
           <View style={[styles.rule, { backgroundColor: tokens.border.subtle }]} />
-          <View style={{ width: `${TABLET_LIST_RATIO * 100}%` }}>
+          <View style={{ width: width - clockColW, paddingLeft: 24 }}>
             <TodayTimelinePanel
               items={dialItems}
               nowMin={nowMin}
@@ -270,16 +273,22 @@ export default function TodayDialBoard({
   const bodyHeight = Math.max(320, height - 120 - bottomInset);
 
   if (mode === 'tabletStack' || overview) {
-    const clockSize = overviewClockSize(mode === 'tabletStack' ? 'tabletStack' : 'phone', width);
+    const portrait = mode === 'tabletStack';
+    const clockSize = portrait
+      ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
+      : overviewClockSize('phone', width);
+    const portraitType = portrait ? tabletClockType(clockSize) : null;
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
         <ScrollView
+          ref={stackRef}
           contentContainerStyle={[styles.stack, mode === 'tabletStack' && styles.stackTight]}
           showsVerticalScrollIndicator={false}
         >
           <DayClockOverview
             size={clockSize}
+            heroDiameter={portrait ? clockSize : undefined}
             items={dialItems}
             nowMin={nowMin}
             focusId={focusedItem?.id ?? current?.id}
@@ -291,14 +300,18 @@ export default function TodayDialBoard({
             center={(
               <View style={styles.splitCenter}>
                 <Text
-                  style={[styles.splitNow, { color: tokens.text.primary }]}
+                  style={[
+                    styles.splitNow,
+                    { color: tokens.text.primary },
+                    portraitType ? { fontSize: portraitType.title, lineHeight: portraitType.title + 8 } : null,
+                  ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
                   {current ? `지금 ${current.name}` : (focusedItem?.name ?? '빈 시간')}
                 </Text>
                 {mode === 'tabletStack' && current ? (
-                  <Text style={[styles.splitRemain, { color: tokens.text.secondary }]}>
+                  <Text style={[styles.splitRemain, { color: tokens.text.primary, fontSize: portraitType?.remaining ?? 16, lineHeight: (portraitType?.remaining ?? 16) + 6 }]}>
                     {`${Math.max(0, current.endMin - nowMin)}분 남음`}
                   </Text>
                 ) : null}
@@ -307,9 +320,9 @@ export default function TodayDialBoard({
                     onPress={() => onComplete(current.id)}
                     accessibilityRole="button"
                     accessibilityLabel="완료했어요"
-                    style={[styles.splitCta, { backgroundColor: tokens.action.primary }]}
+                    style={[styles.splitCta, { backgroundColor: tokens.action.primary, minHeight: portraitType?.buttonHeight ?? 44 }]}
                   >
-                    <Text style={[styles.splitCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
+                    <Text style={[styles.splitCtaText, { color: tokens.action.onPrimary, fontSize: portraitType?.buttonFont ?? 15 }]}>완료했어요</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -317,8 +330,20 @@ export default function TodayDialBoard({
           />
           {mode === 'tabletStack' ? null : stage(true)}
           {mode === 'tabletStack' ? (
+            <View
+              onLayout={(event) => { listTop.current = event.nativeEvent.layout.y; }}
+              style={styles.portraitList}
+            >
             <TodayTimelinePanel
               fill={false}
+              scrollToCurrentOnMount
+              onCurrentRowLayout={(y) => {
+                if (didScrollToCurrent.current) return;
+                didScrollToCurrent.current = true;
+                const rowTop = listTop.current + y;
+                if (rowTop + 220 <= height) return;
+                stackRef.current?.scrollTo({ y: Math.max(0, rowTop - 8), animated: false });
+              }}
               items={dialItems}
               nowMin={nowMin}
               selectedId={selectedId}
@@ -337,6 +362,7 @@ export default function TodayDialBoard({
               onAdd={() => onAdd()}
               onFill={(startMin) => onAdd(startMin)}
             />
+            </View>
           ) : null}
         </ScrollView>
         {mode === 'tabletStack' ? null : (
@@ -559,5 +585,8 @@ const styles = StyleSheet.create({
   stackTight: {
     gap: 8,
     paddingTop: 4,
+  },
+  portraitList: {
+    alignSelf: 'stretch',
   },
 });

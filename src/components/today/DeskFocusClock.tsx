@@ -3,10 +3,24 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import DayClockOverview from './DayClockOverview';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
-import { deskFocusCopy, nextSlotAfter, type DialItem } from '../../utils/todayDial';
+import {
+  TABLET_FOCUS_BOTTOM,
+  TABLET_FOCUS_TOP,
+  deskFocusCopy,
+  nextSlotAfter,
+  tabletClockType,
+  type DialItem,
+} from '../../utils/todayDial';
+
+type ClockType = ReturnType<typeof tabletClockType>;
 
 type Props = {
   size: number;
+  diameter: number;
+  screenHeight: number;
+  dateLabel: string;
+  countLabel: string | null;
+  type: ClockType;
   items: DialItem[];
   nowMin: number;
   viewingToday: boolean;
@@ -15,7 +29,10 @@ type Props = {
 };
 
 export default function DeskFocusClock({
-  size,
+  diameter,
+  dateLabel,
+  countLabel,
+  type,
   items,
   nowMin,
   viewingToday,
@@ -29,7 +46,12 @@ export default function DeskFocusClock({
   return (
     <View style={styles.host} testID="today-desk-focus">
       <View style={styles.top}>
-        <View />
+        <View style={styles.dateRow}>
+          <Text style={[styles.dateMeta, { color: tokens.text.secondary }]}>{dateLabel}</Text>
+          {countLabel ? (
+            <Text style={[styles.count, { color: tokens.text.secondary }]}>{countLabel}</Text>
+          ) : null}
+        </View>
         <Pressable
           onPress={onBack}
           accessibilityRole="button"
@@ -39,41 +61,46 @@ export default function DeskFocusClock({
           <Text style={[styles.backText, { color: tokens.text.primary }]}>일정 보기</Text>
         </Pressable>
       </View>
-      <DayClockOverview
-        size={size}
-        items={items}
-        nowMin={nowMin}
-        focusId={copy.item?.id}
-        viewingToday={viewingToday}
-        center={(
-          <View style={styles.centerCopy}>
-            <Text style={[styles.title, { color: tokens.text.primary }]}>{copy.title}</Text>
-            {copy.range ? (
-              <Text style={[styles.range, { color: tokens.text.secondary }]}>{copy.range}</Text>
-            ) : null}
-            {copy.remaining ? (
-              <Text style={[styles.remaining, { color: tokens.text.primary }]}>{copy.remaining}</Text>
-            ) : null}
-            {copy.item && copy.item.status !== 'completed' ? (
-              <Pressable
-                onPress={onComplete}
-                accessibilityRole="button"
-                accessibilityLabel="완료했어요"
-                style={[styles.cta, { backgroundColor: tokens.action.primary }]}
-              >
-                <Text style={[styles.ctaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
-              </Pressable>
-            ) : null}
+      <View style={styles.stage}>
+        <DayClockOverview
+          size={diameter}
+          heroDiameter={diameter}
+          items={items}
+          nowMin={nowMin}
+          focusId={copy.item?.id}
+          viewingToday={viewingToday}
+          center={(
+            <View style={[styles.centerCopy, { gap: 8 * type.scale }]}>
+              <Text style={[styles.title, { color: tokens.text.primary, fontSize: type.title, lineHeight: type.title + 8 }]}>{copy.title}</Text>
+              {copy.range ? (
+                <Text style={[styles.range, { color: tokens.text.secondary }]}>{copy.range}</Text>
+              ) : null}
+              {copy.remaining ? (
+                <Text style={[styles.remaining, { color: tokens.text.primary, fontSize: type.remaining, lineHeight: type.remaining + 6 }]}>{copy.remaining}</Text>
+              ) : null}
+              {copy.item && copy.item.status !== 'completed' ? (
+                <Pressable
+                  onPress={onComplete}
+                  accessibilityRole="button"
+                  accessibilityLabel="완료했어요"
+                  style={[styles.cta, { backgroundColor: tokens.action.primary, minHeight: type.buttonHeight, borderRadius: type.buttonHeight / 2 }]}
+                >
+                  <Text style={[styles.ctaText, { color: tokens.action.onPrimary, fontSize: type.buttonFont }]}>완료했어요</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+        />
+      </View>
+      <View style={styles.bottom}>
+        {next ? (
+          <View style={[styles.next, { backgroundColor: tokens.bg.surface }]}>
+            <Text style={[styles.nextText, { color: tokens.text.secondary }]}>
+              {`다음 ${next.startTime ?? ''} ${next.name}`}
+            </Text>
           </View>
-        )}
-      />
-      {next ? (
-        <View style={[styles.next, { backgroundColor: tokens.bg.surface }]}>
-          <Text style={[styles.nextText, { color: tokens.text.secondary }]}>
-            {`다음 ${next.startTime ?? ''} ${next.name}`}
-          </Text>
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -86,10 +113,25 @@ const styles = StyleSheet.create({
   },
   top: {
     width: '100%',
+    height: TABLET_FOCUS_TOP,
     paddingHorizontal: 24,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    minHeight: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  dateMeta: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  count: {
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: '600',
   },
   back: {
     minHeight: MIN_TOUCH_TARGET,
@@ -104,44 +146,43 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '600',
   },
+  stage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   centerCopy: {
     alignItems: 'center',
     paddingHorizontal: 8,
   },
   title: {
-    fontSize: 28,
-    lineHeight: 36,
     fontWeight: '700',
     textAlign: 'center',
   },
   range: {
-    marginTop: 8,
     fontSize: 16,
     lineHeight: 24,
     fontVariant: ['tabular-nums'],
   },
   remaining: {
-    marginTop: 8,
-    fontSize: 24,
-    lineHeight: 32,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   cta: {
-    marginTop: 16,
-    minHeight: 48,
-    borderRadius: 24,
     paddingHorizontal: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
   ctaText: {
-    fontSize: 17,
     lineHeight: 24,
     fontWeight: '600',
   },
+  bottom: {
+    height: TABLET_FOCUS_BOTTOM,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   next: {
-    marginTop: 16,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 8,

@@ -21,6 +21,8 @@ type Props = {
   onAdd: () => void;
   onFill: (startMin: number) => void;
   fill?: boolean;
+  scrollToCurrentOnMount?: boolean;
+  onCurrentRowLayout?: (y: number) => void;
 };
 
 export default function TodayTimelinePanel({
@@ -33,6 +35,8 @@ export default function TodayTimelinePanel({
   onAdd,
   onFill,
   fill = true,
+  scrollToCurrentOnMount = false,
+  onCurrentRowLayout,
 }: Props) {
   const { tokens } = useDesignTheme();
   const scrollRef = useRef<ScrollView>(null);
@@ -97,7 +101,10 @@ export default function TodayTimelinePanel({
             <Pressable
               key={item.id}
               onPress={() => onSelect(item.id)}
-              onLayout={(e) => { rowY.current[item.id] = e.nativeEvent.layout.y; }}
+              onLayout={(e) => {
+                rowY.current[item.id] = e.nativeEvent.layout.y;
+                if (scrollToCurrentOnMount && current) onCurrentRowLayout?.(e.nativeEvent.layout.y);
+              }}
               accessibilityRole="button"
               accessibilityLabel={`${item.name}, ${formatRangeLabel(item.startMin, item.endMin)}`}
               style={[
