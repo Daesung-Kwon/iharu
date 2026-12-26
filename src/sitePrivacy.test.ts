@@ -19,7 +19,7 @@ test('in-app policy and site/privacy.html share the same 시행일', () => {
   const app = read('src/data/privacy.ts');
   const site = read('site/privacy.html');
   assert.equal(effectiveDate(app), effectiveDate(site));
-  assert.equal(effectiveDate(app), '2026년 12월 27일');
+  assert.equal(effectiveDate(app), '2026년 12월 26일');
 });
 
 test('in-app policy and site/privacy.html drop notice and cloud-sync promises', () => {

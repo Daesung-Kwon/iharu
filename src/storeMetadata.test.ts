@@ -15,8 +15,8 @@ const CANONICAL_PRIVACY_URL = 'https://iharu.wodybody.com/privacy.html';
 const NO_ADS_POLICY =
   /광고가 없으며, 광고 식별자\(Android 광고 ID, iOS IDFA\)를 사용하거나 추적하지 않습니다/;
 const EXPANSION_PURCHASE = /보상 확장 구매 여부는 기기에 저장/;
-const EFFECTIVE_DATE_HTML = /<strong>시행일:<\/strong> 2026년 12월 27일/;
-const EFFECTIVE_DATE_TEXT = /시행일: 2026년 12월 27일/;
+const EFFECTIVE_DATE_HTML = /<strong>시행일:<\/strong> 2026년 12월 26일/;
+const EFFECTIVE_DATE_TEXT = /시행일: 2026년 12월 26일/;
 const AD_SDK = /AdMob|app-ads|광고를 표시/;
 
 test('in-app privacy policy stays no-ads', () => {
