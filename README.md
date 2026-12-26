@@ -1,242 +1,224 @@
-# i하루 (iHaru) 📅
+# i하루 (iHaru)
 
-> 아이들이 스스로 하루 일과를 계획하고 관리할 수 있는 스마트폰 + 태블릿 유니버설 앱
+초등학생이 하루 일정을 스스로 세우고, 부모님은 기기 안에서 확인하는 앱입니다.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![React Native](https://img.shields.io/badge/React%20Native-0.81.5-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo-54.0.31-black.svg)](https://expo.dev/)
 
----
+- App Store (iPhone, iPad): https://apps.apple.com/app/id6758513674
+- 소개: https://iharu.wodybody.com/
+- 개인정보처리방침: https://iharu.wodybody.com/privacy.html
 
-## 🌟 프로젝트 소개
-
-**i하루**는 아이들이 하루 일과를 시각적으로 계획하고, 완료한 일정을 체크하면서 성취감을 느낄 수 있도록 설계된 스마트폰 + 태블릿 유니버설 앱입니다.
-
-### 주요 특징
-
-- 📱 **스마트폰 + 태블릿**: iPhone, iPad, Android 폰/태블릿 유니버설 앱
-- 🎨 **직관적인 UI**: 길게 눌러 선택 후 시간을 탭하여 쉬운 일정 관리
-- 🎯 **시각적 타임라인**: 하루 일과를 한눈에 파악
-- 🔔 **스마트 알림**: 활동 시작 전 알림으로 시간 관리 지원
-- 💾 **로컬 저장**: 모든 데이터는 기기에만 저장 (프라이버시 보호)
-- 🌈 **친근한 디자인**: 밝고 따뜻한 색상과 이모지로 아이들에게 친숙
+Android는 준비 중이에요. Play 내부 테스트를 준비하고 있습니다.
 
 ---
 
-## 📱 데모 화면
+## 소개
 
-### 오늘의 일정
-일과를 시각적으로 확인하고, 완료한 활동에 대한 축하 메시지를 받을 수 있습니다.
+i하루는 아이가 오늘 할 일을 보고, 계획을 짜고, 끝낸 일을 체크하는 앱입니다. 계정은 없고, 일정과 설정은 이용자 기기에 저장됩니다.
 
-![오늘의 일정 화면](./docs/images/demo/today-screen.png)
+하단 탭은 **오늘**, **계획**, **활동**, **설정**입니다.
 
-### 일정 만들기
-길게 눌러 선택 후 시간을 탭하여 쉽게 타임라인에 활동을 배치할 수 있습니다.
+---
 
-![일정 만들기 화면](./docs/images/demo/schedule-creation.png)
+## 화면
 
-### 활동 관리
-자주 하는 활동을 저장하고 관리할 수 있습니다.
+아래 그림은 App Store 1.3.0 화면입니다. 저장소의 현재 앱 버전은 `app.json` 기준 1.3.1입니다.
 
-![활동 관리 화면](./docs/images/demo/activity-management.png)
+### 오늘
 
-### 활동 추가
-새로운 활동을 이모지, 색상, 카테고리로 커스터마이징하여 추가할 수 있습니다.
+오늘 할 일, 다음 활동, 남은 시간, 진행 상황을 봅니다. 끝낸 일은 체크합니다.
 
-![활동 추가 모달](./docs/images/demo/add-activity.png)
+![iPhone 오늘 화면](./docs/images/store-1.3.0/iphone-today.webp)
+
+![iPad 오늘 화면](./docs/images/store-1.3.0/ipad-today.webp)
+
+### 내일 준비
+
+자기 전에 내일 할 일을 정해 두면 다음 날 일정이 준비됩니다.
+
+![iPhone 내일 준비 화면](./docs/images/store-1.3.0/iphone-tomorrow.webp)
+
+### 계획
+
+활동을 골라 하루 시간표에 넣고, 끝낸 일은 바로 체크합니다.
+
+![iPhone 계획 화면](./docs/images/store-1.3.0/iphone-plan.webp)
+
+### 활동
+
+자주 하는 활동을 저장하고, 아이에게 맞는 활동만 골라 둡니다.
+
+![iPhone 활동 관리 화면](./docs/images/store-1.3.0/iphone-activities.webp)
+
+### 키즈 컬러
+
+설정에서 화면 테마를 기본 또는 키즈 컬러로 고를 수 있습니다.
+
+![iPhone 키즈 컬러 오늘 화면](./docs/images/store-1.3.0/iphone-kids-today.webp)
+
+---
+
+## 주요 기능
+
+저장소 `main`에 있는 기능만 적었습니다.
+
+### 오늘
+- 주간 날짜를 넘기며 그날 일정을 봅니다.
+- 다음 활동과 남은 시간, 진행률을 보여 줍니다.
+- 할 일을 체크하면 완료로 표시됩니다.
+
+### 계획
+- 활동을 골라 시간표에 넣습니다.
+- 시간을 탭하거나, 활동을 길게 눌러 고를 수 있습니다.
+- 요약과 타임라인 보기가 있습니다.
+
+### 활동
+- 활동을 추가하고 수정하고 삭제합니다.
+- 이름, 아이콘, 카테고리, 소요 시간을 정합니다.
+
+### 내일 준비
+- 내일 할 일을 미리 정해 둡니다.
+- 설정에서 매일 저녁 8:30 알림을 켤 수 있습니다.
+
+### 보상과 용돈
+- 부모님이 주간 보상 약속을 정합니다. 기본은 주간 약속 1개입니다.
+- 보상 확장을 구매하면 약속을 더 둘 수 있습니다. 결제는 App Store가 처리합니다.
+- 내일 준비와 할 일 완료에 따라 용돈 기록이 쌓입니다. 앱에서 실제 돈이 오가지는 않습니다.
+- 부모님이 설정에서 지급 기록을 남깁니다.
+
+### 알림
+- 활동 시작 알림을 켜고 끌 수 있습니다.
+- 미리 알림은 정각, 5분 전, 10분 전 중에서 고릅니다.
+- 알림은 기기 안의 로컬 알림입니다.
 
 ### 설정
-알림 설정, 데이터 백업/복원, 이용약관 등을 확인할 수 있습니다.
-
-![설정 화면](./docs/images/demo/settings.png)
-
----
-
-## ✨ 주요 기능
-
-### 1. 활동 관리
-- 자주 하는 활동을 저장하고 재사용
-- 이모지와 색상으로 활동 구분
-- 활동별 커스텀 설정
-
-### 2. 일정 만들기
-- 길게 눌러 선택 후 시간을 탭하여 타임라인에 일정 배치
-- 시간대별 시각적 관리
-- 가로/세로 모드 모두 지원
-
-### 3. 오늘의 일정
-- 대시보드에서 진행 상황 확인
-- 체크리스트로 완료 여부 관리
-- 실시간 진행률 표시
-
-### 4. 알림 기능
-- 활동 시작 5분 전 알림
-- 사용자 설정 가능
-- 로컬 알림으로 오프라인에서도 작동
-
-### 5. 데이터 관리
-- 데이터 백업/복원
-- JSON 형식으로 내보내기
-- 기기 간 데이터 이동 지원
+- 화면 테마: 기본 (차분한 흑백), 키즈 컬러 (다채로운 색감)
+- 앱 아이콘: 낮 해님, 밤 해님
+- 설정 잠금: 부모가 정한 4자리 PIN
+- 기기 옮기기: 백업 파일 만들기, 백업 파일 불러오기, 데이터 초기화
+- 이용약관, 개인정보처리방침, 오픈소스 라이센스
 
 ---
 
-## 🚀 시작하기
+## 개인정보
+
+- 일정과 설정은 기기에만 저장되며, 앱 제공자 서버로 보내지 않습니다.
+- 계정은 없습니다.
+- 직접 만든 백업 파일이나, 켜 둔 기기 백업에도 앱 데이터가 들어 있을 수 있습니다.
+- 부모 PIN은 아이의 설정 변경을 막기 위한 잠금이며, 강력한 보안 수단은 아닙니다.
+
+자세한 내용은 [개인정보처리방침](https://iharu.wodybody.com/privacy.html)을 봐 주세요.
+
+---
+
+## 시작하기
 
 ### 필수 요구사항
 
 - Node.js 18 이상
-- npm 또는 yarn
-- Expo CLI (선택)
-- iOS: Xcode (iPhone / iPad 시뮬레이터용)
-- Android: Android Studio (폰 / 태블릿 에뮬레이터용)
+- npm
+- iOS: Xcode (iPhone / iPad 시뮬레이터)
+- Android: Android Studio (개발용 에뮬레이터). 스토어 배포는 준비 중입니다.
 
 ### 설치 및 실행
 
 ```bash
-# 저장소 클론
 git clone https://github.com/Daesung-Kwon/iharu.git
 cd iharu
-
-# 의존성 설치
 npm install
-
-# 개발 서버 시작
 npm start
-
-# iOS 시뮬레이터 실행 (iPhone 또는 iPad)
 npm run ios
-
-# Android 에뮬레이터 실행 (폰 또는 태블릿)
 npm run android
 ```
 
-### 개발 환경 설정
-
-자세한 설정 방법은 [docs/](./docs/) 폴더의 가이드를 참고하세요.
+개발 환경 안내는 [docs/](./docs/)를 참고하세요.
 
 ---
 
-## 📁 프로젝트 구조
+## 프로젝트 구조
 
 ```
 iharu/
 ├── src/
-│   ├── screens/          # 화면 컴포넌트
-│   │   ├── TodayScreen.tsx
-│   │   ├── PlanScheduleScreen.tsx
-│   │   ├── ActivitiesScreen.tsx
-│   │   └── ProfileScreen.tsx
-│   ├── components/       # 재사용 컴포넌트
-│   │   ├── ActivityCard.tsx
-│   │   ├── TimelineViewV2.tsx
-│   │   └── ...
-│   ├── navigation/       # 네비게이션 설정
-│   ├── contexts/         # Context API (상태 관리)
-│   ├── services/         # 서비스 레이어
-│   │   ├── storage.ts
-│   │   └── notificationService.ts
-│   ├── types/           # TypeScript 타입 정의
-│   ├── constants/       # 상수 (색상, 이모지 등)
-│   └── utils/           # 유틸리티 함수
-├── assets/              # 이미지, 아이콘, 폰트
-├── docs/                # 문서
-├── app.json             # Expo 설정
-└── package.json         # 의존성 관리
+│   ├── screens/          # 오늘, 계획, 활동, 설정
+│   ├── components/       # 화면 구성 요소
+│   ├── navigation/       # 탭 네비게이션
+│   ├── contexts/         # 상태 관리
+│   ├── services/         # 저장, 알림, 백업, PIN, 결제
+│   ├── hooks/            # 레이아웃 등
+│   ├── utils/            # 유틸리티
+│   ├── constants/        # 색, 아이콘, 설정값
+│   ├── data/             # 약관, 개인정보, 라이선스
+│   ├── types/            # TypeScript 타입
+│   └── dev/              # 개발용 미리보기
+├── assets/               # 아이콘, 스플래시
+├── docs/                 # 문서와 이미지
+├── site/                 # 공개 소개·개인정보 페이지
+├── ios/                  # iOS 네이티브 프로젝트
+├── android/              # Android 네이티브 프로젝트
+├── app.json              # Expo 설정
+└── package.json          # 의존성
 ```
 
 ---
 
-## 🛠️ 기술 스택
+## 기술 스택
 
 - **프레임워크**: React Native 0.81.5
-- **플랫폼**: Expo SDK 54
+- **플랫폼**: Expo SDK 54 (`expo` 54.0.31)
 - **언어**: TypeScript
 - **상태 관리**: React Context API
 - **네비게이션**: React Navigation
 - **스타일링**: React Native StyleSheet
-- **애니메이션**: React Native Reanimated, Lottie
+- **애니메이션**: React Native Reanimated
 
 ---
 
-## 📱 플랫폼 지원
+## 플랫폼
 
-- ✅ **iOS**: iPhone + iPad (유니버설)
-- ✅ **Android**: 스마트폰 + 태블릿
-- compact 레이아웃: 짧은 변 < 768 — 자세한 전략은 [docs/MOBILE_EXPANSION.md](./docs/MOBILE_EXPANSION.md)
-
----
-
-## 🤝 기여하기
-
-**i하루**는 오픈소스 프로젝트입니다! 여러분의 기여를 환영합니다.
-
-### 기여 방법
-
-1. **Fork** 이 저장소
-2. **Feature 브랜치** 생성 (`git checkout -b feature/AmazingFeature`)
-3. **커밋** (`git commit -m 'Add some AmazingFeature'`)
-4. **Push** (`git push origin feature/AmazingFeature`)
-5. **Pull Request** 열기
-
-자세한 기여 가이드는 [CONTRIBUTING.md](./CONTRIBUTING.md)를 참고하세요.
-
-### 기여할 수 있는 영역
-
-- 🐛 **버그 수정**: 이슈를 확인하고 수정
-- ✨ **새 기능**: 아이디어 제안 및 구현
-- 📝 **문서화**: 문서 개선 및 번역
-- 🎨 **디자인**: UI/UX 개선
-- 🧪 **테스트**: 테스트 코드 작성
-- 🌍 **다국어**: 다른 언어 지원 추가
+- **iOS**: iPhone + iPad. App Store에서 받을 수 있습니다.
+- **Android**: 준비 중이에요. Play 내부 테스트를 준비하고 있습니다.
+- compact 레이아웃: 짧은 변 < 768. 자세한 내용은 [docs/MOBILE_EXPANSION.md](./docs/MOBILE_EXPANSION.md)
 
 ---
 
-## 📄 라이센스
+## 기여하기
 
-이 프로젝트는 MIT 라이센스를 따릅니다. 자세한 내용은 [LICENSE](./LICENSE) 파일을 참고하세요.
+기여를 환영합니다.
+
+1. 이 저장소를 Fork 합니다.
+2. Feature 브랜치를 만듭니다. (`git checkout -b feature/AmazingFeature`)
+3. 커밋합니다. (`git commit -m 'Add some AmazingFeature'`)
+4. Push 합니다. (`git push origin feature/AmazingFeature`)
+5. Pull Request를 엽니다.
+
+자세한 내용은 [CONTRIBUTING.md](./CONTRIBUTING.md)를 참고하세요.
 
 ---
 
-## 🙏 감사의 말
+## 라이센스
 
-이 프로젝트는 다음 오픈소스 프로젝트들을 사용합니다:
+이 프로젝트는 MIT 라이센스를 따릅니다. [LICENSE](./LICENSE)를 참고하세요.
+
+---
+
+## 사용한 오픈소스
 
 - [React Native](https://reactnative.dev/)
 - [Expo](https://expo.dev/)
 - [React Navigation](https://reactnavigation.org/)
 - [date-fns](https://date-fns.org/)
-- [Lottie](https://airbnb.io/lottie/)
 
 폰트:
-- [BMJUA (배달의민족 주아체)](https://www.woowahan.com/#/fonts) - SIL Open Font License 1.1
+- [BMJUA (배달의민족 주아체)](https://github.com/woowabros/Jua) - SIL Open Font License 1.1
 
-전체 오픈소스 라이센스 목록은 앱 내 "오픈소스 라이센스" 메뉴에서 확인할 수 있습니다.
-
----
-
-## 📞 연락처
-
-- **이슈 리포트**: [GitHub Issues](https://github.com/Daesung-Kwon/iharu/issues)
-- **기능 제안**: [GitHub Discussions](https://github.com/Daesung-Kwon/iharu/discussions)
+전체 목록은 앱 설정의 "오픈소스 라이센스"에서 확인할 수 있습니다.
 
 ---
 
-## 🗺️ 로드맵
+## 연락처
 
-- [ ] 다국어 지원 (영어, 일본어 등)
-- [ ] 클라우드 동기화 기능
-- [ ] 부모-자녀 계정 연동
-- [ ] 통계 및 리포트 기능
-- [ ] 커스텀 테마 지원
-- [ ] 음성 알림 기능
-
----
-
-## ⭐ Star History
-
-이 프로젝트가 도움이 되셨다면 ⭐를 눌러주세요!
-
----
-
-**Made with ❤️ for children and families**
+- 이메일: [i.haru.dev@gmail.com](mailto:i.haru.dev@gmail.com)
+- 이슈: [GitHub Issues](https://github.com/Daesung-Kwon/iharu/issues)
