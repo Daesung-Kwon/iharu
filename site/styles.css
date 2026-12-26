@@ -421,6 +421,19 @@ h2 {
   color: var(--text-primary);
 }
 
+@media (max-width: 599px) {
+  .policy-main .toc li {
+    margin: 0;
+    height: 40px;
+  }
+
+  .toc a {
+    min-height: 44px;
+    margin-block: -2px;
+    line-height: 1.35;
+  }
+}
+
 .summary h2 {
   font-size: 17px;
 }
@@ -455,12 +468,6 @@ h2 {
 
 .officer p:last-child {
   margin: 0;
-}
-
-.swap-note {
-  margin: 0 0 var(--space-12);
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 @media (min-width: 600px) {
