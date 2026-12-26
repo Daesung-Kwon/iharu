@@ -59,6 +59,7 @@ import TermsModal from '../components/TermsModal';
 import PrivacyModal from '../components/PrivacyModal';
 import LicenseModal from '../components/LicenseModal';
 import { THEME_OPTIONS } from '../constants/designTokens';
+import { CLOCK_POSITION_OPTIONS, readClockPosition, writeClockPosition, type ClockSide } from '../utils/clockPosition';
 import SettingsOptionChip from '../components/SettingsOptionChip';
 import AppIconPicker from '../components/AppIconPicker';
 import { useDesignTheme } from '../contexts/ThemeContext';
@@ -108,6 +109,10 @@ function SettingsIcon({
 export default function ProfileScreen() {
   const isFocused = useIsFocused();
   const { id: themeId, tokens, setTheme } = useDesignTheme();
+  const [clockSide, setClockSide] = useState<ClockSide>('right');
+  useEffect(() => {
+    readClockPosition(AsyncStorage).then(setClockSide).catch(() => {});
+  }, []);
   const { width, isCompact, isLandscape, space, scrollEndPadding, tabBarOffset, bottomChrome, cardRadius } = useLayout();
   const headerEstimate = settingsAppHeaderEstimate(space);
   const [measuredHeader, setMeasuredHeader] = useState<{ y: number; height: number } | null>(null);
@@ -942,6 +947,41 @@ export default function ProfileScreen() {
                 accessibilityState={{ selected }}
                 accessibilityLabel={option.label}
                 onPress={() => setTheme(option.id)}
+                style={[
+                  styles.themeRow,
+                  { borderBottomWidth: last ? 0 : 1, borderBottomColor: tokens.border.subtle },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.themeRadio,
+                    { borderColor: selected ? tokens.action.primary : tokens.control.ring },
+                  ]}
+                >
+                  {selected ? <View style={[styles.themeRadioDot, { backgroundColor: tokens.action.primary }]} /> : null}
+                </View>
+                <Text style={[styles.themeLabel, { color: tokens.text.primary }]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={[styles.section, isCompact && styles.sectionCompact]}>
+          <Text style={[styles.sectionTitle, { color: tokens.text.primary }]}>시계 위치</Text>
+          {/* 오른쪽 (기본) / 왼쪽 */}
+          {CLOCK_POSITION_OPTIONS.map((option, index) => {
+            const selected = clockSide === option.id;
+            const last = index === CLOCK_POSITION_OPTIONS.length - 1;
+            return (
+              <Pressable
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={option.label}
+                onPress={() => {
+                  setClockSide(option.id);
+                  writeClockPosition(AsyncStorage, option.id).catch(() => {});
+                }}
                 style={[
                   styles.themeRow,
                   { borderBottomWidth: last ? 0 : 1, borderBottomColor: tokens.border.subtle },

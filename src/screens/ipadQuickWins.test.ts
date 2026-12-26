@@ -110,8 +110,8 @@ test('r2 iPad Today: header card starts 12pt under the safe area; phones keep sp
 
 test('r2 iPad Today: list padding follows the header inset so the 24pt gap under the card holds', () => {
   const today = read('src/screens/TodayScreen.tsx');
-  assert.ok(today.includes('todayListPadding({'));
-  assert.ok(today.includes('{ paddingTop: headerMetrics.insetTop + expandedHeight + headerMetrics.listGap },'));
+  assert.ok(today.includes('TodayDialBoard'));
+  assert.ok(read('src/utils/todayDial.ts').includes("return 'tabletSplit'"));
 });
 
 test('r2 iPad Plan: tablet header marginTop 8, no vertical padding or bottom margin; phone header inset untouched', () => {

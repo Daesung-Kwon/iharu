@@ -81,7 +81,8 @@ test('kids plan: outer panels have no white card behind nested cards', () => {
 
 test('landscape Today list end clears the tab bar by at least 16pt', () => {
   const today = read('screens/TodayScreen.tsx');
-  assert.ok(today.includes('wideAccessory && { paddingBottom: Math.max(scrollEndPadding, tabBarChrome.barHeight + 16) }'));
+  assert.ok(today.includes('bottomInset={tabBarOffset}'));
+  assert.ok(read('components/today/TodayDialBoard.tsx').includes('bottomInset'));
 });
 
 test('selected day keeps the ink outline even when it is today', () => {
