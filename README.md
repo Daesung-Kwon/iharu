@@ -7,10 +7,9 @@
 [![Expo](https://img.shields.io/badge/Expo-54.0.31-black.svg)](https://expo.dev/)
 
 - App Store (iPhone, iPad): https://apps.apple.com/app/id6758513674
+- Android APK는 GitHub Releases(https://github.com/Daesung-Kwon/iharu/releases)에서 받을 수 있다(미리보기), Google Play는 내부 테스트 준비 중.
 - 소개: https://iharu.wodybody.com/
 - 개인정보처리방침: https://iharu.wodybody.com/privacy.html
-
-Android는 준비 중이에요. Play 내부 테스트를 준비하고 있습니다.
 
 ---
 
@@ -120,7 +119,7 @@ i하루는 아이가 오늘 할 일을 보고, 계획을 짜고, 끝낸 일을 �
 - Node.js 18 이상
 - npm
 - iOS: Xcode (iPhone / iPad 시뮬레이터)
-- Android: Android Studio (개발용 에뮬레이터). 스토어 배포는 준비 중입니다.
+- Android: Android Studio (개발용 에뮬레이터). 미리보기 APK는 GitHub Releases에서 받을 수 있습니다.
 
 ### 설치 및 실행
 
@@ -134,6 +133,13 @@ npm run android
 ```
 
 개발 환경 안내는 [docs/](./docs/)를 참고하세요.
+
+### Android APK 설치
+
+1. [최신 GitHub Release](https://github.com/Daesung-Kwon/iharu/releases/latest)에서 `.apk` 파일을 받습니다.
+2. 휴대전화에서 출처를 알 수 없는 앱 설치를 허용한 뒤 APK를 엽니다.
+3. 이 APK는 나중에 나올 Google Play 버전과 서명이 다릅니다. Play 버전으로 바꾸려면 앱을 지운 뒤 다시 설치해야 하고, 그때 기기 안 데이터가 지워집니다. 먼저 **설정 > 백업**으로 백업해 두세요.
+4. 백업 파일에는 부모 PIN이 들어 있으니 다른 사람에게 보내거나 공개된 곳에 두지 마세요.
 
 ---
 
@@ -179,7 +185,7 @@ iharu/
 ## 플랫폼
 
 - **iOS**: iPhone + iPad. App Store에서 받을 수 있습니다.
-- **Android**: 준비 중이에요. Play 내부 테스트를 준비하고 있습니다.
+- **Android**: APK는 GitHub Releases(https://github.com/Daesung-Kwon/iharu/releases)에서 받을 수 있다(미리보기). Google Play는 내부 테스트 준비 중.
 - compact 레이아웃: 짧은 변 < 768. 자세한 내용은 [docs/MOBILE_EXPANSION.md](./docs/MOBILE_EXPANSION.md)
 
 ---

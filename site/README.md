@@ -15,6 +15,13 @@ App Store Connect의 개인정보처리방침 URL과 지원 URL이 `/privacy.htm
 2. `/`가 `index.html`, `/privacy.html`이 그대로 열리는지 확인합니다.
 3. App Store Connect URL, GitHub Pages 설정, Vercel 도메인은 이 저장소 변경만으로 바꾸지 않습니다.
 
+Android 미리보기 APK QR은 저장소 루트에서 로컬로 만듭니다. 외부 QR API는 쓰지 않습니다.
+
+```bash
+node site/scripts/generate-android-qr.mjs
+node site/scripts/decode-android-qr.mjs
+```
+
 로컬 확인:
 
 ```bash
