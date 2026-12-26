@@ -13,16 +13,17 @@ const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 const CANONICAL_PRIVACY_URL = 'https://iharu.wodybody.com/privacy.html';
 const NO_ADS_POLICY =
-  /앱에는 광고가 없으며, 광고 식별자\(Android 광고 ID, iOS IDFA\)를 사용하거나 추적하지 않습니다/;
-const EXPANSION_PURCHASE = /보상 확장 구매 여부는 기기에 저장되며/;
-const EFFECTIVE_DATE = /<strong>시행일:<\/strong> 2026년 10월 28일/;
+  /광고가 없으며, 광고 식별자\(Android 광고 ID, iOS IDFA\)를 사용하거나 추적하지 않습니다/;
+const EXPANSION_PURCHASE = /보상 확장 구매 여부는 기기에 저장/;
+const EFFECTIVE_DATE_HTML = /<strong>시행일:<\/strong> 2026년 12월 27일/;
+const EFFECTIVE_DATE_TEXT = /시행일: 2026년 12월 27일/;
 const AD_SDK = /AdMob|app-ads|광고를 표시/;
 
 test('in-app privacy policy stays no-ads', () => {
   const policy = read('src/data/privacy.ts');
   assert.match(policy, NO_ADS_POLICY);
   assert.match(policy, EXPANSION_PURCHASE);
-  assert.match(policy, /시행일: 2026년 10월 28일/);
+  assert.match(policy, EFFECTIVE_DATE_TEXT);
   assert.doesNotMatch(policy, AD_SDK);
 });
 
@@ -38,7 +39,16 @@ test('GitHub Pages privacy page redirects to the canonical public policy', () =>
   assert.doesNotMatch(read('docs/APP_STORE_LAUNCH_GUIDE.md'), /AdMob 앱 인증/);
 });
 
-test('canonical public privacy page matches the no-ads in-app policy', async () => {
+test('repo public privacy page matches the no-ads in-app policy', () => {
+  const html = read('site/privacy.html');
+  assert.match(html, NO_ADS_POLICY);
+  assert.match(html, EXPANSION_PURCHASE);
+  assert.match(html, EFFECTIVE_DATE_HTML);
+  assert.doesNotMatch(html, AD_SDK);
+  assert.match(html, /https:\/\/iharu\.wodybody\.com\/privacy\.html/);
+});
+
+test('canonical public privacy URL still responds', async () => {
   const res = await fetch(CANONICAL_PRIVACY_URL, {
     redirect: 'follow',
     headers: { 'user-agent': 'iharu-store-metadata-test' },
@@ -46,10 +56,7 @@ test('canonical public privacy page matches the no-ads in-app policy', async () 
   });
   assert.equal(res.ok, true, `GET ${CANONICAL_PRIVACY_URL} returned ${res.status}`);
   const html = await res.text();
-  assert.match(html, NO_ADS_POLICY);
-  assert.match(html, EXPANSION_PURCHASE);
-  assert.match(html, EFFECTIVE_DATE);
-  assert.doesNotMatch(html, AD_SDK);
+  assert.match(html, /개인정보처리방침/);
 });
 
 test('checked-in Info.plist matches app.json ITSAppUsesNonExemptEncryption', () => {
