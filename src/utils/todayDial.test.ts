@@ -55,6 +55,10 @@ import {
   tabletSplitClockWidth,
   wrapClockWedgeLabel,
   clockWedgeShowsLabel,
+  wedgeArcLength,
+  shortWedgeShowsIcon,
+  fitClockWedgeLabel,
+  resolveClockMarkCollisions,
   heroClockGeometry,
   dialDiameterFromAvailable,
   heroSunClearsOuterStroke,
@@ -533,8 +537,42 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.equal(ITEMS.some(item => item.endMin - item.startMin < 60), true);
     const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
     assert.equal(clock.includes('수학 문'), false);
-    assert.ok(clock.includes('wrapClockWedgeLabel'));
-    assert.ok(clock.includes('clockWedgeShowsLabel'));
+    assert.ok(clock.includes('fitClockWedgeLabel'));
+    assert.ok(clock.includes('shortWedgeShowsIcon'));
+    assert.ok(clock.includes('resolveClockMarkCollisions'));
+  });
+
+  it('hides a short wedge icon when the arc is shorter than the icon plus 8pt', () => {
+    const radius = 102.5;
+    const icon = 20;
+    assert.ok(wedgeArcLength(radius, 30) < icon + 8);
+    assert.equal(shortWedgeShowsIcon(30, radius, icon), false);
+    assert.equal(shortWedgeShowsIcon(90, radius, icon), true);
+    assert.equal(shortWedgeShowsIcon(180, radius, icon), true);
+  });
+
+  it('drops the shorter wedge icon when marks are closer than 4pt', () => {
+    const resolved = resolveClockMarkCollisions([
+      { id: 'play', durationMin: 90, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 40, y: 40, width: 48, height: 36 },
+      { id: 'snack', durationMin: 30, showIcon: true, lines: [], fontSize: 12, x: 70, y: 40, width: 20, height: 20 },
+    ]);
+    assert.equal(resolved.find(mark => mark.id === 'snack')?.showIcon, false);
+    assert.equal(resolved.find(mark => mark.id === 'play')?.showIcon, true);
+    const clear = resolveClockMarkCollisions([
+      { id: 'play', durationMin: 90, showIcon: true, lines: ['자유놀이'], fontSize: 12, x: 20, y: 20, width: 40, height: 32 },
+      { id: 'read', durationMin: 60, showIcon: true, lines: ['독서'], fontSize: 12, x: 90, y: 20, width: 28, height: 32 },
+    ]);
+    assert.equal(clear.every(mark => mark.showIcon), true);
+  });
+
+  it('wraps iPhone 24h labels to two lines instead of ellipsis', () => {
+    const wrapped = fitClockWedgeLabel('수학 문제집', 52, 12, 11);
+    assert.deepEqual(wrapped?.lines, ['수학', '문제집']);
+    assert.ok((wrapped?.fontSize ?? 0) >= 11);
+    assert.equal(fitClockWedgeLabel('아주아주아주긴이름입니다', 20, 12, 11), null);
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.equal(clock.includes('수학 문'), false);
+    assert.ok(clock.includes('minFont = hero ? 13 : 11'));
   });
 
   it('leaves iPhone overview and vertical dial dimensions unchanged', () => {

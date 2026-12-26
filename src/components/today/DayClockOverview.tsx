@@ -12,11 +12,13 @@ import {
   SLEEP_SLICE_FILL,
   clockRenderSlots,
   clockWedgeShowsLabel,
+  fitClockWedgeLabel,
   heroClockGeometry,
+  resolveClockMarkCollisions,
+  shortWedgeShowsIcon,
   heroSunLayout,
   hourLabelRadiusForSun,
   overnightSleepLabelMinute,
-  dialLabelMode,
   donutSlicePath,
   formatHourTick,
   minuteToAngleDeg,
@@ -67,6 +69,34 @@ export default function DayClockOverview({
   const sun = polarPoint(cx, cy, sunRadius, sunAngle);
   const sunSize = hero ? HERO_SUN_SIZE : 32;
   const iconSize = hero ? 24 : 20;
+  const markWidth = hero ? 78 : 56;
+  const baseFont = hero ? 15 : (size <= 330 ? 12 : 13);
+  const minFont = hero ? 13 : 11;
+  const marks = resolveClockMarkCollisions(slots.flatMap((slot) => {
+    if (slot.kind !== 'item') return [];
+    const duration = slot.endMin - slot.startMin;
+    const mid = (slot.startMin + slot.endMin) / 2;
+    const compactClock = !hero && size <= 330;
+    const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
+    const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
+    const wantsLabel = clockWedgeShowsLabel(duration);
+    const fitted = wantsLabel ? fitClockWedgeLabel(slot.item.name, markWidth - 4, baseFont, minFont) : null;
+    const lines = fitted?.lines ?? [];
+    const showIcon = lines.length > 0 || shortWedgeShowsIcon(duration, labelRadius, iconSize);
+    const lineHeight = hero ? 18 : 16;
+    return [{
+      id: slot.item.id,
+      durationMin: duration,
+      showIcon,
+      lines,
+      fontSize: fitted?.fontSize ?? baseFont,
+      x: point.x,
+      y: point.y,
+      width: showIcon || lines.length > 0 ? markWidth : 0,
+      height: (showIcon ? iconSize : 0) + lines.length * lineHeight,
+    }];
+  }));
+  const markById = new Map(marks.map(mark => [mark.id, mark]));
 
   return (
     <View style={{ width: viewSize, height: viewSize, overflow: 'visible' }} testID="today-day-clock">
@@ -129,22 +159,13 @@ export default function DayClockOverview({
       })()}
       {slots.map((slot) => {
         if (slot.kind !== 'item') return null;
-        const duration = slot.endMin - slot.startMin;
         const mid = (slot.startMin + slot.endMin) / 2;
         const compactClock = !hero && size <= 330;
         const labelRadius = (radius + inner) / 2 + (compactClock ? 4 : 0);
         const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
-        const focused = slot.item.id === focusId;
-        const showLabel = hero
-          ? clockWedgeShowsLabel(duration)
-          : dialLabelMode(duration, focused || duration > 30) === 'full';
-        const chord = 2 * labelRadius * Math.sin((duration / MINUTES_PER_DAY) * Math.PI);
-        const fitsOneLine = slot.item.name.length * 15 * 0.92 <= chord;
-        const lines = hero && showLabel && !fitsOneLine
-          ? wrapClockWedgeLabel(slot.item.name)
-          : [slot.item.name];
+        const mark = markById.get(slot.item.id);
+        if (!mark || (!mark.showIcon && mark.lines.length === 0)) return null;
         const ink = categoryColor(slot.item.category).ink;
-        const markWidth = hero ? 78 : 56;
         return (
           <Pressable
             key={slot.item.id}
@@ -153,34 +174,34 @@ export default function DayClockOverview({
             accessibilityLabel={slot.item.name}
             style={[styles.mark, { width: markWidth, left: point.x - markWidth / 2, top: point.y - (hero ? 24 : 20) }]}
           >
-            {slot.item.status === 'completed' ? (
-              <View style={[styles.doneDot, hero && styles.doneDotHero]}>
-                <Text style={styles.doneCheck}>✓</Text>
-              </View>
-            ) : (
-              <ActivityIcon
-                activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
-                size={iconSize}
-                flat
-                color={ink}
-              />
-            )}
-            {showLabel ? (
-              lines.map((line) => (
-                <Text
-                  key={line}
-                  style={[
-                    styles.markLabel,
-                    compactClock && styles.markLabelCompact,
-                    hero && styles.markLabelHero,
-                    { color: tokens.text.primary },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {line}
-                </Text>
-              ))
+            {mark.showIcon ? (
+              slot.item.status === 'completed' ? (
+                <View style={[styles.doneDot, hero && styles.doneDotHero]}>
+                  <Text style={styles.doneCheck}>✓</Text>
+                </View>
+              ) : (
+                <ActivityIcon
+                  activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
+                  size={iconSize}
+                  flat
+                  color={ink}
+                />
+              )
             ) : null}
+            {mark.lines.map((line) => (
+              <Text
+                key={line}
+                style={[
+                  styles.markLabel,
+                  compactClock && styles.markLabelCompact,
+                  hero && styles.markLabelHero,
+                  { color: tokens.text.primary, fontSize: mark.fontSize },
+                ]}
+                numberOfLines={1}
+              >
+                {line}
+              </Text>
+            ))}
           </Pressable>
         );
       })}

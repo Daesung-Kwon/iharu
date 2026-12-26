@@ -688,6 +688,67 @@ export function clockWedgeShowsLabel(durationMin: number): boolean {
   return durationMin >= 60;
 }
 
+export function wedgeArcLength(radius: number, durationMin: number): number {
+  return Math.max(0, radius) * (Math.max(0, durationMin) / MINUTES_PER_DAY) * Math.PI * 2;
+}
+
+export function shortWedgeShowsIcon(durationMin: number, iconRadius: number, iconSize: number): boolean {
+  if (durationMin >= 60) return true;
+  return wedgeArcLength(iconRadius, durationMin) >= iconSize + 8;
+}
+
+export type ClockMarkLayout = {
+  id: string;
+  durationMin: number;
+  showIcon: boolean;
+  lines: string[];
+  fontSize: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export function fitClockWedgeLabel(
+  name: string,
+  availableWidth: number,
+  baseFont: number,
+  minFont: number,
+): { lines: string[]; fontSize: number } | null {
+  const fits = (line: string, font: number) => line.length * font <= availableWidth;
+  if (fits(name, baseFont)) return { lines: [name], fontSize: baseFont };
+  const lines = wrapClockWedgeLabel(name);
+  for (let font = baseFont; font >= minFont; font -= 1) {
+    if (lines.length > 0 && lines.every(line => fits(line, font))) return { lines, fontSize: font };
+  }
+  return null;
+}
+
+function markGap(a: ClockMarkLayout, b: ClockMarkLayout): number {
+  const dx = Math.max(0, Math.abs(a.x - b.x) - (a.width + b.width) / 2);
+  const dy = Math.max(0, Math.abs(a.y - b.y) - (a.height + b.height) / 2);
+  if (dx === 0 && dy === 0) return 0;
+  return Math.hypot(dx, dy);
+}
+
+export function resolveClockMarkCollisions(marks: ClockMarkLayout[], minGap = 4): ClockMarkLayout[] {
+  const next = marks.map(mark => ({ ...mark, lines: [...mark.lines] }));
+  for (let i = 0; i < next.length; i += 1) {
+    for (let j = i + 1; j < next.length; j += 1) {
+      if (!next[i].showIcon && next[i].lines.length === 0) continue;
+      if (!next[j].showIcon && next[j].lines.length === 0) continue;
+      if (markGap(next[i], next[j]) >= minGap) continue;
+      const drop = next[i].durationMin <= next[j].durationMin ? next[i] : next[j];
+      drop.showIcon = false;
+      if (drop.lines.length === 0) {
+        drop.width = 0;
+        drop.height = 0;
+      }
+    }
+  }
+  return next;
+}
+
 export function hourLabelRadiusForSun(radius: number, sunSize: number, hourAngle: number, sunAngle: number): number {
   const base = radius + HOUR_LABEL_OUTSET;
   let delta = Math.abs(hourAngle - sunAngle) % 360;
