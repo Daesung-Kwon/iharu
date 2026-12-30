@@ -90,6 +90,9 @@ import {
   phoneClockGeometry,
   phoneClockViewSize,
   phoneOverviewDoneClearance,
+  phoneOverviewNextClearance,
+  phoneOverviewScaledNextClearance,
+  phoneBoxBoundaryGap,
   PHONE_RING_INNER_DIAMETER_MIN,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
@@ -939,7 +942,8 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(board.includes('phoneCenter'));
     assert.ok(board.includes('PHONE_CENTER_TITLE_SIZE'));
     assert.ok(board.includes('+ 채우기'));
-    assert.ok(board.includes('모두 완료'));
+    assert.ok(board.includes('오늘 다 했어요'));
+    assert.equal(board.includes('오늘 일정을 마쳤어요'), false);
     assert.ok(stage.includes('slim'));
     assert.ok(stage.includes('{slim ? null : ('));
     const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
@@ -953,5 +957,32 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(math?.boxes.every(box => phoneClockBoxInsideWedge(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, math.startMin, math.endMin)));
     const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
     assert.ok(panel.includes('if (completedBefore.length > 0)'));
+  });
+
+  it('keeps every phone wedge label upright and fails if rotation returns', () => {
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    for (const mark of marks) {
+      for (const box of mark.boxes) assert.equal(box.rotation ?? 0, 0, mark.id);
+    }
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    const dial = readFileSync(join(process.cwd(), 'src/utils/todayDial.ts'), 'utf8');
+    assert.equal(clock.includes('rotate:'), false);
+    assert.equal(clock.includes('phoneMarkRotationDeg'), false);
+    assert.equal(dial.includes('phoneMarkRotationDeg'), false);
+    const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK);
+    const geo = phoneClockGeometry(PHONE_OVERVIEW_CLOCK);
+    for (const mark of marks) {
+      const gap = Math.min(...mark.boxes.map(box => phoneBoxBoundaryGap(box, viewSize / 2, viewSize / 2, mark.startMin, mark.endMin)));
+      assert.ok(gap >= 2, `${mark.id} gap ${gap}`);
+      if (mark.endMin - mark.startMin >= 60) assert.ok(mark.lines.length > 0, mark.id);
+    }
+  });
+
+  it('keeps the iPhone SE next line above the tab bar on the first screen', () => {
+    const clock = overviewClockSize('phone', 375, 667);
+    assert.ok(phoneOverviewScaledNextClearance(667, 68, clock, 375) >= 16);
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    assert.ok(stage.includes('rangeInline'));
+    assert.ok(stage.includes('{slim ? ('));
   });
 });

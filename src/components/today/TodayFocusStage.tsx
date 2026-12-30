@@ -88,6 +88,9 @@ export default function TodayFocusStage({
         ) : (
           <Text style={[styles.status, { color: tokens.text.secondary }]}>{statusLabel}</Text>
         )}
+        {slim ? (
+          <Text style={[styles.rangeInline, { color: tokens.text.secondary }]}>{range}</Text>
+        ) : null}
         {item && kind !== 'future' ? (
           <Pressable
             onPress={onEdit}
@@ -110,7 +113,7 @@ export default function TodayFocusStage({
         {title}
       </Text>
       )}
-      <Text style={[styles.range, { color: tokens.text.secondary }]}>{range}</Text>
+      {slim ? null : <Text style={[styles.range, { color: tokens.text.secondary }]}>{range}</Text>}
       {slim ? null : <Text style={[styles.detail, { color: tokens.text.primary }]}>{detail}</Text>}
 
       {kind === 'now' ? (
@@ -239,6 +242,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: 16,
     lineHeight: 24,
+    fontWeight: '400',
+    fontVariant: ['tabular-nums'],
+  },
+  rangeInline: {
+    marginLeft: 'auto',
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '400',
     fontVariant: ['tabular-nums'],
   },

@@ -29,7 +29,6 @@ import {
   phoneClockMarkStackHeight,
   phoneClockGeometry,
   phoneClockViewSize,
-  phoneMarkRotationDeg,
   polarPoint,
   sliceFill,
   sunClearancePx,
@@ -199,55 +198,55 @@ export default function DayClockOverview({
           if (!phoneMark || (!phoneMark.showCheck && !phoneMark.showIcon && !phoneMark.showDot && phoneMark.lines.length === 0)) return null;
           const compactClock = size <= 330;
           const ink = categoryColor(slot.item.category).ink;
-          const stackHeight = phoneClockMarkStackHeight(phoneMark.showCheck && phoneMark.checkX != null ? { ...phoneMark, showCheck: false } : phoneMark);
+          const splitCheck = phoneMark.showCheck && phoneMark.checkX != null && phoneMark.checkY != null;
+          const glyphBox = splitCheck
+            ? { x: phoneMark.checkX! - phoneMark.iconSize / 2, y: phoneMark.checkY! - phoneMark.iconSize / 2, width: phoneMark.iconSize, height: phoneMark.iconSize }
+            : phoneMark.boxes[0];
+          const labelBoxes = phoneMark.boxes.slice(phoneMark.showCheck || phoneMark.showIcon || phoneMark.showDot ? 1 : 0);
           return (
-            <React.Fragment key={slot.item.id}>
-            {phoneMark.showCheck && phoneMark.checkX != null && phoneMark.checkY != null ? (
-              <View style={[styles.doneDot, { position: 'absolute', left: phoneMark.checkX - phoneMark.iconSize / 2, top: phoneMark.checkY - phoneMark.iconSize / 2, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
-                <Text style={[styles.doneCheck, styles.doneCheckCompact]}>✓</Text>
-              </View>
-            ) : null}
             <Pressable
               key={slot.item.id}
               onPress={() => onPressItem?.(slot.item.id)}
               accessibilityRole="button"
               accessibilityLabel={slot.item.name}
-              style={[styles.mark, { width: markWidth, minHeight: stackHeight, height: stackHeight, left: phoneMark.x - markWidth / 2, top: phoneMark.y - stackHeight / 2, transform: [{ rotate: `${phoneMarkRotationDeg(phoneMark.startMin, phoneMark.endMin)}deg` }] }]}
+              style={styles.markHost}
+              pointerEvents="box-none"
             >
-              <View style={phoneMark.checkBeside ? styles.markBeside : undefined}>
-              {phoneMark.showCheck && phoneMark.checkX == null ? (
-                <View style={[styles.doneDot, { width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
+              {phoneMark.showCheck && glyphBox ? (
+                <View style={[styles.doneDot, { position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
                   <Text style={[styles.doneCheck, phoneMark.iconSize < 20 && styles.doneCheckCompact]}>✓</Text>
                 </View>
-              ) : phoneMark.showIcon ? (
-                <ActivityIcon
-                  activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
-                  size={phoneMark.iconSize}
-                  flat
-                  color={ink}
-                />
-              ) : phoneMark.showDot ? (
-                <View style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
+              ) : phoneMark.showIcon && glyphBox ? (
+                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y }}>
+                  <ActivityIcon
+                    activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
+                    size={phoneMark.iconSize}
+                    flat
+                    color={ink}
+                  />
+                </View>
+              ) : phoneMark.showDot && glyphBox ? (
+                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
               ) : null}
-              <View>
-              {phoneMark.lines.map((line) => (
-                <Text
-                  key={line}
-                  style={[
-                    styles.markLabel,
-                    compactClock && styles.markLabelCompact,
-                    styles.markLabelPhone,
-                    { color: tokens.text.primary, fontSize: phoneMark.fontSize },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {line}
-                </Text>
-              ))}
-              </View>
-              </View>
+              {phoneMark.lines.map((line, index) => {
+                const box = labelBoxes[index];
+                if (!box) return null;
+                return (
+                  <Text
+                    key={line}
+                    style={[
+                      styles.markLabel,
+                      compactClock && styles.markLabelCompact,
+                      styles.markLabelPhone,
+                      { position: 'absolute', left: box.x, top: box.y, width: box.width, color: tokens.text.primary, fontSize: phoneMark.fontSize },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {line}
+                  </Text>
+                );
+              })}
             </Pressable>
-            </React.Fragment>
           );
         }
         const mid = (slot.startMin + slot.endMin) / 2;
@@ -343,6 +342,9 @@ const styles = StyleSheet.create({
     width: 56,
     alignItems: 'center',
     minHeight: 44,
+  },
+  markHost: {
+    ...StyleSheet.absoluteFillObject,
   },
   markLabel: {
     marginTop: 4,

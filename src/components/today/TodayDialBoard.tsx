@@ -12,6 +12,7 @@ import {
   itemFromSchedule,
   layoutTodayMode,
   overviewClockSize,
+  phoneClockViewSize,
   tabletClockType,
   tabletDialRenderDiameter,
   tabletSplitClockWidth,
@@ -211,17 +212,17 @@ export default function TodayDialBoard({
     const nowSlot = slotAtMinute(dialItems, nowMin);
     const allDone = dialItems.length > 0 && dialItems.every(item => item.status === 'completed');
     const empty = nowSlot.kind === 'empty' ? emptySlotFocusModel(nowSlot) : null;
-    const title = current ? `지금 ${current.name}` : allDone ? '모두 완료' : (empty?.title ?? '빈 시간');
+    const title = current ? `지금 ${current.name}` : allDone ? '오늘 다 했어요' : (empty?.title ?? '빈 시간');
     const detail = current
       ? remainingCopy(current.endMin, nowMin)
       : allDone
-        ? '오늘 일정을 마쳤어요'
+        ? ''
         : (empty?.detail ?? '');
     return (
       <View style={styles.phoneCenter}>
         <Text
           style={[styles.phoneCenterTitle, { color: tokens.text.primary }]}
-          numberOfLines={2}
+          numberOfLines={allDone ? 1 : 2}
           adjustsFontSizeToFit
           minimumFontScale={PHONE_CENTER_TITLE_MIN / PHONE_CENTER_TITLE_SIZE}
         >
@@ -361,8 +362,12 @@ export default function TodayDialBoard({
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
       : overviewClockSize('phone', width, height + bottomInset);
     const portraitType = portrait ? tabletClockType(clockSize) : null;
+    const phoneView = portrait ? clockSize : phoneClockViewSize(clockSize);
+    const phoneScale = portrait ? 1 : Math.min(1, width / phoneView);
     const clock = (
       <>
+          <View style={portrait ? undefined : { width, height: phoneView * phoneScale, alignItems: 'center' }}>
+          <View style={portrait ? undefined : { width: phoneView, height: phoneView, transform: [{ scale: phoneScale }] }}>
           <DayClockOverview
             size={clockSize}
             heroDiameter={portrait ? clockSize : undefined}
@@ -405,6 +410,8 @@ export default function TodayDialBoard({
               </View>
             ) : phoneCenter()}
           />
+          </View>
+          </View>
           {mode === 'tabletStack' ? null : stage(true, true)}
           {mode === 'tabletStack' ? (
             <View style={styles.portraitList}>

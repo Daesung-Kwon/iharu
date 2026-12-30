@@ -581,7 +581,7 @@ export function phoneClockGeometry(size: number): { radius: number; inner: numbe
   if (radius - minInner < PHONE_RING_THICKNESS_MIN) {
     radius = minInner + PHONE_RING_THICKNESS_MIN;
   }
-  while ((wedgeArcLength(radius - 10, 60) < 36 || radius - minInner < 56) && radius < 190) radius += 1;
+  while ((wedgeArcLength(radius - 10, 60) < 36 || radius - minInner < 56 || radius < 168) && radius < 190) radius += 1;
   const inner = minInner;
   const thickness = radius - inner;
   return { radius, inner, thickness };
@@ -589,7 +589,7 @@ export function phoneClockGeometry(size: number): { radius: number; inner: numbe
 
 export function phoneClockViewSize(size: number): number {
   const { radius } = phoneClockGeometry(size);
-  const tickNeed = 2 * (radius + 16 + 12);
+  const tickNeed = 2 * (radius + 16 + 18);
   const sunNeed = 2 * (radius + SUN_CLEARANCE_PX + 10 + 16);
   return Math.ceil(Math.max(size, tickNeed, sunNeed));
 }
@@ -601,10 +601,32 @@ export function phoneOverviewDoneClearance(
 ): number {
   const viewSize = phoneClockViewSize(clockSize);
   const buttonBottom = PHONE_OVERVIEW_HEADER_HEIGHT
-    + TODAY_PHONE_CLOCK_TOP_INSET
+    + 8
     + viewSize / 2
     + PHONE_CENTER_STACK_HEIGHT / 2;
   return screenHeight - tabBarOffset - buttonBottom;
+}
+
+export function phoneOverviewNextClearance(
+  screenHeight: number,
+  tabBarOffset: number,
+  clockSize: number,
+): number {
+  const viewSize = phoneClockViewSize(clockSize);
+  const nextBottom = PHONE_OVERVIEW_HEADER_HEIGHT + 8 + viewSize + 44 + 20 + 28;
+  return screenHeight - tabBarOffset - nextBottom;
+}
+
+export function phoneOverviewScaledNextClearance(
+  screenHeight: number,
+  tabBarOffset: number,
+  clockSize: number,
+  screenWidth: number,
+): number {
+  const viewSize = phoneClockViewSize(clockSize);
+  const scale = Math.min(1, screenWidth / viewSize);
+  const nextBottom = PHONE_OVERVIEW_HEADER_HEIGHT + 8 + viewSize * scale + 44 + 20 + 28;
+  return screenHeight - tabBarOffset - nextBottom;
 }
 
 export function overviewClockSize(mode: TodayLayoutMode, width: number, height?: number): number {
@@ -1052,14 +1074,6 @@ function phoneClockBoxCorners(box: PhoneClockBox): Array<[number, number]> {
   });
 }
 
-export function phoneMarkRotationDeg(startMin: number, endMin: number): number {
-  const mid = minuteToAngleDeg((startMin + endMin) / 2);
-  let rotation = mid - 90;
-  const normalized = ((rotation + 180) % 360) - 180;
-  if (Math.abs(normalized) > 90) rotation += 180;
-  return rotation;
-}
-
 function phoneBoxAabb(box: PhoneClockBox): PhoneClockBox {
   const corners = phoneClockBoxCorners(box);
   const xs = corners.map(point => point[0]);
@@ -1077,12 +1091,30 @@ function closestBoxDistance(cx: number, cy: number, box: PhoneClockBox): number 
 }
 
 export function phoneClockMarkStackHeight(mark: Pick<PhoneClockMark, 'showCheck' | 'showIcon' | 'showDot' | 'iconSize' | 'lines' | 'checkBeside' | 'checkX'>): number {
-  const splitCheck = mark.showCheck && mark.checkX != null;
-  const glyph = splitCheck ? 0 : mark.showCheck || mark.showIcon ? mark.iconSize : mark.showDot ? SHORT_WEDGE_DOT : 0;
+  const glyph = mark.showCheck || mark.showIcon ? mark.iconSize : mark.showDot ? SHORT_WEDGE_DOT : 0;
   const labels = mark.lines.length * PHONE_MARK_LABEL_HEIGHT;
-  if (mark.checkBeside && mark.showCheck) return Math.max(glyph, labels);
   const gap = glyph > 0 && mark.lines.length > 0 ? PHONE_MARK_LABEL_GAP : 0;
   return glyph + gap + labels;
+}
+
+export function phoneBoxBoundaryGap(
+  box: PhoneClockBox,
+  cx: number,
+  cy: number,
+  startMin: number,
+  endMin: number,
+): number {
+  const start = minuteToAngleDeg(startMin);
+  const end = minuteToAngleDeg(endMin);
+  let minGap = Infinity;
+  for (const [x, y] of phoneClockBoxCorners(box)) {
+    const angle = angleFromTopClockwise(cx, cy, x, y);
+    const radius = Math.hypot(x - cx, y - cy);
+    const toStart = Math.min((angle - start + 360) % 360, (start - angle + 360) % 360);
+    const toEnd = Math.min((angle - end + 360) % 360, (end - angle + 360) % 360);
+    minGap = Math.min(minGap, radius * toStart * Math.PI / 180, radius * toEnd * Math.PI / 180);
+  }
+  return minGap;
 }
 
 export function phoneClockBoxInsideWedge(
@@ -1111,50 +1143,40 @@ function boxesOverlap(a: PhoneClockBox, b: PhoneClockBox): boolean {
   return left.x < right.x + right.width && left.x + left.width > right.x && left.y < right.y + right.height && left.y + left.height > right.y;
 }
 
-function rotatePhoneBoxes(mark: Omit<PhoneClockMark, 'boxes'>, boxes: PhoneClockBox[]): PhoneClockBox[] {
-  const rotation = phoneMarkRotationDeg(mark.startMin, mark.endMin);
-  return boxes.map(box => ({ ...box, rotation, ox: mark.x, oy: mark.y }));
-}
-
 function phoneMarkBoxes(mark: Omit<PhoneClockMark, 'boxes'>): PhoneClockBox[] {
   const boxes: PhoneClockBox[] = [];
   const splitCheck = mark.showCheck && mark.checkX != null && mark.checkY != null;
   const glyph = splitCheck ? 0 : mark.showCheck || mark.showIcon ? mark.iconSize : mark.showDot ? SHORT_WEDGE_DOT : 0;
   const lineWidth = (line: string) => Math.max(12, line.length * mark.fontSize);
-  if (mark.checkBeside && mark.showCheck && mark.lines.length > 0) {
-    const textWidth = Math.max(...mark.lines.map(lineWidth));
-    const textHeight = mark.lines.length * PHONE_MARK_LABEL_HEIGHT;
-    const totalWidth = glyph + 2 + textWidth;
-    const left = mark.x - totalWidth / 2;
-    boxes.push({ x: left, y: mark.y - glyph / 2, width: glyph, height: glyph });
-    let top = mark.y - textHeight / 2;
-    for (const line of mark.lines) {
-      const width = lineWidth(line);
-      boxes.push({ x: left + glyph + 2 + (textWidth - width) / 2, y: top, width, height: PHONE_MARK_LABEL_HEIGHT });
-      top += PHONE_MARK_LABEL_HEIGHT;
-    }
-    return rotatePhoneBoxes(mark, boxes);
+  const mid = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
+  const rad = (mid * Math.PI) / 180;
+  const ox = Math.sin(rad);
+  const oy = -Math.cos(rad);
+  const parts: Array<{ width: number; height: number }> = [];
+  if (glyph > 0) parts.push({ width: glyph, height: glyph });
+  for (const line of mark.lines) parts.push({ width: lineWidth(line), height: PHONE_MARK_LABEL_HEIGHT });
+  const half = (part: { width: number; height: number }) => Math.abs(ox) * part.width / 2 + Math.abs(oy) * part.height / 2;
+  const span = parts.reduce((sum, part) => sum + half(part) * 2, 0) + Math.max(0, parts.length - 1) * PHONE_MARK_LABEL_GAP;
+  let cursor = -span / 2;
+  for (const part of parts) {
+    const dist = cursor + half(part);
+    boxes.push({
+      x: mark.x + ox * dist - part.width / 2,
+      y: mark.y + oy * dist - part.height / 2,
+      width: part.width,
+      height: part.height,
+    });
+    cursor += half(part) * 2 + PHONE_MARK_LABEL_GAP;
   }
-  let top = mark.y - phoneClockMarkStackHeight(splitCheck ? { ...mark, showCheck: false } : mark) / 2;
-  if (glyph > 0) {
-    boxes.push({ x: mark.x - glyph / 2, y: top, width: glyph, height: glyph });
-    top += glyph + (mark.lines.length > 0 ? PHONE_MARK_LABEL_GAP : 0);
-  }
-  for (const line of mark.lines) {
-    const width = lineWidth(line);
-    boxes.push({ x: mark.x - width / 2, y: top, width, height: PHONE_MARK_LABEL_HEIGHT });
-    top += PHONE_MARK_LABEL_HEIGHT;
-  }
-  const rotated = rotatePhoneBoxes(mark, boxes);
   if (splitCheck) {
-    rotated.unshift({
+    boxes.unshift({
       x: mark.checkX! - mark.iconSize / 2,
       y: mark.checkY! - mark.iconSize / 2,
       width: mark.iconSize,
       height: mark.iconSize,
     });
   }
-  return rotated;
+  return boxes;
 }
 
 function phoneClockSearchRadii(baseRadius: number, inner: number, outer: number): number[] {
@@ -1223,7 +1245,8 @@ export function layoutPhoneDayClockMarks(
     ): PhoneClockMark | null => {
       const radii = phoneClockSearchRadii(baseRadius, inner, radius).sort((a, b) => b - a);
       for (const radiusTry of radii) {
-        const point = polarPoint(cx, cy, radiusTry, minuteToAngleDeg(mid));
+        for (const angleNudge of [0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2]) {
+        const point = polarPoint(cx, cy, radiusTry, minuteToAngleDeg(mid) + angleNudge);
         const draft = {
           id: slot.item.id,
           startMin: slot.startMin,
@@ -1245,7 +1268,10 @@ export function layoutPhoneDayClockMarks(
           return dist >= inner + 2 && dist <= radius - 2;
         }));
         const clear = boxes.every(box => obstacles.every(obstacle => !boxesOverlap(box, obstacle)));
-        if (inside && radial && clear) return { ...draft, boxes };
+        if (inside && radial && clear && boxes.every(box => phoneBoxBoundaryGap(box, cx, cy, slot.startMin, slot.endMin) >= 2)) {
+          return { ...draft, boxes };
+        }
+        }
       }
       return null;
     };
@@ -1258,16 +1284,14 @@ export function layoutPhoneDayClockMarks(
       if (!placed && completed) placed = tryPlace(lines, 12, 11, false, false, true, false);
       if (!placed) placed = tryPlace(lines, 12, 11, false, false, true, false);
       if (!placed && completed) {
-        for (let labelRadius = inner + 18; labelRadius <= radius - 18 && !placed; labelRadius += 1) {
-          for (const angleNudge of [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) {
-          const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid) + angleNudge);
-          for (let checkRadius = labelRadius + 16; checkRadius <= radius - 8; checkRadius += 1) {
-            const checkPoint = polarPoint(cx, cy, checkRadius, minuteToAngleDeg(mid) + angleNudge);
-            const draft = {
+        for (let labelRadius = inner + 16; labelRadius <= radius - 16 && !placed; labelRadius += 1) {
+          for (const angleNudge of [0, -0.25, 0.25, -0.5, 0.5, -1, 1]) {
+            const point = polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid) + angleNudge);
+            const nameDraft = {
               id: slot.item.id,
               startMin: slot.startMin,
               endMin: slot.endMin,
-              showCheck: true,
+              showCheck: false,
               showIcon: false,
               showDot: false,
               iconSize: 12,
@@ -1275,25 +1299,61 @@ export function layoutPhoneDayClockMarks(
               fontSize: PHONE_WEDGE_MIN_FONT,
               x: point.x,
               y: point.y,
-              checkX: checkPoint.x,
-              checkY: checkPoint.y,
             };
-            const boxes = phoneMarkBoxes(draft);
-            const inside = boxes.every(box => phoneClockBoxInsideWedge(box, cx, cy, inner, radius, slot.startMin, slot.endMin));
-            const clear = boxes.every(box => obstacles.every(obstacle => !boxesOverlap(box, obstacle)));
-            if (inside && clear) {
-              placed = { ...draft, boxes };
-              break;
+            const nameBoxes = phoneMarkBoxes(nameDraft);
+            const namesFit = nameBoxes.every(box => (
+              phoneClockBoxInsideWedge(box, cx, cy, inner, radius, slot.startMin, slot.endMin)
+              && phoneBoxBoundaryGap(box, cx, cy, slot.startMin, slot.endMin) >= 2
+            ));
+            if (!namesFit) continue;
+            for (const checkSize of [12, 10]) {
+              for (let checkRadius = inner + 10; checkRadius <= radius - 10 && !placed; checkRadius += 1) {
+                for (let checkAngle = minuteToAngleDeg(slot.startMin) + 2; checkAngle <= minuteToAngleDeg(slot.endMin) - 2 && !placed; checkAngle += 0.5) {
+                  const checkPoint = polarPoint(cx, cy, checkRadius, checkAngle);
+                  const draft = { ...nameDraft, showCheck: true, iconSize: checkSize, checkX: checkPoint.x, checkY: checkPoint.y };
+                  const boxes = phoneMarkBoxes(draft);
+                  const inside = boxes.every(box => phoneClockBoxInsideWedge(box, cx, cy, inner, radius, slot.startMin, slot.endMin));
+                  const clear = boxes.every(box => obstacles.every(obstacle => !boxesOverlap(box, obstacle)));
+                  const gap = boxes.every(box => phoneBoxBoundaryGap(box, cx, cy, slot.startMin, slot.endMin) >= 2);
+                  const separated = boxes.slice(1).every(box => !boxesOverlap(boxes[0], box));
+                  if (inside && clear && gap && separated) placed = { ...draft, boxes };
+                }
+              }
             }
-          }
-          if (placed) break;
           }
         }
       }
     } else {
       placed = tryPlace([], SHORT_WEDGE_ICON_MIN, fontSize, true, false, true);
+      if (!placed) placed = tryPlace([], 12, fontSize, true, false, true);
       if (!placed) placed = tryPlace([], SHORT_WEDGE_DOT, fontSize, false, true, true);
       if (!placed) placed = tryPlace([], SHORT_WEDGE_DOT, fontSize, false, true, false);
+    }
+    if (!placed) {
+      for (const radiusTry of phoneClockSearchRadii((radius + inner) / 2, inner, radius).sort((a, b) => b - a)) {
+        for (const angleNudge of [0, -0.25, 0.25, -0.5, 0.5, -1, 1]) {
+          const point = polarPoint(cx, cy, radiusTry, minuteToAngleDeg(mid) + angleNudge);
+          const draft = {
+            id: slot.item.id,
+            startMin: slot.startMin,
+            endMin: slot.endMin,
+            showCheck: completed,
+            showIcon: false,
+            showDot: !completed && duration < 60,
+            iconSize: duration >= 60 ? 12 : SHORT_WEDGE_DOT,
+            lines,
+            fontSize: duration >= 60 ? PHONE_WEDGE_MIN_FONT : fontSize,
+            x: point.x,
+            y: point.y,
+          };
+          const boxes = phoneMarkBoxes(draft);
+          if (boxes.every(box => phoneClockBoxInsideWedge(box, cx, cy, inner, radius, slot.startMin, slot.endMin))) {
+            placed = { ...draft, boxes };
+            break;
+          }
+        }
+        if (placed) break;
+      }
     }
     if (!placed) {
       const point = polarPoint(cx, cy, (radius + inner) / 2, minuteToAngleDeg(mid));
