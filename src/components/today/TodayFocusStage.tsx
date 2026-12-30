@@ -117,6 +117,14 @@ export default function TodayFocusStage({
         <View style={styles.trackSpacer} />
       )}
 
+      {nextItem ? (
+        <Text style={[styles.next, { color: tokens.text.muted }]}>
+          {`다음 ${nextItem.startTime ?? ''} ${nextItem.name}`.replace('  ', ' ')}
+        </Text>
+      ) : (
+        <View style={styles.nextSpacer} />
+      )}
+
       {kind === 'future' ? (
         <Pressable
           onPress={onEdit}
@@ -154,14 +162,6 @@ export default function TodayFocusStage({
           <Text style={[styles.primaryCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
         </Pressable>
       ) : null}
-
-      {nextItem ? (
-        <Text style={[styles.next, { color: tokens.text.muted }]}>
-          {`다음 ${nextItem.startTime ?? ''} ${nextItem.name}`.replace('  ', ' ')}
-        </Text>
-      ) : (
-        <View style={styles.nextSpacer} />
-      )}
     </View>
   );
 }
@@ -292,13 +292,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   next: {
-    marginTop: 16,
+    marginTop: 8,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '400',
   },
   nextSpacer: {
-    marginTop: 16,
+    marginTop: 8,
     height: 20,
   },
 });

@@ -61,8 +61,13 @@ export default function TodayTimelinePanel({
   };
 
   useEffect(() => {
+    if (!scrollToCurrentOnMount) return;
+    if (completedOpen) {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     scrollCurrentToTop();
-  }, [scrollToCurrentOnMount, currentId]);
+  }, [scrollToCurrentOnMount, currentId, completedOpen]);
 
   useEffect(() => {
     if (scrollToCurrentOnMount) return;
@@ -108,7 +113,7 @@ export default function TodayTimelinePanel({
         ref={scrollRef}
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, scrollToCurrentOnMount ? styles.listInset : null]}
         onContentSizeChange={scrollCurrentToTop}
       >
         {scrollToCurrentOnMount && completedBefore.length > 0 ? (
@@ -150,8 +155,8 @@ export default function TodayTimelinePanel({
               onPress={() => onSelect(item.id)}
               onLayout={(e) => {
                 rowY.current[item.id] = e.nativeEvent.layout.y;
-                if (scrollToCurrentOnMount && current) {
-                  const y = completedBefore.length > 0 && !completedOpen ? 0 : timelineScrollOffsetForCurrent(e.nativeEvent.layout.y);
+                if (scrollToCurrentOnMount && current && !completedOpen) {
+                  const y = completedBefore.length > 0 ? 0 : timelineScrollOffsetForCurrent(e.nativeEvent.layout.y);
                   scrollRef.current?.scrollTo({ y, animated: false });
                 }
               }}
@@ -255,6 +260,9 @@ const styles = StyleSheet.create({
   list: {
     paddingBottom: 24,
     gap: 8,
+  },
+  listInset: {
+    paddingBottom: 40,
   },
   row: {
     minHeight: 64,

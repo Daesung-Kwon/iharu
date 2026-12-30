@@ -116,27 +116,13 @@ export default function TodayDialBoard({
   }, [deskFocus]);
 
   const header = (
-    <View style={styles.header}>
-      <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
-        <Text style={[styles.todayWord, { color: tokens.text.primary }]} numberOfLines={1}>{viewingToday ? '오늘' : '일정'}</Text>
-        <Text style={[styles.dateMeta, { color: tokens.text.secondary }]} numberOfLines={1}>{dateHeaderLabel(selectedDate)}</Text>
-        {totalCount > 0 ? (
-          <Text style={[styles.count, { color: tokens.text.secondary }]}>{completionCountLabel(completedCount, totalCount)}</Text>
-        ) : null}
-      </Pressable>
-      <View style={styles.headerActions}>
-        {mode === 'tabletSplit' && tomorrowLabel && onTomorrow ? (
-          <Pressable
-            onPress={onTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={tomorrowLabel}
-            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-          >
-            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{tomorrowLabel}</Text>
+    <View style={[styles.header, mode === 'phone' && styles.headerPhone]}>
+      {mode === 'phone' ? (
+        <View style={styles.phoneHeaderTop}>
+          <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
+            <Text style={[styles.todayWord, { color: tokens.text.primary }]} numberOfLines={1}>{viewingToday ? '오늘' : '일정'}</Text>
           </Pressable>
-        ) : null}
-        {mode === 'phone' ? (
-          <>
+          <View style={styles.headerActions}>
             <Pressable
               onPress={() => onAdd()}
               accessibilityRole="button"
@@ -153,18 +139,46 @@ export default function TodayDialBoard({
             >
               <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
             </Pressable>
-          </>
-        ) : (
+          </View>
+        </View>
+      ) : (
+      <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
+        <Text style={[styles.todayWord, { color: tokens.text.primary }]} numberOfLines={1}>{viewingToday ? '오늘' : '일정'}</Text>
+        <Text style={[styles.dateMeta, { color: tokens.text.secondary }]} numberOfLines={1}>{dateHeaderLabel(selectedDate)}</Text>
+        {totalCount > 0 ? (
+          <Text style={[styles.count, { color: tokens.text.secondary }]}>{completionCountLabel(completedCount, totalCount)}</Text>
+        ) : null}
+      </Pressable>
+      )}
+      {mode === 'phone' ? (
+        <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.phoneHeaderMeta}>
+          <Text style={[styles.dateMeta, { color: tokens.text.secondary }]} numberOfLines={1}>{dateHeaderLabel(selectedDate)}</Text>
+          {totalCount > 0 ? (
+            <Text style={[styles.count, { color: tokens.text.secondary }]} numberOfLines={1}>{completionCountLabel(completedCount, totalCount)}</Text>
+          ) : null}
+        </Pressable>
+      ) : (
+      <View style={styles.headerActions}>
+        {mode === 'tabletSplit' && tomorrowLabel && onTomorrow ? (
           <Pressable
-            onPress={() => setDeskFocus(true)}
+            onPress={onTomorrow}
             accessibilityRole="button"
-            accessibilityLabel="집중 시계"
+            accessibilityLabel={tomorrowLabel}
             style={[styles.toggle, { borderColor: tokens.border.subtle }]}
           >
-            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>집중 시계</Text>
+            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{tomorrowLabel}</Text>
           </Pressable>
-        )}
+        ) : null}
+        <Pressable
+          onPress={() => setDeskFocus(true)}
+          accessibilityRole="button"
+          accessibilityLabel="집중 시계"
+          style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+        >
+          <Text style={[styles.toggleText, { color: tokens.text.primary }]}>집중 시계</Text>
+        </Pressable>
       </View>
+      )}
     </View>
   );
 
@@ -213,7 +227,7 @@ export default function TodayDialBoard({
     return (
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
-        <View style={[styles.split, { paddingBottom: bottomInset }]}>
+        <View style={[styles.split, { paddingBottom: bottomInset + 16 }]}>
           <View style={[styles.clockCol, styles.clockColCentered, { width: clockColW }]}>
             <DayClockOverview
               size={diameter}
@@ -438,6 +452,24 @@ const styles = StyleSheet.create({
     gap: 8,
     zIndex: 5,
     backgroundColor: '#FFFFFF',
+  },
+  headerPhone: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 2,
+    paddingBottom: 4,
+  },
+  phoneHeaderTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  phoneHeaderMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 20,
   },
   headerActions: {
     flexDirection: 'row',

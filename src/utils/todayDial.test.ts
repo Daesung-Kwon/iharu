@@ -85,6 +85,8 @@ import {
   timelineCompletedBeforeCurrent,
   phoneOverviewScrollBottomInset,
   heroShortWedgeGlyph,
+  phoneMarkLabelInnerClearance,
+  phoneShortWedgeDotGap,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -875,5 +877,46 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(panel.includes('완료 ${completedBefore.length}개'));
     assert.ok(board.includes('paddingBottom: bottomInset'));
+  });
+
+  it('puts the iPhone date and count on a second header line', () => {
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes('phoneHeaderTop'));
+    assert.ok(board.includes('phoneHeaderMeta'));
+    const top = board.indexOf('phoneHeaderTop');
+    const meta = board.indexOf('phoneHeaderMeta');
+    const today = board.indexOf("viewingToday ? '오늘' : '일정'");
+    assert.ok(top >= 0 && today > top && meta > today);
+    assert.ok(board.includes('completionCountLabel(completedCount, totalCount)'));
+  });
+
+  it('places the next-activity line above the complete button', () => {
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    const next = stage.indexOf('다음 ${nextItem.startTime');
+    const done = stage.indexOf('accessibilityLabel="완료했어요"');
+    const track = stage.indexOf('styles.track');
+    assert.ok(track >= 0 && next > track && done > next);
+    assert.equal(phoneOverviewScrollBottomInset(102), 118);
+  });
+
+  it('anchors the completed-row expansion at the top of the iPad list', () => {
+    const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
+    assert.ok(panel.includes('if (completedOpen)'));
+    assert.ok(panel.includes('scrollTo({ y: 0, animated: false })'));
+    assert.ok(panel.includes('!completedOpen'));
+  });
+
+  it('keeps iPhone labels inside the ring and the snack dot off the wedge edge', () => {
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    const math = marks.find(mark => mark.id === 'math');
+    const snack = marks.find(mark => mark.id === 'snack');
+    assert.ok(math);
+    assert.ok(phoneMarkLabelInnerClearance(math!, PHONE_OVERVIEW_CLOCK) >= 2);
+    assert.ok(snack?.showDot);
+    assert.ok(phoneShortWedgeDotGap(snack!, PHONE_OVERVIEW_CLOCK) >= 3);
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(board.includes('paddingBottom: bottomInset + 16'));
+    const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
+    assert.ok(panel.includes('listInset'));
   });
 });

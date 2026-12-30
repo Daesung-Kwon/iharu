@@ -1161,7 +1161,77 @@ export function layoutPhoneDayClockMarks(
     }
     marks.push(placed);
   }
-  return resolvePhoneNeighborOverlaps(marks);
+  return resolvePhoneNeighborOverlaps(marks).map(mark => settlePhoneMark(mark, size));
+}
+
+function phoneBoxInnerClearance(box: PhoneClockBox, cx: number, cy: number): number {
+  const x = Math.max(box.x, Math.min(cx, box.x + box.width));
+  const y = Math.max(box.y, Math.min(cy, box.y + box.height));
+  return Math.hypot(x - cx, y - cy);
+}
+
+function phoneDotBoundaryGap(mark: PhoneClockMark, size: number): number {
+  const cx = size / 2;
+  const cy = size / 2;
+  const box = mark.boxes[0];
+  if (!box) return 0;
+  const corners = [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x, box.y + box.height],
+    [box.x + box.width, box.y + box.height],
+  ];
+  const start = minuteToAngleDeg(mark.startMin);
+  const end = minuteToAngleDeg(mark.endMin);
+  let minGap = Infinity;
+  for (const [x, y] of corners) {
+    const angle = angleFromTopClockwise(cx, cy, x, y);
+    const radius = Math.hypot(x - cx, y - cy);
+    const toStart = Math.min((angle - start + 360) % 360, (start - angle + 360) % 360);
+    const toEnd = Math.min((angle - end + 360) % 360, (end - angle + 360) % 360);
+    minGap = Math.min(minGap, radius * toStart * Math.PI / 180, radius * toEnd * Math.PI / 180);
+  }
+  return minGap;
+}
+
+export function settlePhoneMark(mark: PhoneClockMark, size: number): PhoneClockMark {
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = size * 0.38;
+  const inner = radius * 0.62;
+  let next = { ...mark, lines: [...mark.lines], boxes: [...mark.boxes] };
+  for (let step = 0; step < 16; step += 1) {
+    const labelBoxes = next.boxes.filter(box => box.height === PHONE_MARK_LABEL_HEIGHT);
+    const tight = labelBoxes.some(box => phoneBoxInnerClearance(box, cx, cy) < inner + 2);
+    if (!tight) break;
+    const angle = minuteToAngleDeg((next.startMin + next.endMin) / 2);
+    const current = Math.hypot(next.x - cx, next.y - cy);
+    const point = polarPoint(cx, cy, Math.min(radius - 8, current + 1), angle);
+    next = { ...next, x: point.x, y: point.y };
+    next = { ...next, boxes: phoneMarkBoxes(next) };
+  }
+  if (next.showDot) {
+    for (let step = 0; step < 12 && phoneDotBoundaryGap(next, size) < 3; step += 1) {
+      const angle = minuteToAngleDeg((next.startMin + next.endMin) / 2);
+      const current = Math.hypot(next.x - cx, next.y - cy);
+      const point = polarPoint(cx, cy, Math.min(radius - 6, current + 1), angle);
+      next = { ...next, x: point.x, y: point.y, boxes: phoneMarkBoxes({ ...next, x: point.x, y: point.y }) };
+    }
+  }
+  return next;
+}
+
+export function phoneMarkLabelInnerClearance(mark: PhoneClockMark, size: number): number {
+  const cx = size / 2;
+  const cy = size / 2;
+  const inner = size * 0.38 * 0.62;
+  const labels = mark.boxes.filter(box => box.height === PHONE_MARK_LABEL_HEIGHT);
+  if (labels.length === 0) return Infinity;
+  return Math.min(...labels.map(box => phoneBoxInnerClearance(box, cx, cy) - inner));
+}
+
+export function phoneShortWedgeDotGap(mark: PhoneClockMark, size: number): number {
+  return phoneDotBoundaryGap(mark, size);
 }
 
 function phoneBoxesGap(a: PhoneClockBox, b: PhoneClockBox): number {
