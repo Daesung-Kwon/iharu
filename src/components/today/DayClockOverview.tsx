@@ -30,6 +30,10 @@ import {
   phoneClockGeometry,
   phoneClockViewSize,
   phoneMarkLineBoxesInReadingOrder,
+  phoneWedgeShowsDot,
+  phoneWedgeShowsIcon,
+  PHONE_WEDGE_DOT,
+  PHONE_HOUR_LABEL_WIDTH,
   polarPoint,
   sliceFill,
   sunClearancePx,
@@ -173,7 +177,7 @@ export default function DayClockOverview({
             style={[
               styles.hour,
               hero && styles.hourHero,
-              { left: point.x - 18, top: point.y - 10, color: hero ? tokens.text.secondary : tokens.text.muted },
+              { left: point.x - (hero ? 18 : PHONE_HOUR_LABEL_WIDTH / 2), top: point.y - 10, color: hero ? tokens.text.secondary : tokens.text.muted },
             ]}
           >
             {formatHourTick(hour)}
@@ -206,6 +210,10 @@ export default function DayClockOverview({
             ? { x: phoneMark.checkX! - phoneMark.iconSize / 2, y: phoneMark.checkY! - phoneMark.iconSize / 2, width: phoneMark.iconSize, height: phoneMark.iconSize }
             : phoneMark.boxes[0];
           const labelBoxes = phoneMarkLineBoxesInReadingOrder(phoneMark);
+          const drawDot = phoneWedgeShowsDot(phoneMark);
+          const drawIcon = phoneWedgeShowsIcon(phoneMark);
+          const dotLeft = glyphBox ? glyphBox.x + (glyphBox.width - PHONE_WEDGE_DOT) / 2 : 0;
+          const dotTop = glyphBox ? glyphBox.y + (glyphBox.height - PHONE_WEDGE_DOT) / 2 : 0;
           return (
             <Pressable
               key={slot.item.id}
@@ -216,20 +224,38 @@ export default function DayClockOverview({
               pointerEvents="box-none"
             >
               {phoneMark.showCheck && glyphBox ? (
-                <View style={[styles.doneDot, { position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
+                <View
+                  testID={`phone-wedge-check-${slot.item.id}`}
+                  style={[styles.doneDot, { position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}
+                >
                   <Text style={[styles.doneCheck, phoneMark.iconSize < 20 && styles.doneCheckCompact]}>✓</Text>
                 </View>
-              ) : phoneMark.showIcon && glyphBox ? (
-                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y }}>
+              ) : drawDot && glyphBox ? (
+                <View
+                  testID={`phone-wedge-dot-${slot.item.id}`}
+                  style={{
+                    position: 'absolute',
+                    left: dotLeft,
+                    top: dotTop,
+                    width: PHONE_WEDGE_DOT,
+                    height: PHONE_WEDGE_DOT,
+                    borderRadius: PHONE_WEDGE_DOT / 2,
+                    backgroundColor: ink,
+                  }}
+                />
+              ) : drawIcon && glyphBox ? (
+                <View
+                  testID={`phone-wedge-icon-${slot.item.id}`}
+                  style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize }}
+                >
                   <ActivityIcon
                     activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
                     size={phoneMark.iconSize}
                     flat
+                    exact
                     color={ink}
                   />
                 </View>
-              ) : phoneMark.showDot && glyphBox ? (
-                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2, backgroundColor: ink }} />
               ) : null}
               {phoneMark.lines.map((line, index) => {
                 const box = labelBoxes[index];
@@ -280,15 +306,18 @@ export default function DayClockOverview({
               <View style={[styles.doneDot, hero && styles.doneDotHero]}>
                 <Text style={styles.doneCheck}>✓</Text>
               </View>
-            ) : mark.showIcon ? (
+            ) : mark.showDot && !mark.showCheck ? (
+              <View
+                testID={`hero-wedge-dot-${slot.item.id}`}
+                style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }}
+              />
+            ) : mark.showIcon && !mark.showDot ? (
               <ActivityIcon
                 activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
                 size={glyph}
                 flat
                 color={ink}
               />
-            ) : mark.showDot ? (
-              <View style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
             ) : null}
             {mark.lines.map((line) => (
               <Text
@@ -331,7 +360,7 @@ export default function DayClockOverview({
 const styles = StyleSheet.create({
   hour: {
     position: 'absolute',
-    width: 36,
+    width: PHONE_HOUR_LABEL_WIDTH,
     textAlign: 'center',
     fontSize: 13,
     lineHeight: 16,
@@ -339,6 +368,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   hourHero: {
+    width: 36,
     fontSize: 15,
     lineHeight: 20,
   },

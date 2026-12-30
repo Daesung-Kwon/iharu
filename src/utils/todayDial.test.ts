@@ -926,7 +926,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(math);
     assert.ok(phoneMarkLabelInnerClearance(math!, PHONE_OVERVIEW_CLOCK) >= 2);
     assert.ok(snack?.showIcon || snack?.showDot);
-    if (snack?.showDot) assert.ok(phoneShortWedgeDotGap(snack, PHONE_OVERVIEW_CLOCK) >= 3);
+    if (snack?.showDot) assert.ok(phoneShortWedgeDotGap(snack, PHONE_OVERVIEW_CLOCK) >= 2);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes('paddingBottom: bottomInset + 16'));
     const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
@@ -1021,12 +1021,18 @@ describe('iPad hero dial diameter and wedge labels', () => {
   });
 
   it('uses a 14pt dot when a short wedge icon cannot keep 2pt clearance', () => {
+    for (const width of [375, 393, 430]) {
+      const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, width);
+      const snack = marks.find(mark => mark.id === 'snack');
+      assert.ok(snack);
+      assert.equal(snack!.showDot, true, `${width} snack dot`);
+      assert.equal(snack!.showIcon, false, `${width} snack icon`);
+      assert.equal(snack!.iconSize, 14);
+      assert.ok(phoneMarkBoundaryClearance(snack!, PHONE_OVERVIEW_CLOCK, width) >= 2, `${width} snack gap`);
+    }
     const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, 375);
     const snack = marks.find(mark => mark.id === 'snack');
     assert.ok(snack);
-    assert.ok(snack!.showIcon || snack!.showDot);
-    if (snack!.showDot) assert.equal(snack!.iconSize, 14);
-    assert.ok(phoneMarkBoundaryClearance(snack!, PHONE_OVERVIEW_CLOCK, 375) >= 2);
     const done = PHONE_DAY_SEED.map(item => ({ ...item, status: 'completed' as const }));
     const play = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, done, 'play', 20 * 60, 375).find(mark => mark.id === 'play');
     assert.ok(play?.showCheck);

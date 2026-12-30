@@ -1,0 +1,119 @@
+import '../../test/rn-mock';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+import DayClockOverviewModule from './DayClockOverview';
+import {
+  PHONE_OVERVIEW_CLOCK,
+  PHONE_WEDGE_DOT,
+  overviewClockSize,
+  phoneBoxBoundaryGap,
+  phoneClockViewSize,
+  type DialItem,
+} from '../../utils/todayDial';
+
+const DayClockOverview = (
+  typeof DayClockOverviewModule === 'function'
+    ? DayClockOverviewModule
+    : (DayClockOverviewModule as unknown as { default: typeof DayClockOverviewModule }).default
+) as typeof DayClockOverviewModule;
+
+const PHONE_DAY_SEED: DialItem[] = [
+  { id: 'math', name: '수학 문제집', startMin: 9 * 60, endMin: 10 * 60, status: 'completed', category: 'study' },
+  { id: 'tkd', name: '태권도', startMin: 10 * 60 + 30, endMin: 12 * 60, status: 'planned', category: 'exercise' },
+  { id: 'lunch', name: '점심', startMin: 12 * 60, endMin: 13 * 60, status: 'planned', category: 'meal' },
+  { id: 'read', name: '독서', startMin: 14 * 60, endMin: 15 * 60, status: 'planned', category: 'reading' },
+  { id: 'play', name: '자유놀이', startMin: 16 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'play' },
+  { id: 'snack', name: '간식', startMin: 17 * 60 + 30, endMin: 18 * 60, status: 'planned', category: 'meal' },
+  { id: 'dinner', name: '저녁', startMin: 19 * 60, endMin: 20 * 60, status: 'planned', category: 'meal' },
+];
+
+type RenderNode = {
+  props?: { testID?: string; style?: unknown };
+  children?: Array<RenderNode | string> | null;
+};
+
+function flattenStyle(style: unknown): Record<string, number> {
+  if (!style) return {};
+  if (Array.isArray(style)) return Object.assign({}, ...style.map(flattenStyle));
+  if (typeof style === 'object') return style as Record<string, number>;
+  return {};
+}
+
+function collect(node: RenderNode | string | null | undefined, testID: string, found: RenderNode[] = []): RenderNode[] {
+  if (!node || typeof node === 'string') return found;
+  if (node.props?.testID === testID) found.push(node);
+  for (const child of node.children ?? []) collect(child, testID, found);
+  return found;
+}
+
+function boundsOf(node: RenderNode): { x: number; y: number; width: number; height: number } {
+  const style = flattenStyle(node.props?.style);
+  return {
+    x: Number(style.left ?? 0),
+    y: Number(style.top ?? 0),
+    width: Number(style.width ?? 0),
+    height: Number(style.height ?? 0),
+  };
+}
+
+describe('DayClockOverview snack wedge render', () => {
+  for (const [width, height] of [[375, 667], [393, 852], [430, 932]] as const) {
+    it(`draws a 14pt snack dot and no icon at ${width}pt`, () => {
+      const size = overviewClockSize('phone', width, height);
+      let tree: TestRenderer.ReactTestRenderer | undefined;
+      act(() => {
+        tree = TestRenderer.create(
+          React.createElement(DayClockOverview, {
+            size: size || PHONE_OVERVIEW_CLOCK,
+            fitWidth: width,
+            items: PHONE_DAY_SEED,
+            nowMin: 11 * 60 + 10,
+            focusId: 'tkd',
+            viewingToday: true,
+          }),
+        );
+      });
+      assert.ok(tree);
+      const root = tree!.toJSON() as RenderNode;
+      const dots = collect(root, 'phone-wedge-dot-snack');
+      const icons = collect(root, 'phone-wedge-icon-snack');
+      assert.equal(dots.length, 1, `${width} snack dot count`);
+      assert.equal(icons.length, 0, `${width} snack icon count`);
+      const box = boundsOf(dots[0]);
+      assert.equal(box.width, PHONE_WEDGE_DOT);
+      assert.equal(box.height, PHONE_WEDGE_DOT);
+      const viewSize = phoneClockViewSize(size || PHONE_OVERVIEW_CLOCK, width);
+      const gap = phoneBoxBoundaryGap(box, viewSize / 2, viewSize / 2, 17 * 60 + 30, 18 * 60);
+      assert.ok(gap >= 2, `${width} snack dot gap ${gap}`);
+      act(() => { tree!.unmount(); });
+    });
+  }
+
+  it('keeps the check on a completed snack wedge', () => {
+    const done = PHONE_DAY_SEED.map(item => ({ ...item, status: 'completed' as const }));
+    let tree: TestRenderer.ReactTestRenderer | undefined;
+    act(() => {
+      tree = TestRenderer.create(
+        React.createElement(DayClockOverview, {
+          size: PHONE_OVERVIEW_CLOCK,
+          fitWidth: 375,
+          items: done,
+          nowMin: 20 * 60,
+          focusId: 'dinner',
+          viewingToday: true,
+        }),
+      );
+    });
+    const root = tree!.toJSON() as RenderNode;
+    assert.equal(collect(root, 'phone-wedge-check-snack').length, 1);
+    assert.equal(collect(root, 'phone-wedge-icon-snack').length, 0);
+    assert.equal(collect(root, 'phone-wedge-dot-snack').length, 0);
+    const box = boundsOf(collect(root, 'phone-wedge-check-snack')[0]);
+    const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK, 375);
+    const gap = phoneBoxBoundaryGap(box, viewSize / 2, viewSize / 2, 17 * 60 + 30, 18 * 60);
+    assert.ok(gap >= 2, `done snack check gap ${gap}`);
+    act(() => { tree!.unmount(); });
+  });
+});
