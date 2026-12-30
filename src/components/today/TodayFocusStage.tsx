@@ -23,6 +23,7 @@ type Props = {
   viewingToday: boolean;
   compact?: boolean;
   slim?: boolean;
+  done?: boolean;
   onComplete: () => void;
   onUndo: () => void;
   onEdit: () => void;
@@ -37,6 +38,7 @@ export default function TodayFocusStage({
   viewingToday,
   compact = false,
   slim = false,
+  done = false,
   onComplete,
   onUndo,
   onEdit,
@@ -73,6 +75,7 @@ export default function TodayFocusStage({
 
   return (
     <View style={[styles.stage, compact && styles.stageCompact]} testID="today-focus-stage">
+      {slim && done ? null : (
       <View style={styles.statusRow}>
         <View style={[styles.iconTile, { backgroundColor: tile }]}>
           {item ? (
@@ -103,6 +106,7 @@ export default function TodayFocusStage({
           </Pressable>
         ) : null}
       </View>
+      )}
 
       {slim ? null : (
       <Text

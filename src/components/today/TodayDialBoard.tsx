@@ -192,6 +192,7 @@ export default function TodayDialBoard({
     </View>
   );
 
+  const allDone = dialItems.length > 0 && dialItems.every(item => item.status === 'completed');
   const stage = (compact = false, slim = false) => (
     <TodayFocusStage
       slot={slot}
@@ -201,6 +202,7 @@ export default function TodayDialBoard({
       viewingToday={viewingToday}
       compact={compact}
       slim={slim}
+      done={allDone}
       onComplete={() => focusedItem && onComplete(focusedItem.id)}
       onUndo={() => focusedItem && onUndo(focusedItem.id)}
       onEdit={() => focusedItem && onEdit(focusedItem.id)}
@@ -222,8 +224,9 @@ export default function TodayDialBoard({
       <View style={styles.phoneCenter}>
         <Text
           style={[styles.phoneCenterTitle, { color: tokens.text.primary }]}
-          numberOfLines={allDone ? 1 : 2}
+          numberOfLines={1}
           adjustsFontSizeToFit
+          ellipsizeMode="clip"
           minimumFontScale={PHONE_CENTER_TITLE_MIN / PHONE_CENTER_TITLE_SIZE}
         >
           {title}
@@ -240,7 +243,7 @@ export default function TodayDialBoard({
           >
             <Text style={[styles.phoneCenterCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
           </Pressable>
-        ) : empty ? (
+        ) : empty && !allDone ? (
           <Pressable
             onPress={() => onAdd(nowSlot.startMin)}
             accessibilityRole="button"
@@ -362,14 +365,11 @@ export default function TodayDialBoard({
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
       : overviewClockSize('phone', width, height + bottomInset);
     const portraitType = portrait ? tabletClockType(clockSize) : null;
-    const phoneView = portrait ? clockSize : phoneClockViewSize(clockSize);
-    const phoneScale = portrait ? 1 : Math.min(1, width / phoneView);
     const clock = (
       <>
-          <View style={portrait ? undefined : { width, height: phoneView * phoneScale, alignItems: 'center' }}>
-          <View style={portrait ? undefined : { width: phoneView, height: phoneView, transform: [{ scale: phoneScale }] }}>
           <DayClockOverview
             size={clockSize}
+            fitWidth={portrait ? undefined : width}
             heroDiameter={portrait ? clockSize : undefined}
             items={dialItems}
             nowMin={nowMin}
@@ -410,8 +410,6 @@ export default function TodayDialBoard({
               </View>
             ) : phoneCenter()}
           />
-          </View>
-          </View>
           {mode === 'tabletStack' ? null : stage(true, true)}
           {mode === 'tabletStack' ? (
             <View style={styles.portraitList}>
@@ -678,7 +676,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   phoneCenter: {
-    width: PHONE_CENTER_STACK_WIDTH,
+    width: PHONE_CENTER_STACK_WIDTH + 24,
     minHeight: PHONE_CENTER_STACK_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',

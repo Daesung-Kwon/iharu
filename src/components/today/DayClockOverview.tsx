@@ -29,6 +29,7 @@ import {
   phoneClockMarkStackHeight,
   phoneClockGeometry,
   phoneClockViewSize,
+  phoneMarkLineBoxesInReadingOrder,
   polarPoint,
   sliceFill,
   sunClearancePx,
@@ -45,6 +46,7 @@ type Props = {
   center?: React.ReactNode;
   onPressItem?: (id: string) => void;
   heroDiameter?: number;
+  fitWidth?: number;
 };
 
 const HOURS = [0, 6, 12, 18];
@@ -58,13 +60,14 @@ export default function DayClockOverview({
   center,
   onPressItem,
   heroDiameter,
+  fitWidth,
 }: Props) {
   const { tokens } = useDesignTheme();
   const hero = heroDiameter != null && heroDiameter > 0;
   const geometry = hero ? heroClockGeometry(heroDiameter) : null;
   const type = hero ? tabletClockType(heroDiameter) : null;
-  const phoneView = hero ? size : phoneClockViewSize(size);
-  const phoneGeometry = hero ? null : phoneClockGeometry(size);
+  const phoneView = hero ? size : phoneClockViewSize(size, fitWidth);
+  const phoneGeometry = hero ? null : phoneClockGeometry(size, fitWidth);
   const viewSize = hero ? heroDiameter + 72 : phoneView;
   const cx = viewSize / 2;
   const cy = viewSize / 2;
@@ -80,7 +83,7 @@ export default function DayClockOverview({
   const markWidth = hero ? 78 : 56;
   const baseFont = hero ? 15 : (size <= 330 ? 12 : 13);
   const minFont = hero ? 13 : 11;
-  const phoneMarks = hero ? [] : layoutPhoneDayClockMarks(size, items, focusId, nowMin);
+  const phoneMarks = hero ? [] : layoutPhoneDayClockMarks(size, items, focusId, nowMin, fitWidth);
   const phoneMarkById = new Map(phoneMarks.map(mark => [mark.id, mark]));
   const marks = hero ? resolveClockMarkCollisions(slots.flatMap((slot) => {
     if (slot.kind !== 'item') return [];
@@ -162,7 +165,7 @@ export default function DayClockOverview({
         const angle = minuteToAngleDeg(hour * 60);
         const labelRadius = hero
           ? hourLabelRadiusForSun(radius, sunSize, angle, sunAngle)
-          : radius + 16;
+          : radius + 12;
         const point = polarPoint(cx, cy, labelRadius, angle);
         return (
           <Text
@@ -202,7 +205,7 @@ export default function DayClockOverview({
           const glyphBox = splitCheck
             ? { x: phoneMark.checkX! - phoneMark.iconSize / 2, y: phoneMark.checkY! - phoneMark.iconSize / 2, width: phoneMark.iconSize, height: phoneMark.iconSize }
             : phoneMark.boxes[0];
-          const labelBoxes = phoneMark.boxes.slice(phoneMark.showCheck || phoneMark.showIcon || phoneMark.showDot ? 1 : 0);
+          const labelBoxes = phoneMarkLineBoxesInReadingOrder(phoneMark);
           return (
             <Pressable
               key={slot.item.id}
@@ -231,6 +234,8 @@ export default function DayClockOverview({
               {phoneMark.lines.map((line, index) => {
                 const box = labelBoxes[index];
                 if (!box) return null;
+                const width = Math.max(box.width, line.length * phoneMark.fontSize);
+                const left = box.x + box.width / 2 - width / 2;
                 return (
                   <Text
                     key={line}
@@ -238,7 +243,7 @@ export default function DayClockOverview({
                       styles.markLabel,
                       compactClock && styles.markLabelCompact,
                       styles.markLabelPhone,
-                      { position: 'absolute', left: box.x, top: box.y, width: box.width, color: tokens.text.primary, fontSize: phoneMark.fontSize },
+                      { position: 'absolute', left, top: box.y, width, color: tokens.text.primary, fontSize: phoneMark.fontSize },
                     ]}
                     numberOfLines={1}
                   >

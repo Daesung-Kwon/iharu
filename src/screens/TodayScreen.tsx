@@ -821,7 +821,7 @@ export default function TodayScreen() {
     <ScreenContainer style={isLandscape && styles.containerLandscape}>
       <TodayDialBoard
         width={width}
-        height={Math.max(480, height - tabBarOffset)}
+        height={Math.max(480, height - tabBarOffset - (isPhone && tomorrowPrep === 'card' ? 112 : 0))}
         selectedDate={selectedDate}
         items={sortedItems}
         now={currentTime}
@@ -886,11 +886,13 @@ export default function TodayScreen() {
               styles.tomorrowCard,
               clayShadow,
               { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
-              isPhone && { paddingHorizontal: 16 },
+              isPhone && { paddingHorizontal: 16, marginBottom: tabBarOffset + 16 },
               pressed && styles.tomorrowCardPressed,
             ]}
           >
-            <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+            <View style={styles.tomorrowCardIcon}>
+              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
+            </View>
             <View style={styles.tomorrowCardCopy}>
               <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
               <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
@@ -1601,6 +1603,13 @@ const styles = StyleSheet.create({
   },
   tomorrowCardPressed: {
     opacity: 0.9,
+  },
+  tomorrowCardIcon: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
   },
   tomorrowCardCopy: {
     flex: 1,

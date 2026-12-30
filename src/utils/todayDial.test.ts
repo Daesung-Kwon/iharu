@@ -92,6 +92,9 @@ import {
   phoneOverviewDoneClearance,
   phoneOverviewNextClearance,
   phoneOverviewScaledNextClearance,
+  phoneMarkBoundaryClearance,
+  phoneMarkLineBoxesInReadingOrder,
+  PHONE_CENTER_BUTTON_HEIGHT,
   phoneBoxBoundaryGap,
   PHONE_RING_INNER_DIAMETER_MIN,
   DIAL_VISIBLE_HALF_MIN,
@@ -753,7 +756,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(clock.includes('hero ? resolveClockMarkCollisions'));
     assert.ok(clock.includes('heroDiameter'));
     assert.ok(clock.includes('mark.y - (hero ? 24 : 20)'));
-    assert.equal(clock.includes('layoutPhoneDayClockMarks(size, items, focusId, nowMin)'), true);
+    assert.equal(clock.includes('layoutPhoneDayClockMarks(size, items, focusId, nowMin, fitWidth)'), true);
   });
 
   it('sizes dials from available height so tick labels clear header buttons and the tab bar by 24pt', () => {
@@ -960,7 +963,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
   });
 
   it('keeps every phone wedge label upright and fails if rotation returns', () => {
-    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, 393);
     for (const mark of marks) {
       for (const box of mark.boxes) assert.equal(box.rotation ?? 0, 0, mark.id);
     }
@@ -969,13 +972,42 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.equal(clock.includes('rotate:'), false);
     assert.equal(clock.includes('phoneMarkRotationDeg'), false);
     assert.equal(dial.includes('phoneMarkRotationDeg'), false);
-    const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK);
-    const geo = phoneClockGeometry(PHONE_OVERVIEW_CLOCK);
+    const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK, 393);
     for (const mark of marks) {
-      const gap = Math.min(...mark.boxes.map(box => phoneBoxBoundaryGap(box, viewSize / 2, viewSize / 2, mark.startMin, mark.endMin)));
+      const gap = phoneMarkBoundaryClearance(mark, PHONE_OVERVIEW_CLOCK, 393);
       assert.ok(gap >= 2, `${mark.id} gap ${gap}`);
       if (mark.endMin - mark.startMin >= 60) assert.ok(mark.lines.length > 0, mark.id);
     }
+    assert.ok(viewSize <= 393);
+  });
+
+  it('draws two-line wedge names in reading order and keeps phone dial metrics unscaled', () => {
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, 393);
+    const math = marks.find(mark => mark.id === 'math');
+    assert.deepEqual(math?.lines, ['수학', '문제집']);
+    const ordered = phoneMarkLineBoxesInReadingOrder(math!);
+    assert.ok(ordered[0].y <= ordered[1].y);
+    const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
+    assert.ok(clock.includes('phoneMarkLineBoxesInReadingOrder'));
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.equal(board.includes('phoneScale'), false);
+    assert.equal(board.includes('transform: [{ scale'), false);
+    for (const width of [375, 393]) {
+      const geo = phoneClockGeometry(PHONE_OVERVIEW_CLOCK, width);
+      assert.ok(geo.inner * 2 >= 196, `${width} inner`);
+      assert.ok(geo.thickness >= 36, `${width} thickness`);
+      assert.ok(phoneClockViewSize(PHONE_OVERVIEW_CLOCK, width) <= width, `${width} view`);
+      assert.equal(PHONE_CENTER_BUTTON_HEIGHT >= 44, true);
+      const fitted = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, width);
+      for (const mark of fitted) {
+        if (mark.lines.length > 0) assert.ok(mark.fontSize >= 11, `${mark.id} font`);
+      }
+      const snack = fitted.find(mark => mark.id === 'snack');
+      assert.ok(snack);
+      assert.ok(phoneMarkBoundaryClearance(snack!, PHONE_OVERVIEW_CLOCK, width) >= 2, `${width} snack`);
+    }
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    assert.ok(stage.includes('slim && done'));
   });
 
   it('keeps the iPhone SE next line above the tab bar on the first screen', () => {
