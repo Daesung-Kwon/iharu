@@ -16,7 +16,7 @@ import {
   tabletDialRenderDiameter,
   tabletSplitClockWidth,
   TODAY_PHONE_CLOCK_TOP_INSET,
-  TODAY_PHONE_SCROLL_BOTTOM_INSET,
+  phoneOverviewScrollBottomInset,
   nextSlotAfter,
   nowMinutes,
   slotAtMinute,
@@ -118,8 +118,8 @@ export default function TodayDialBoard({
   const header = (
     <View style={styles.header}>
       <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
-        <Text style={[styles.todayWord, { color: tokens.text.primary }]}>{viewingToday ? '오늘' : '일정'}</Text>
-        <Text style={[styles.dateMeta, { color: tokens.text.secondary }]}>{dateHeaderLabel(selectedDate)}</Text>
+        <Text style={[styles.todayWord, { color: tokens.text.primary }]} numberOfLines={1}>{viewingToday ? '오늘' : '일정'}</Text>
+        <Text style={[styles.dateMeta, { color: tokens.text.secondary }]} numberOfLines={1}>{dateHeaderLabel(selectedDate)}</Text>
         {totalCount > 0 ? (
           <Text style={[styles.count, { color: tokens.text.secondary }]}>{completionCountLabel(completedCount, totalCount)}</Text>
         ) : null}
@@ -136,14 +136,24 @@ export default function TodayDialBoard({
           </Pressable>
         ) : null}
         {mode === 'phone' ? (
-          <Pressable
-            onPress={() => setOverview(v => !v)}
-            accessibilityRole="button"
-            accessibilityLabel={overview ? '세로 시계' : '24시간'}
-            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-          >
-            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
-          </Pressable>
+          <>
+            <Pressable
+              onPress={() => onAdd()}
+              accessibilityRole="button"
+              accessibilityLabel="일정 추가"
+              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+            >
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setOverview(v => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={overview ? '세로 시계' : '24시간'}
+              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+            >
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
+            </Pressable>
+          </>
         ) : (
           <Pressable
             onPress={() => setDeskFocus(true)}
@@ -357,27 +367,17 @@ export default function TodayDialBoard({
       <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
         {header}
         {portrait ? (
-          <View style={styles.portraitBody}>{clock}</View>
-        ) : (
+          <View style={[styles.portraitBody, { paddingBottom: bottomInset }]}>{clock}</View>
+        ) : null}
+        {mode === 'tabletStack' ? null : (
         <ScrollView
           ref={stackRef}
-          contentContainerStyle={[styles.stack, { paddingTop: TODAY_PHONE_CLOCK_TOP_INSET, paddingBottom: TODAY_PHONE_SCROLL_BOTTOM_INSET }]}
+          style={styles.phoneScroll}
+          contentContainerStyle={[styles.stack, { paddingTop: TODAY_PHONE_CLOCK_TOP_INSET, paddingBottom: phoneOverviewScrollBottomInset(bottomInset) }]}
           showsVerticalScrollIndicator={false}
         >
           {clock}
         </ScrollView>
-        )}
-        {mode === 'tabletStack' ? null : (
-        <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }]}>
-          <Pressable
-            onPress={() => onAdd()}
-            accessibilityRole="button"
-            accessibilityLabel="일정 추가"
-            style={[styles.addPill, { borderColor: tokens.border.subtle }]}
-          >
-            <Text style={[styles.addPillText, { color: tokens.text.primary }]}>+ 일정</Text>
-          </Pressable>
-        </View>
         )}
       </View>
     );
@@ -387,7 +387,7 @@ export default function TodayDialBoard({
   return (
     <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
       {header}
-      <View style={[styles.phoneBody, { height: bodyHeight }]}>
+      <View style={[styles.phoneBody, { height: bodyHeight, marginBottom: bottomInset }]}>
         <View
           pointerEvents="box-none"
           style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}
@@ -407,16 +407,8 @@ export default function TodayDialBoard({
           />
         </View>
       </View>
-      <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 8 }]}>
-        <Pressable
-          onPress={() => onAdd()}
-          accessibilityRole="button"
-          accessibilityLabel="일정 추가"
-          style={[styles.addPill, { borderColor: tokens.border.subtle }]}
-        >
-          <Text style={[styles.addPillText, { color: tokens.text.primary }]}>+ 일정</Text>
-        </Pressable>
-        {snap.visible ? (
+      {snap.visible ? (
+      <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 8, marginBottom: bottomInset }]}>
           <Pressable
             onPress={() => setFocusMin(nowMin)}
             accessibilityRole="button"
@@ -425,8 +417,8 @@ export default function TodayDialBoard({
           >
             <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>{snap.label}</Text>
           </Pressable>
-        ) : null}
       </View>
+      ) : null}
     </View>
   );
 }
@@ -451,6 +443,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   dateHit: {
     flexDirection: 'row',
@@ -463,6 +456,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 36,
     fontWeight: '700',
+    flexShrink: 0,
   },
   dateMeta: {
     fontSize: 15,
@@ -559,6 +553,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     paddingTop: 32,
+  },
+  phoneScroll: {
+    flex: 1,
   },
   rule: {
     width: 1,

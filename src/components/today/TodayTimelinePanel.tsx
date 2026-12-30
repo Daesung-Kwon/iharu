@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import ActivityIcon from '../ActivityIcon';
 import { categoryColor, categoryTileColor } from '../../constants/designTokens';
@@ -7,6 +7,7 @@ import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
 import {
   formatClock,
   formatRangeLabel,
+  timelineCompletedBeforeCurrent,
   timelineCurrentItemId,
   timelineGapFillSlots,
   timelineRowsFromCurrent,
@@ -40,6 +41,7 @@ export default function TodayTimelinePanel({
   scrollToCurrentOnMount = false,
 }: Props) {
   const { tokens } = useDesignTheme();
+  const [completedOpen, setCompletedOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const rowY = useRef<Record<string, number>>({});
   const gaps = timelineGapFillSlots(items);
@@ -49,6 +51,10 @@ export default function TodayTimelinePanel({
 
   const scrollCurrentToTop = () => {
     if (!scrollToCurrentOnMount || !currentId) return;
+    if (completedBefore.length > 0 && !completedOpen) {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     const y = rowY.current[currentId];
     if (y == null) return;
     scrollRef.current?.scrollTo({ y: timelineScrollOffsetForCurrent(y), animated: false });
@@ -79,7 +85,11 @@ export default function TodayTimelinePanel({
   const currentIndex = currentId
     ? rows.findIndex(row => row.type === 'item' && row.item.id === currentId)
     : -1;
-  const visibleRows = scrollToCurrentOnMount ? timelineRowsFromCurrent(rows, currentIndex) : rows;
+  const completedBefore = timelineCompletedBeforeCurrent(sorted, nowMin, viewingToday);
+  const collapsedRows = scrollToCurrentOnMount ? timelineRowsFromCurrent(rows, currentIndex) : rows;
+  const visibleRows = scrollToCurrentOnMount && completedOpen
+    ? rows
+    : collapsedRows;
 
   return (
     <View style={[styles.panel, !fill && styles.panelStacked]} testID="today-timeline-panel">
@@ -101,6 +111,18 @@ export default function TodayTimelinePanel({
         contentContainerStyle={styles.list}
         onContentSizeChange={scrollCurrentToTop}
       >
+        {scrollToCurrentOnMount && completedBefore.length > 0 ? (
+          <Pressable
+            onPress={() => setCompletedOpen(open => !open)}
+            accessibilityRole="button"
+            accessibilityLabel={`완료 ${completedBefore.length}개`}
+            style={[styles.gap, { borderColor: tokens.border.subtle }]}
+          >
+            <Text style={[styles.gapText, { color: tokens.text.secondary }]}>
+              {completedOpen ? `완료 ${completedBefore.length}개 접기` : `완료 ${completedBefore.length}개`}
+            </Text>
+          </Pressable>
+        ) : null}
         {visibleRows.map((row) => {
           if (row.type === 'gap') {
             return (
@@ -129,7 +151,8 @@ export default function TodayTimelinePanel({
               onLayout={(e) => {
                 rowY.current[item.id] = e.nativeEvent.layout.y;
                 if (scrollToCurrentOnMount && current) {
-                  scrollRef.current?.scrollTo({ y: timelineScrollOffsetForCurrent(e.nativeEvent.layout.y), animated: false });
+                  const y = completedBefore.length > 0 && !completedOpen ? 0 : timelineScrollOffsetForCurrent(e.nativeEvent.layout.y);
+                  scrollRef.current?.scrollTo({ y, animated: false });
                 }
               }}
               accessibilityRole="button"

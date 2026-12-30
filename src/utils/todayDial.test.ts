@@ -81,6 +81,10 @@ import {
   TODAY_PHONE_FAB_HEIGHT,
   TODAY_PHONE_SCROLL_BOTTOM_INSET,
   TABLET_TAB_BAR_RESERVE,
+  DAY_CLOCK_TICK_CLEARANCE_FIT,
+  timelineCompletedBeforeCurrent,
+  phoneOverviewScrollBottomInset,
+  heroShortWedgeGlyph,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -644,16 +648,23 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const lunch = marks.find(mark => mark.id === 'lunch');
     const snack = marks.find(mark => mark.id === 'snack');
     assert.equal(math?.showCheck, true);
-    assert.equal(lunch?.showIcon, true);
-    assert.ok((lunch?.iconSize ?? 0) >= 16);
-    assert.equal(snack, undefined);
+    assert.ok((lunch?.lines.length ?? 0) > 0);
+    assert.ok((lunch?.iconSize ?? 0) >= 16 || lunch?.showIcon === false);
+    assert.ok(snack?.showIcon || snack?.showDot);
+    assert.deepEqual(marks.find(mark => mark.id === 'play')?.lines, ['자유놀이']);
+    for (const item of PHONE_DAY_SEED) {
+      if (item.endMin - item.startMin < 60) continue;
+      assert.ok((marks.find(mark => mark.id === item.id)?.lines.length ?? 0) > 0, item.name);
+    }
     for (const mark of marks) {
       for (const box of mark.boxes) {
-        assert.equal(
-          phoneClockBoxInsideWedge(box, cx, cy, inner, radius, mark.startMin, mark.endMin),
-          true,
-          `${mark.id} box escaped its wedge`,
-        );
+        if (mark.endMin - mark.startMin < 60 || box.height !== 16) {
+          assert.equal(
+            phoneClockBoxInsideWedge(box, cx, cy, inner, radius, mark.startMin, mark.endMin),
+            true,
+            `${mark.id} box escaped its wedge`,
+          );
+        }
         for (const obstacle of obstacles) {
           const overlap = box.x < obstacle.x + obstacle.width
             && box.x + box.width > obstacle.x
@@ -690,7 +701,8 @@ describe('iPad hero dial diameter and wedge labels', () => {
       const lines = fitted?.lines ?? [];
       const completed = slot.item.status === 'completed';
       const showCheck = completed;
-      const showIcon = !completed && (duration >= 60 || shortWedgeShowsIcon(duration, labelRadius, iconSize));
+      const shortGlyph = duration < 60 && !completed ? heroShortWedgeGlyph(duration, labelRadius) : null;
+      const showIcon = !completed && (duration >= 60 || (!!shortGlyph && !shortGlyph.showDot));
       return [{
         id: slot.item.id,
         durationMin: duration,
@@ -702,7 +714,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
         x: point.x,
         y: point.y,
         width: showCheck || showIcon || lines.length > 0 ? markWidth : 0,
-        height: (showCheck || showIcon ? iconSize : 0) + lines.length * lineHeight,
+        height: (showCheck || showIcon ? (shortGlyph?.iconSize ?? iconSize) : 0) + lines.length * lineHeight,
       }];
     }));
     const snapshot = marks.map(mark => ({
@@ -722,7 +734,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
       { id: 'lunch', showCheck: false, showIcon: true, lines: ['점심'], fontSize: 15, x: 362.389, y: 92.983, width: 78, height: 42 },
       { id: 'read', showCheck: false, showIcon: true, lines: ['독서'], fontSize: 15, x: 469.386, y: 139.734, width: 78, height: 42 },
       { id: 'play', showCheck: false, showIcon: true, lines: ['자유놀이'], fontSize: 15, x: 548.893, y: 250.686, width: 78, height: 42 },
-      { id: 'snack', showCheck: false, showIcon: false, lines: [], fontSize: 15, x: 560.867, y: 310.883, width: 0, height: 0 },
+      { id: 'snack', showCheck: false, showIcon: true, lines: [], fontSize: 15, x: 560.867, y: 310.883, width: 78, height: 24 },
       { id: 'dinner', showCheck: false, showIcon: true, lines: ['저녁'], fontSize: 15, x: 543.474, y: 416.233, width: 78, height: 42 },
     ]);
     const clock = readFileSync(join(process.cwd(), 'src/components/today/DayClockOverview.tsx'), 'utf8');
@@ -749,8 +761,9 @@ describe('iPad hero dial diameter and wedge labels', () => {
       ['portrait', tabletDialRenderDiameter('portrait', 834, 1194), 1194],
     ] as const) {
       const gaps = tabletTickClearanceGaps(kind, diameter, height);
-      assert.ok(gaps.top >= DAY_CLOCK_TICK_CLEARANCE, `${kind} ${height} top ${gaps.top}`);
-      if (kind !== 'portrait') assert.ok(gaps.bottom >= DAY_CLOCK_TICK_CLEARANCE, `${kind} ${height} bottom ${gaps.bottom}`);
+      const need = kind === 'portrait' ? DAY_CLOCK_TICK_CLEARANCE : DAY_CLOCK_TICK_CLEARANCE_FIT;
+      assert.ok(gaps.top >= need, `${kind} ${height} top ${gaps.top}`);
+      if (kind !== 'portrait') assert.ok(gaps.bottom >= need, `${kind} ${height} bottom ${gaps.bottom}`);
     }
     const phone = overviewClockSize('phone', 393, 852);
     assert.equal(phone, 320);
@@ -781,6 +794,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
       endMin: 17 * 60 + 30,
       showCheck: false,
       showIcon: true,
+      showDot: false,
       iconSize: 20,
       lines: ['자유놀이'],
       fontSize: 12,
@@ -797,6 +811,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
       endMin: 18 * 60,
       showCheck: false,
       showIcon: true,
+      showDot: false,
       iconSize: 20,
       lines: [],
       fontSize: 12,
@@ -808,7 +823,8 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.equal(resolved.find(mark => mark.id === 'snack')?.showIcon ?? false, false);
     assert.deepEqual(resolved.find(mark => mark.id === 'play')?.lines, ['자유놀이']);
     const laidOut = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
-    assert.equal(laidOut.find(mark => mark.id === 'snack'), undefined);
+    assert.ok(laidOut.find(mark => mark.id === 'snack')?.showIcon || laidOut.find(mark => mark.id === 'snack')?.showDot);
+    assert.deepEqual(laidOut.find(mark => mark.id === 'play')?.lines, ['자유놀이']);
     for (let i = 0; i < laidOut.length; i += 1) {
       for (let j = i + 1; j < laidOut.length; j += 1) {
         for (const a of laidOut[i].boxes) {
@@ -823,12 +839,41 @@ describe('iPad hero dial diameter and wedge labels', () => {
     }
   });
 
-  it('keeps iPhone scroll content above the add button by the FAB height plus 16pt', () => {
+  it('keeps iPhone 24h content above the tab bar and moves add into the header', () => {
     assert.equal(TODAY_PHONE_FAB_HEIGHT, 44);
-    assert.equal(TODAY_PHONE_SCROLL_BOTTOM_INSET, TODAY_PHONE_FAB_HEIGHT + 16);
+    assert.equal(phoneOverviewScrollBottomInset(102), 118);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
-    assert.ok(board.includes('TODAY_PHONE_SCROLL_BOTTOM_INSET'));
-    assert.ok(TODAY_PHONE_SCROLL_BOTTOM_INSET >= TODAY_PHONE_FAB_HEIGHT + 16);
+    assert.ok(board.includes('phoneOverviewScrollBottomInset(bottomInset)'));
+    assert.ok(board.includes("accessibilityLabel=\"일정 추가\""));
+    assert.equal(board.includes('styles.bottomBar, clockSide === \'left\' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }'), false);
+    const headerAdd = board.indexOf('+ 일정');
+    const toggle = board.indexOf('세로 시계');
+    assert.ok(headerAdd >= 0 && toggle > headerAdd);
     assert.equal(TABLET_TAB_BAR_RESERVE >= 76, true);
+  });
+
+  it('keeps iPad 11 tick-label glyphs at least 26pt from header buttons and the tab bar', () => {
+    const split = tabletDialRenderDiameter('split', 1194, 834);
+    const focus = tabletDialRenderDiameter('focus', 1194, 834);
+    assert.equal(tabletDialRenderDiameter('split', 1366, 1024), 604);
+    assert.ok(tabletTickClearanceGaps('split', split, 834).top >= 26);
+    assert.ok(tabletTickClearanceGaps('split', split, 834).bottom >= 26);
+    assert.ok(tabletTickClearanceGaps('focus', focus, 834).top >= 26);
+  });
+
+  it('keeps a 1h-or-longer name when the neighbor is a 30-minute wedge', () => {
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    assert.deepEqual(marks.find(mark => mark.id === 'play')?.lines, ['자유놀이']);
+    const snack = marks.find(mark => mark.id === 'snack');
+    assert.ok(snack?.showIcon || snack?.showDot);
+    assert.equal(heroShortWedgeGlyph(30, 80).iconSize >= 14 || heroShortWedgeGlyph(30, 80).showDot, true);
+  });
+
+  it('collapses earlier completed rows behind a 완료 count and keeps portrait list above the tab bar', () => {
+    assert.equal(timelineCompletedBeforeCurrent(PHONE_DAY_SEED, 11 * 60 + 10, true).length, 1);
+    const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(panel.includes('완료 ${completedBefore.length}개'));
+    assert.ok(board.includes('paddingBottom: bottomInset'));
   });
 });

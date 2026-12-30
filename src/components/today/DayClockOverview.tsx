@@ -16,7 +16,9 @@ import {
   focusedLabelRadius,
   heroClockGeometry,
   resolveClockMarkCollisions,
+  heroShortWedgeGlyph,
   shortWedgeShowsIcon,
+  SHORT_WEDGE_DOT,
   heroSunLayout,
   hourLabelRadiusForSun,
   layoutPhoneDayClockMarks,
@@ -93,7 +95,12 @@ export default function DayClockOverview({
     const lines = fitted?.lines ?? [];
     const completed = slot.item.status === 'completed';
     const showCheck = completed;
-    const showIcon = !completed && (duration >= 60 || shortWedgeShowsIcon(duration, labelRadius, iconSize));
+    const shortGlyph = duration < 60 && !completed
+      ? heroShortWedgeGlyph(duration, shortWedgeShowsIcon(duration, labelRadius, iconSize) ? labelRadius : labelRadius)
+      : null;
+    const showIcon = !completed && (duration >= 60 || (!!shortGlyph && !shortGlyph.showDot));
+    const showDot = !!shortGlyph?.showDot;
+    const markIcon = shortGlyph?.iconSize ?? iconSize;
     const lineHeight = hero ? 18 : 16;
     return [{
       id: slot.item.id,
@@ -101,14 +108,24 @@ export default function DayClockOverview({
       completed,
       showCheck,
       showIcon,
+      showDot,
+      iconSize: markIcon,
       lines,
       fontSize: fitted?.fontSize ?? baseFont,
       x: point.x,
       y: point.y,
-      width: showCheck || showIcon || lines.length > 0 ? markWidth : 0,
-      height: (showCheck || showIcon ? iconSize : 0) + lines.length * lineHeight,
+      width: showCheck || showIcon || showDot || lines.length > 0 ? markWidth : 0,
+      height: (showCheck || showIcon || showDot ? markIcon : 0) + lines.length * lineHeight,
     }];
   })) : [];
+  for (const mark of marks) {
+    if (!mark.showCheck && !mark.showIcon && mark.lines.length === 0 && (mark.durationMin ?? 60) < 60) {
+      mark.showDot = true;
+      mark.iconSize = SHORT_WEDGE_DOT;
+      mark.width = 24;
+      mark.height = SHORT_WEDGE_DOT;
+    }
+  }
   const markById = new Map(marks.map(mark => [mark.id, mark]));
 
   return (
@@ -174,7 +191,7 @@ export default function DayClockOverview({
         if (slot.kind !== 'item') return null;
         if (!hero) {
           const phoneMark = phoneMarkById.get(slot.item.id);
-          if (!phoneMark || (!phoneMark.showCheck && !phoneMark.showIcon && phoneMark.lines.length === 0)) return null;
+          if (!phoneMark || (!phoneMark.showCheck && !phoneMark.showIcon && !phoneMark.showDot && phoneMark.lines.length === 0)) return null;
           const compactClock = size <= 330;
           const ink = categoryColor(slot.item.category).ink;
           const stackHeight = phoneClockMarkStackHeight(phoneMark);
@@ -197,6 +214,8 @@ export default function DayClockOverview({
                   flat
                   color={ink}
                 />
+              ) : phoneMark.showDot ? (
+                <View style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
               ) : null}
               {phoneMark.lines.map((line) => (
                 <Text
@@ -225,15 +244,17 @@ export default function DayClockOverview({
         );
         const point = markById.get(slot.item.id) ?? polarPoint(cx, cy, labelRadius, minuteToAngleDeg(mid));
         const mark = markById.get(slot.item.id);
-        if (!mark || (!mark.showCheck && !mark.showIcon && mark.lines.length === 0)) return null;
+        if (!mark || (!mark.showCheck && !mark.showIcon && !mark.showDot && mark.lines.length === 0)) return null;
         const ink = categoryColor(slot.item.category).ink;
+        const glyph = mark.iconSize ?? iconSize;
+        const iconOnly = !mark.showCheck && (mark.showIcon || mark.showDot) && mark.lines.length === 0;
         return (
           <Pressable
             key={slot.item.id}
             onPress={() => onPressItem?.(slot.item.id)}
             accessibilityRole="button"
             accessibilityLabel={slot.item.name}
-            style={[styles.mark, { width: markWidth, left: mark.x - markWidth / 2, top: mark.y - (hero ? 24 : 20) }]}
+            style={[styles.mark, { width: markWidth, left: mark.x - markWidth / 2, top: iconOnly ? mark.y - glyph / 2 : mark.y - (hero ? 24 : 20) }]}
           >
             {mark.showCheck ? (
               <View style={[styles.doneDot, hero && styles.doneDotHero]}>
@@ -242,10 +263,12 @@ export default function DayClockOverview({
             ) : mark.showIcon ? (
               <ActivityIcon
                 activity={{ emojiKey: slot.item.category ?? 'rest', category: slot.item.category as never }}
-                size={iconSize}
+                size={glyph}
                 flat
                 color={ink}
               />
+            ) : mark.showDot ? (
+              <View style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
             ) : null}
             {mark.lines.map((line) => (
               <Text
