@@ -51,7 +51,7 @@ export default function TodayTimelinePanel({
 
   const scrollCurrentToTop = () => {
     if (!scrollToCurrentOnMount || !currentId) return;
-    if (completedBefore.length > 0 && !completedOpen) {
+    if (completedBefore.length > 0) {
       scrollRef.current?.scrollTo({ y: 0, animated: false });
       return;
     }

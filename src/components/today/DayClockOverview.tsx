@@ -27,6 +27,9 @@ import {
   formatHourTick,
   minuteToAngleDeg,
   phoneClockMarkStackHeight,
+  phoneClockGeometry,
+  phoneClockViewSize,
+  phoneMarkRotationDeg,
   polarPoint,
   sliceFill,
   sunClearancePx,
@@ -61,11 +64,13 @@ export default function DayClockOverview({
   const hero = heroDiameter != null && heroDiameter > 0;
   const geometry = hero ? heroClockGeometry(heroDiameter) : null;
   const type = hero ? tabletClockType(heroDiameter) : null;
-  const viewSize = hero ? heroDiameter + 72 : size;
+  const phoneView = hero ? size : phoneClockViewSize(size);
+  const phoneGeometry = hero ? null : phoneClockGeometry(size);
+  const viewSize = hero ? heroDiameter + 72 : phoneView;
   const cx = viewSize / 2;
   const cy = viewSize / 2;
-  const radius = geometry ? geometry.radius : size * 0.38;
-  const inner = geometry ? geometry.inner : radius * 0.62;
+  const radius = geometry ? geometry.radius : phoneGeometry!.radius;
+  const inner = geometry ? geometry.inner : phoneGeometry!.inner;
   const slots = useMemo(() => clockRenderSlots(items), [items]);
   const sunAngle = minuteToAngleDeg(nowMin);
   const heroSun = hero && heroDiameter ? heroSunLayout(heroDiameter, nowMin) : null;
@@ -194,16 +199,23 @@ export default function DayClockOverview({
           if (!phoneMark || (!phoneMark.showCheck && !phoneMark.showIcon && !phoneMark.showDot && phoneMark.lines.length === 0)) return null;
           const compactClock = size <= 330;
           const ink = categoryColor(slot.item.category).ink;
-          const stackHeight = phoneClockMarkStackHeight(phoneMark);
+          const stackHeight = phoneClockMarkStackHeight(phoneMark.showCheck && phoneMark.checkX != null ? { ...phoneMark, showCheck: false } : phoneMark);
           return (
+            <React.Fragment key={slot.item.id}>
+            {phoneMark.showCheck && phoneMark.checkX != null && phoneMark.checkY != null ? (
+              <View style={[styles.doneDot, { position: 'absolute', left: phoneMark.checkX - phoneMark.iconSize / 2, top: phoneMark.checkY - phoneMark.iconSize / 2, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
+                <Text style={[styles.doneCheck, styles.doneCheckCompact]}>✓</Text>
+              </View>
+            ) : null}
             <Pressable
               key={slot.item.id}
               onPress={() => onPressItem?.(slot.item.id)}
               accessibilityRole="button"
               accessibilityLabel={slot.item.name}
-              style={[styles.mark, { width: markWidth, left: phoneMark.x - markWidth / 2, top: phoneMark.y - stackHeight / 2 }]}
+              style={[styles.mark, { width: markWidth, minHeight: stackHeight, height: stackHeight, left: phoneMark.x - markWidth / 2, top: phoneMark.y - stackHeight / 2, transform: [{ rotate: `${phoneMarkRotationDeg(phoneMark.startMin, phoneMark.endMin)}deg` }] }]}
             >
-              {phoneMark.showCheck ? (
+              <View style={phoneMark.checkBeside ? styles.markBeside : undefined}>
+              {phoneMark.showCheck && phoneMark.checkX == null ? (
                 <View style={[styles.doneDot, { width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2 }]}>
                   <Text style={[styles.doneCheck, phoneMark.iconSize < 20 && styles.doneCheckCompact]}>✓</Text>
                 </View>
@@ -217,6 +229,7 @@ export default function DayClockOverview({
               ) : phoneMark.showDot ? (
                 <View style={{ width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
               ) : null}
+              <View>
               {phoneMark.lines.map((line) => (
                 <Text
                   key={line}
@@ -231,7 +244,10 @@ export default function DayClockOverview({
                   {line}
                 </Text>
               ))}
+              </View>
+              </View>
             </Pressable>
+            </React.Fragment>
           );
         }
         const mid = (slot.startMin + slot.endMin) / 2;
@@ -345,7 +361,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   markLabelPhone: {
-    marginTop: 2,
+    marginTop: 1,
+    lineHeight: 12,
+  },
+  markBeside: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
   },
   sleepLabel: {
     position: 'absolute',

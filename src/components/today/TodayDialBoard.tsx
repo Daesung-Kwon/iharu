@@ -20,6 +20,15 @@ import {
   nextSlotAfter,
   nowMinutes,
   slotAtMinute,
+  emptySlotFocusModel,
+  remainingCopy,
+  PHONE_CENTER_BUTTON_HEIGHT,
+  PHONE_CENTER_BUTTON_MIN_WIDTH,
+  PHONE_CENTER_REMAINING_SIZE,
+  PHONE_CENTER_STACK_HEIGHT,
+  PHONE_CENTER_STACK_WIDTH,
+  PHONE_CENTER_TITLE_MIN,
+  PHONE_CENTER_TITLE_SIZE,
   snapBackState,
   type DialItem,
 } from '../../utils/todayDial';
@@ -182,7 +191,7 @@ export default function TodayDialBoard({
     </View>
   );
 
-  const stage = (compact = false) => (
+  const stage = (compact = false, slim = false) => (
     <TodayFocusStage
       slot={slot}
       kind={kind}
@@ -190,12 +199,59 @@ export default function TodayDialBoard({
       nextItem={nextItem}
       viewingToday={viewingToday}
       compact={compact}
+      slim={slim}
       onComplete={() => focusedItem && onComplete(focusedItem.id)}
       onUndo={() => focusedItem && onUndo(focusedItem.id)}
       onEdit={() => focusedItem && onEdit(focusedItem.id)}
       onFill={() => onAdd(slot.startMin)}
     />
   );
+
+  const phoneCenter = () => {
+    const nowSlot = slotAtMinute(dialItems, nowMin);
+    const allDone = dialItems.length > 0 && dialItems.every(item => item.status === 'completed');
+    const empty = nowSlot.kind === 'empty' ? emptySlotFocusModel(nowSlot) : null;
+    const title = current ? `지금 ${current.name}` : allDone ? '모두 완료' : (empty?.title ?? '빈 시간');
+    const detail = current
+      ? remainingCopy(current.endMin, nowMin)
+      : allDone
+        ? '오늘 일정을 마쳤어요'
+        : (empty?.detail ?? '');
+    return (
+      <View style={styles.phoneCenter}>
+        <Text
+          style={[styles.phoneCenterTitle, { color: tokens.text.primary }]}
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={PHONE_CENTER_TITLE_MIN / PHONE_CENTER_TITLE_SIZE}
+        >
+          {title}
+        </Text>
+        {detail ? (
+          <Text style={[styles.phoneCenterRemain, { color: tokens.text.primary }]}>{detail}</Text>
+        ) : null}
+        {current && current.status !== 'completed' ? (
+          <Pressable
+            onPress={() => onComplete(current.id)}
+            accessibilityRole="button"
+            accessibilityLabel="완료했어요"
+            style={[styles.phoneCenterCta, { backgroundColor: tokens.action.primary }]}
+          >
+            <Text style={[styles.phoneCenterCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
+          </Pressable>
+        ) : empty ? (
+          <Pressable
+            onPress={() => onAdd(nowSlot.startMin)}
+            accessibilityRole="button"
+            accessibilityLabel="채우기"
+            style={[styles.phoneCenterCta, { backgroundColor: tokens.action.primary }]}
+          >
+            <Text style={[styles.phoneCenterCtaText, { color: tokens.action.onPrimary }]}>+ 채우기</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  };
 
   if (deskFocus && mode !== 'phone') {
     const screenH = height + bottomInset;
@@ -318,7 +374,7 @@ export default function TodayDialBoard({
               const found = dialItems.find(item => item.id === id);
               if (found) setFocusMin((found.startMin + found.endMin) / 2);
             }}
-            center={(
+            center={mode === 'tabletStack' ? (
               <View style={styles.splitCenter}>
                 <Text
                   style={[
@@ -347,9 +403,9 @@ export default function TodayDialBoard({
                   </Pressable>
                 ) : null}
               </View>
-            )}
+            ) : phoneCenter()}
           />
-          {mode === 'tabletStack' ? null : stage(true)}
+          {mode === 'tabletStack' ? null : stage(true, true)}
           {mode === 'tabletStack' ? (
             <View style={styles.portraitList}>
             <TodayTimelinePanel
@@ -387,7 +443,7 @@ export default function TodayDialBoard({
         <ScrollView
           ref={stackRef}
           style={styles.phoneScroll}
-          contentContainerStyle={[styles.stack, { paddingTop: TODAY_PHONE_CLOCK_TOP_INSET, paddingBottom: phoneOverviewScrollBottomInset(bottomInset) }]}
+          contentContainerStyle={[styles.stack, { paddingTop: 8, paddingBottom: phoneOverviewScrollBottomInset(bottomInset) }]}
           showsVerticalScrollIndicator={false}
         >
           {clock}
@@ -613,6 +669,41 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingHorizontal: 16,
     justifyContent: 'center',
+  },
+  phoneCenter: {
+    width: PHONE_CENTER_STACK_WIDTH,
+    minHeight: PHONE_CENTER_STACK_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  phoneCenterTitle: {
+    fontSize: PHONE_CENTER_TITLE_SIZE,
+    lineHeight: 26,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  phoneCenterRemain: {
+    marginTop: 0,
+    marginBottom: 8,
+    fontSize: PHONE_CENTER_REMAINING_SIZE,
+    lineHeight: 22,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  phoneCenterCta: {
+    minHeight: PHONE_CENTER_BUTTON_HEIGHT,
+    minWidth: PHONE_CENTER_BUTTON_MIN_WIDTH,
+    borderRadius: PHONE_CENTER_BUTTON_HEIGHT / 2,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phoneCenterCtaText: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
   },
   splitCtaText: {
     fontSize: 15,

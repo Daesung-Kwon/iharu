@@ -87,6 +87,10 @@ import {
   heroShortWedgeGlyph,
   phoneMarkLabelInnerClearance,
   phoneShortWedgeDotGap,
+  phoneClockGeometry,
+  phoneClockViewSize,
+  phoneOverviewDoneClearance,
+  PHONE_RING_INNER_DIAMETER_MIN,
   DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
@@ -371,6 +375,8 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.equal(TABLET_PORTRAIT_CLOCK, 440);
     assert.equal(overviewClockSize('phone', 390), 320);
     assert.ok(overviewClockSize('phone', 390) >= 310 && overviewClockSize('phone', 390) <= 330);
+    assert.ok(phoneClockGeometry(320).inner * 2 >= 196);
+    assert.ok(phoneClockGeometry(overviewClockSize('phone', 390)).inner * 2 >= 196);
     assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 500) <= 4);
     assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
@@ -497,7 +503,7 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
   it('iPad portrait puts the CTA in the clock and drops the duplicate focus block and add button', () => {
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("mode === 'tabletStack' && current"));
-    assert.ok(board.includes("mode === 'tabletStack' ? null : stage(true)"));
+    assert.ok(board.includes("mode === 'tabletStack' ? null : stage(true, true)"));
     assert.ok(board.includes("mode === 'tabletStack' ? null : ("));
     assert.ok(board.includes('+ 일정 추가') || readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8').includes('+ 일정 추가'));
   });
@@ -639,10 +645,11 @@ describe('iPad hero dial diameter and wedge labels', () => {
   it('keeps every iPhone 24h mark inside its wedge and clear of ticks and the sun', () => {
     const size = PHONE_OVERVIEW_CLOCK;
     const nowMin = 11 * 60 + 10;
-    const cx = size / 2;
-    const cy = size / 2;
-    const radius = size * 0.38;
-    const inner = radius * 0.62;
+    const viewSize = phoneClockViewSize(size);
+    const radius = phoneClockGeometry(size).radius;
+    const inner = phoneClockGeometry(size).inner;
+    const cx = viewSize / 2;
+    const cy = viewSize / 2;
     assert.equal(phoneDayClockMarksContained(size, PHONE_DAY_SEED, nowMin, 'tkd'), true);
     const marks = layoutPhoneDayClockMarks(size, PHONE_DAY_SEED, 'tkd', nowMin);
     const obstacles = phoneDayClockObstacles(size, nowMin);
@@ -660,7 +667,7 @@ describe('iPad hero dial diameter and wedge labels', () => {
     }
     for (const mark of marks) {
       for (const box of mark.boxes) {
-        if (mark.endMin - mark.startMin < 60 || box.height !== 16) {
+        if (mark.endMin - mark.startMin < 60 || box.height !== 12) {
           assert.equal(
             phoneClockBoxInsideWedge(box, cx, cy, inner, radius, mark.startMin, mark.endMin),
             true,
@@ -912,11 +919,39 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const snack = marks.find(mark => mark.id === 'snack');
     assert.ok(math);
     assert.ok(phoneMarkLabelInnerClearance(math!, PHONE_OVERVIEW_CLOCK) >= 2);
-    assert.ok(snack?.showDot);
-    assert.ok(phoneShortWedgeDotGap(snack!, PHONE_OVERVIEW_CLOCK) >= 3);
+    assert.ok(snack?.showIcon || snack?.showDot);
+    if (snack?.showDot) assert.ok(phoneShortWedgeDotGap(snack, PHONE_OVERVIEW_CLOCK) >= 3);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes('paddingBottom: bottomInset + 16'));
     const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
     assert.ok(panel.includes('listInset'));
+  });
+
+  it('opens the iPhone ring to 196pt and keeps the done button on the first screen', () => {
+    for (const [width, height, tab] of [[375, 667, 68], [393, 852, 102], [430, 932, 102]] as const) {
+      const clock = overviewClockSize('phone', width, height);
+      assert.ok(phoneClockGeometry(clock).inner * 2 >= PHONE_RING_INNER_DIAMETER_MIN, `${width}`);
+      assert.ok(phoneClockGeometry(clock).thickness >= 36, `${width} thickness`);
+      assert.ok(phoneOverviewDoneClearance(height, tab, clock) >= 16, `${width} clearance`);
+    }
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    assert.ok(board.includes('phoneCenter'));
+    assert.ok(board.includes('PHONE_CENTER_TITLE_SIZE'));
+    assert.ok(board.includes('+ 채우기'));
+    assert.ok(board.includes('모두 완료'));
+    assert.ok(stage.includes('slim'));
+    assert.ok(stage.includes('{slim ? null : ('));
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10);
+    for (const item of PHONE_DAY_SEED) {
+      if (item.endMin - item.startMin < 60) continue;
+      assert.ok((marks.find(mark => mark.id === item.id)?.lines.length ?? 0) > 0, item.name);
+    }
+    const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK);
+    const geo = phoneClockGeometry(PHONE_OVERVIEW_CLOCK);
+    const math = marks.find(mark => mark.id === 'math');
+    assert.ok(math?.boxes.every(box => phoneClockBoxInsideWedge(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, math.startMin, math.endMin)));
+    const panel = readFileSync(join(process.cwd(), 'src/components/today/TodayTimelinePanel.tsx'), 'utf8');
+    assert.ok(panel.includes('if (completedBefore.length > 0)'));
   });
 });

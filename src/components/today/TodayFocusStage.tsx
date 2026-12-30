@@ -22,6 +22,7 @@ type Props = {
   nextItem: DialItem | null;
   viewingToday: boolean;
   compact?: boolean;
+  slim?: boolean;
   onComplete: () => void;
   onUndo: () => void;
   onEdit: () => void;
@@ -35,6 +36,7 @@ export default function TodayFocusStage({
   nextItem,
   viewingToday,
   compact = false,
+  slim = false,
   onComplete,
   onUndo,
   onEdit,
@@ -99,6 +101,7 @@ export default function TodayFocusStage({
         ) : null}
       </View>
 
+      {slim ? null : (
       <Text
         style={[styles.title, { color: tokens.text.primary }]}
         numberOfLines={2}
@@ -106,8 +109,9 @@ export default function TodayFocusStage({
       >
         {title}
       </Text>
+      )}
       <Text style={[styles.range, { color: tokens.text.secondary }]}>{range}</Text>
-      <Text style={[styles.detail, { color: tokens.text.primary }]}>{detail}</Text>
+      {slim ? null : <Text style={[styles.detail, { color: tokens.text.primary }]}>{detail}</Text>}
 
       {kind === 'now' ? (
         <View style={[styles.track, { backgroundColor: tokens.progress.track }]}>
@@ -125,7 +129,7 @@ export default function TodayFocusStage({
         <View style={styles.nextSpacer} />
       )}
 
-      {kind === 'future' ? (
+      {slim ? null : kind === 'future' ? (
         <Pressable
           onPress={onEdit}
           accessibilityRole="button"
