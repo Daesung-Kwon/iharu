@@ -93,7 +93,7 @@ export default function DeskFocusClock({
         />
       </View>
       <View style={styles.bottom}>
-        {next ? (
+        {next && items.some(item => item.status !== 'completed') ? (
           <View style={[styles.next, { backgroundColor: tokens.bg.surface }]}>
             <Text style={[styles.nextText, { color: tokens.text.secondary }]}>
               {`다음 ${next.startTime ?? ''} ${next.name}`}

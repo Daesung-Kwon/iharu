@@ -1010,6 +1010,33 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(stage.includes('slim && done'));
   });
 
+  it('hides the next line when today is done and restores fill when a gap remains', () => {
+    const stage = readFileSync(join(process.cwd(), 'src/components/today/TodayFocusStage.tsx'), 'utf8');
+    const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.ok(stage.includes('nextItem && !done'));
+    assert.equal(stage.includes('accessibilityLabel={`다음'), false);
+    assert.ok(board.includes('allDone && gapFillSlots(dialItems).length > 0'));
+    assert.ok(board.includes('+ 채우기'));
+    assert.ok(board.includes('PHONE_CENTER_BUTTON_HEIGHT'));
+  });
+
+  it('uses a 14pt dot when a short wedge icon cannot keep 2pt clearance', () => {
+    const marks = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, PHONE_DAY_SEED, 'tkd', 11 * 60 + 10, 375);
+    const snack = marks.find(mark => mark.id === 'snack');
+    assert.ok(snack);
+    assert.ok(snack!.showIcon || snack!.showDot);
+    if (snack!.showDot) assert.equal(snack!.iconSize, 14);
+    assert.ok(phoneMarkBoundaryClearance(snack!, PHONE_OVERVIEW_CLOCK, 375) >= 2);
+    const done = PHONE_DAY_SEED.map(item => ({ ...item, status: 'completed' as const }));
+    const play = layoutPhoneDayClockMarks(PHONE_OVERVIEW_CLOCK, done, 'play', 20 * 60, 375).find(mark => mark.id === 'play');
+    assert.ok(play?.showCheck);
+    const labels = phoneMarkLineBoxesInReadingOrder(play!);
+    const check = play!.boxes[0];
+    const name = labels[0];
+    const gap = Math.max(0, Math.max(check.y - (name.y + name.height), name.y - (check.y + check.height)));
+    assert.ok(gap >= 4, `play gap ${gap}`);
+  });
+
   it('keeps the iPhone SE next line above the tab bar on the first screen', () => {
     const clock = overviewClockSize('phone', 375, 667);
     assert.ok(phoneOverviewScaledNextClearance(667, 68, clock, 375) >= 16);

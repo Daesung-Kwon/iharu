@@ -128,7 +128,7 @@ export default function TodayFocusStage({
         <View style={styles.trackSpacer} />
       )}
 
-      {nextItem ? (
+      {nextItem && !done ? (
         <Text style={[styles.next, { color: tokens.text.muted }]}>
           {`다음 ${nextItem.startTime ?? ''} ${nextItem.name}`.replace('  ', ' ')}
         </Text>

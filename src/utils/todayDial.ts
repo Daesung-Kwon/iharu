@@ -1049,7 +1049,8 @@ export type PhoneClockMark = {
 };
 
 const PHONE_MARK_LABEL_HEIGHT = 12;
-const PHONE_MARK_LABEL_GAP = 2;
+const PHONE_MARK_LABEL_GAP = 4;
+export const PHONE_WEDGE_DOT = 14;
 const PHONE_MARK_ANGLE_PAD = 0.4;
 
 function angleFromTopClockwise(cx: number, cy: number, x: number, y: number): number {
@@ -1097,7 +1098,7 @@ function closestBoxDistance(cx: number, cy: number, box: PhoneClockBox): number 
 }
 
 export function phoneClockMarkStackHeight(mark: Pick<PhoneClockMark, 'showCheck' | 'showIcon' | 'showDot' | 'iconSize' | 'lines' | 'checkBeside' | 'checkX'>): number {
-  const glyph = mark.showCheck || mark.showIcon ? mark.iconSize : mark.showDot ? SHORT_WEDGE_DOT : 0;
+  const glyph = mark.showCheck || mark.showIcon || mark.showDot ? mark.iconSize : 0;
   const labels = mark.lines.length * PHONE_MARK_LABEL_HEIGHT;
   const gap = glyph > 0 && mark.lines.length > 0 ? PHONE_MARK_LABEL_GAP : 0;
   return glyph + gap + labels;
@@ -1152,7 +1153,7 @@ function boxesOverlap(a: PhoneClockBox, b: PhoneClockBox): boolean {
 function phoneMarkBoxes(mark: Omit<PhoneClockMark, 'boxes'>): PhoneClockBox[] {
   const boxes: PhoneClockBox[] = [];
   const splitCheck = mark.showCheck && mark.checkX != null && mark.checkY != null;
-  const glyph = splitCheck ? 0 : mark.showCheck || mark.showIcon ? mark.iconSize : mark.showDot ? SHORT_WEDGE_DOT : 0;
+  const glyph = splitCheck ? 0 : mark.showCheck || mark.showIcon || mark.showDot ? mark.iconSize : 0;
   const lineWidth = (line: string) => Math.max(12, line.length * mark.fontSize);
   const mid = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
   const rad = (mid * Math.PI) / 180;
@@ -1327,7 +1328,15 @@ export function layoutPhoneDayClockMarks(
                   const inside = boxes.every(box => phoneClockBoxInsideWedge(box, cx, cy, inner, radius, slot.startMin, slot.endMin));
                   const clear = boxes.every(box => obstacles.every(obstacle => !boxesOverlap(box, obstacle)));
                   const gap = boxes.every(box => phoneBoxBoundaryGap(box, cx, cy, slot.startMin, slot.endMin) >= 2);
-                  const separated = boxes.slice(1).every(box => !boxesOverlap(boxes[0], box));
+                  const separated = boxes.slice(1).every(box => {
+                    const glyph = boxes[0];
+                    const vertical = glyph.y >= box.y + box.height
+                      ? glyph.y - (box.y + box.height)
+                      : box.y >= glyph.y + glyph.height
+                        ? box.y - (glyph.y + glyph.height)
+                        : -1;
+                    return vertical >= 4 && !boxesOverlap(glyph, box);
+                  });
                   if (inside && clear && gap && separated) placed = { ...draft, boxes };
                 }
               }
@@ -1338,8 +1347,8 @@ export function layoutPhoneDayClockMarks(
     } else {
       placed = tryPlace([], SHORT_WEDGE_ICON_MIN, fontSize, true, false, true);
       if (!placed) placed = tryPlace([], 12, fontSize, true, false, true);
-      if (!placed) placed = tryPlace([], SHORT_WEDGE_DOT, fontSize, false, true, true);
-      if (!placed) placed = tryPlace([], SHORT_WEDGE_DOT, fontSize, false, true, false);
+      if (!placed) placed = tryPlace([], PHONE_WEDGE_DOT, fontSize, false, true, true);
+      if (!placed) placed = tryPlace([], PHONE_WEDGE_DOT, fontSize, false, true, false);
     }
     if (!placed) {
       for (const radiusTry of phoneClockSearchRadii((radius + inner) / 2, inner, radius).sort((a, b) => b - a)) {
@@ -1352,7 +1361,7 @@ export function layoutPhoneDayClockMarks(
             showCheck: completed,
             showIcon: false,
             showDot: !completed && duration < 60,
-            iconSize: duration >= 60 ? 12 : SHORT_WEDGE_DOT,
+            iconSize: duration >= 60 ? 12 : PHONE_WEDGE_DOT,
             lines,
             fontSize: duration >= 60 ? PHONE_WEDGE_MIN_FONT : fontSize,
             x: point.x,
@@ -1376,7 +1385,7 @@ export function layoutPhoneDayClockMarks(
         showCheck: completed,
         showIcon: false,
         showDot: !completed && duration < 60,
-        iconSize: duration >= 60 ? 12 : SHORT_WEDGE_DOT,
+        iconSize: duration >= 60 ? 12 : PHONE_WEDGE_DOT,
         lines,
         fontSize: duration >= 60 ? 11 : fontSize,
         x: point.x,
@@ -1387,7 +1396,36 @@ export function layoutPhoneDayClockMarks(
     }
     marks.push(placed);
   }
-  return resolvePhoneNeighborOverlaps(marks).map(mark => settlePhoneMark(mark, size, fitWidth));
+  return resolvePhoneNeighborOverlaps(marks).map(mark => separatePhoneMarkGlyph(settlePhoneMark(mark, size, fitWidth), size, fitWidth));
+}
+
+function separatePhoneMarkGlyph(mark: PhoneClockMark, size: number, fitWidth?: number): PhoneClockMark {
+  if (!(mark.showCheck || mark.showIcon) || mark.lines.length === 0) return mark;
+  const glyph = mark.boxes[0];
+  const labels = phoneMarkLineBoxesInReadingOrder(mark);
+  if (!glyph || labels.length === 0) return mark;
+  const top = Math.min(...labels.map(box => box.y));
+  const bottom = Math.max(...labels.map(box => box.y + box.height));
+  let dy = 0;
+  if (glyph.y >= top) {
+    const gap = glyph.y - bottom;
+    if (gap < 4) dy = 4 - gap;
+  } else {
+    const gap = top - (glyph.y + glyph.height);
+    if (gap < 4) dy = -(4 - gap);
+  }
+  if (dy === 0) return mark;
+  const shift = dy / 2;
+  const next = {
+    ...mark,
+    checkY: mark.checkY != null ? mark.checkY + shift : mark.checkY,
+    boxes: mark.boxes.map((box, index) => ({
+      ...box,
+      y: box.y + (index === 0 ? shift : -shift),
+    })),
+  };
+  if (phoneMarkBoundaryClearance(next, size, fitWidth) < 2) return mark;
+  return next;
 }
 
 function phoneBoxInnerClearance(box: PhoneClockBox, cx: number, cy: number): number {
@@ -1502,7 +1540,7 @@ function hidePhoneMarkIcon(mark: PhoneClockMark): PhoneClockMark {
     ...mark,
     showIcon: false,
     showDot: short && !mark.showCheck,
-    iconSize: short ? SHORT_WEDGE_DOT : mark.iconSize,
+    iconSize: short ? PHONE_WEDGE_DOT : mark.iconSize,
     lines: [...mark.lines],
   };
   return { ...next, boxes: phoneMarkBoxes(next) };

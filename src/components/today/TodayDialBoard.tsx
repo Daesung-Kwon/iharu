@@ -9,6 +9,7 @@ import {
   dateHeaderLabel,
   focusKindForSlot,
   focusMinuteForSlot,
+  gapFillSlots,
   itemFromSchedule,
   layoutTodayMode,
   overviewClockSize,
@@ -243,9 +244,9 @@ export default function TodayDialBoard({
           >
             <Text style={[styles.phoneCenterCtaText, { color: tokens.action.onPrimary }]}>완료했어요</Text>
           </Pressable>
-        ) : empty && !allDone ? (
+        ) : (empty && !allDone) || (allDone && gapFillSlots(dialItems).length > 0) ? (
           <Pressable
-            onPress={() => onAdd(nowSlot.startMin)}
+            onPress={() => onAdd(nowSlot.kind === 'empty' ? nowSlot.startMin : (gapFillSlots(dialItems)[0]?.startMin ?? nowMin))}
             accessibilityRole="button"
             accessibilityLabel="채우기"
             style={[styles.phoneCenterCta, { backgroundColor: tokens.action.primary }]}

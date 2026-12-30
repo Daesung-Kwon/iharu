@@ -229,7 +229,7 @@ export default function DayClockOverview({
                   />
                 </View>
               ) : phoneMark.showDot && glyphBox ? (
-                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: SHORT_WEDGE_DOT, height: SHORT_WEDGE_DOT, borderRadius: SHORT_WEDGE_DOT / 2, backgroundColor: ink }} />
+                <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: phoneMark.iconSize, height: phoneMark.iconSize, borderRadius: phoneMark.iconSize / 2, backgroundColor: ink }} />
               ) : null}
               {phoneMark.lines.map((line, index) => {
                 const box = labelBoxes[index];
