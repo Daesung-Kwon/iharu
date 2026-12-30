@@ -195,7 +195,8 @@ h1 {
   border-color: var(--border-strong);
 }
 
-.android-block {
+.android-block,
+.android-notes {
   margin-top: var(--space-16);
 }
 
@@ -207,7 +208,12 @@ h1 {
 }
 
 .android-caution {
-  color: var(--text-muted);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.android-notes-narrow {
+  display: none;
 }
 
 .android-apk-btn {
@@ -366,7 +372,14 @@ h2 {
 
 .qr {
   margin: 0;
-  width: 176px;
+  width: 360px;
+}
+
+.qr-platform {
+  margin: 0 0 var(--space-8);
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .qr img {
@@ -383,10 +396,8 @@ h2 {
   margin-top: var(--space-8);
   color: var(--text-secondary);
   font-size: 15px;
-}
-
-.android-qr {
-  width: 280px;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 
 .site-footer {
@@ -452,8 +463,13 @@ h2 {
 }
 
 @media (max-width: 599px) {
-  .android-qr {
+  .qr,
+  .download-qrs {
     display: none;
+  }
+
+  .android-notes-narrow {
+    display: block;
   }
 
   .android-apk-btn {
@@ -570,7 +586,7 @@ h2 {
   }
 
   .download {
-    grid-template-columns: minmax(0, 2fr) auto;
+    grid-template-columns: 1fr;
     align-items: start;
   }
 

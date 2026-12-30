@@ -63,14 +63,29 @@ test('Android APK QR SVG decodes to the GitHub latest release URL', () => {
 
 test('intro page offers Android APK download without pointing at scripts or README', () => {
   const html = read('site/index.html');
+  const css = read('site/styles.css');
   assert.match(html, /assets\/android-apk-qr\.svg/);
-  assert.match(html, /안드로이드 폰 카메라로 찍어 APK 받기/);
-  assert.match(html, /미리보기 버전 · Google Play 출시 준비 중/);
+  assert.match(html, /iPhone · iPad/);
+  assert.match(html, />Android</);
+  assert.match(html, /휴대전화 카메라로 찍으면 App Store가 열려요/);
+  assert.match(html, /휴대전화 카메라로 찍으면 APK를 받을 수 있어요/);
+  assert.match(html, /지금은 미리보기 버전이에요\. Google Play 출시를 준비하고 있어요\./);
   assert.match(html, /Android APK 받기/);
-  assert.match(html, /Play 버전으로 바꿀 때 앱을 지웠다 다시 깔아야 해서, 먼저 설정 &gt; 백업을 해두세요/);
+  assert.match(html, /나중에 Google Play 버전으로 바꿀 때는 앱을 지우고 다시 설치해야 해요\. 먼저 설정 &gt; 백업을 해 두세요\./);
   assert.match(html, /aria-label="GitHub Releases의 Android APK로 가는 QR 코드"/);
   assert.equal((html.match(/https:\/\/github\.com\/Daesung-Kwon\/iharu\/releases\/latest/g) ?? []).length >= 2, true);
   assert.doesNotMatch(html, /Android는 준비 중/);
+  assert.doesNotMatch(html, /미리보기 버전 · Google Play 출시 준비 중/);
+  assert.doesNotMatch(html, /안드로이드 폰 카메라로 찍어 APK 받기/);
   assert.doesNotMatch(html, /(?:href|src)=["'][^"']*(?:scripts\/|README\.md)/);
   assert.doesNotMatch(html, /api\.qrserver\.com|qrserver/);
+  const newCopy = [
+    '지금은 미리보기 버전이에요. Google Play 출시를 준비하고 있어요.',
+    '나중에 Google Play 버전으로 바꿀 때는 앱을 지우고 다시 설치해야 해요. 먼저 설정 &gt; 백업을 해 두세요.',
+    '휴대전화 카메라로 찍으면 App Store가 열려요',
+    '휴대전화 카메라로 찍으면 APK를 받을 수 있어요',
+  ];
+  for (const line of newCopy) assert.equal(line.includes('·'), false, line);
+  assert.match(css, /\.android-caution\s*\{[^}]*color:\s*var\(--text-primary\)/);
+  assert.match(css, /@media \(max-width: 599px\)[\s\S]*\.download-qrs\s*\{[^}]*display:\s*none/);
 });

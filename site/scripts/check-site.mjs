@@ -43,6 +43,21 @@ for (const file of htmlFiles) {
   if (/(?:href|src)=["'][^"']*(?:scripts\/|README\.md)/.test(html)) {
     errors.push(`${file}: page must not reference scripts/ or README.md`);
   }
+  if (file === 'index.html') {
+    const required = [
+      'iPhone · iPad',
+      '휴대전화 카메라로 찍으면 App Store가 열려요',
+      '휴대전화 카메라로 찍으면 APK를 받을 수 있어요',
+      '지금은 미리보기 버전이에요. Google Play 출시를 준비하고 있어요.',
+      '나중에 Google Play 버전으로 바꿀 때는 앱을 지우고 다시 설치해야 해요. 먼저 설정 &gt; 백업을 해 두세요.',
+    ];
+    for (const line of required) {
+      if (!html.includes(line)) errors.push(`index.html: missing copy ${line}`);
+    }
+    if (/미리보기 버전 ·|안드로이드 폰 카메라로|Android는 준비 중/.test(html)) {
+      errors.push('index.html: stale Android download copy');
+    }
+  }
   if (/linear-gradient|backdrop-filter|box-shadow/.test(html)) {
     errors.push(`${file}: forbidden visual effect in HTML`);
   }
