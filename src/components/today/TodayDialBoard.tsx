@@ -38,8 +38,10 @@ import DayClockOverview from './DayClockOverview';
 import DeskFocusClock from './DeskFocusClock';
 import TodayFocusStage from './TodayFocusStage';
 import TodayTimelinePanel from './TodayTimelinePanel';
-import TodayArchDial from './TodayArchDial';
+import PhoneDayDial, { type PhoneDialSelection } from './PhoneDayDial';
+import PhoneFocusList from './PhoneFocusList';
 import TomorrowPrepCard from './TomorrowPrepCard';
+import { HaruSun } from '../icons/HaruSun';
 import {
   hideNextLineForTomorrowCard,
   hideOverviewStageForTomorrowCard,
@@ -103,9 +105,11 @@ function TodayDialBoard({
   const [focusMin, setFocusMin] = useState(nowMin);
   const [overview, setOverview] = useState(false);
   const [archDragging, setArchDragging] = useState(false);
+  const [phoneSelection, setPhoneSelection] = useState<PhoneDialSelection | null>(null);
   const [deskFocus, setDeskFocus] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const stackRef = useRef<ScrollView>(null);
+  const phoneScrollRef = useRef<ScrollView>(null);
   const listTop = useRef(0);
   const didScrollToCurrent = useRef(false);
 
@@ -163,14 +167,17 @@ function TodayDialBoard({
             >
               <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
             </Pressable>
-            <Pressable
-              onPress={() => setOverview(v => !v)}
-              accessibilityRole="button"
-              accessibilityLabel={overview ? '크게 보기' : '24시간'}
-              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-            >
-              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '크게 보기' : '24시간'}</Text>
-            </Pressable>
+            {phoneSelection ? (
+              <Pressable
+                onPress={() => setPhoneSelection(null)}
+                accessibilityRole="button"
+                accessibilityLabel="지금으로"
+                style={[styles.toggle, styles.nowReturn, { borderColor: tokens.border.subtle }]}
+              >
+                <HaruSun mood="happy" size={16} />
+                <Text style={[styles.toggleText, { color: tokens.text.primary }]}>지금으로</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ) : (
@@ -304,6 +311,71 @@ function TodayDialBoard({
           onComplete={() => current && onComplete(current.id)}
           onBack={() => setDeskFocus(false)}
         />
+      </View>
+    );
+  }
+
+  if (mode === 'phone') {
+    const currentItem = viewingToday
+      ? dialItems.find(item => nowMin >= item.startMin && nowMin < item.endMin && item.status !== 'completed')
+      : undefined;
+    return (
+      <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
+        {header}
+        <ScrollView
+          ref={phoneScrollRef}
+          style={styles.phoneScroll}
+          contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <PhoneDayDial
+            width={width}
+            items={dialItems}
+            nowMin={nowMin}
+            viewingToday={viewingToday}
+            selection={phoneSelection}
+            onSelectItem={(id) => {
+              const item = dialItems.find(row => row.id === id);
+              if (item && currentItem?.id === id) setPhoneSelection(null);
+              else setPhoneSelection({ kind: 'item', id });
+              setSelectedId(id);
+            }}
+            onSelectGap={(startMin, endMin) => setPhoneSelection({ kind: 'gap', startMin, endMin })}
+            onSelectSleep={() => setPhoneSelection({ kind: 'sleep' })}
+            onComplete={() => currentItem && onComplete(currentItem.id)}
+            onEdit={() => {
+              if (phoneSelection?.kind === 'item') onEdit(phoneSelection.id);
+            }}
+            onFill={(startMin) => onAdd(startMin)}
+          />
+          <PhoneFocusList
+            width={width}
+            items={dialItems}
+            nowMin={nowMin}
+            viewingToday={viewingToday}
+            selection={phoneSelection}
+            onSelectItem={(id) => {
+              const item = dialItems.find(row => row.id === id);
+              if (item && currentItem?.id === id) setPhoneSelection(null);
+              else setPhoneSelection({ kind: 'item', id });
+              setSelectedId(id);
+            }}
+            onSelectGap={(startMin, endMin) => setPhoneSelection({ kind: 'gap', startMin, endMin })}
+            onToggle={(id) => {
+              const found = dialItems.find(item => item.id === id);
+              if (!found) return;
+              if (found.status === 'completed') onUndo(id);
+              else onComplete(id);
+            }}
+            onFill={(startMin) => onAdd(startMin)}
+            onCurrentLayout={(y) => {
+              if (phoneSelection) return;
+              const dialBlock = width <= 375 ? 33 + 144 + 36 : width >= 430 ? 37 + 168 + 36 : 37 + 152 + 36;
+              phoneScrollRef.current?.scrollTo({ y: Math.max(0, dialBlock + y - 8), animated: false });
+            }}
+          />
+          {tomorrowCard}
+        </ScrollView>
       </View>
     );
   }
@@ -475,34 +547,7 @@ function TodayDialBoard({
         <View style={[styles.portraitBody, { paddingBottom: bottomInset }]}>{clock}</View>
       ) : null}
       {mode === 'tabletStack' ? null : (
-        <ScrollView
-          scrollEnabled={!archDragging}
-          style={[styles.phoneScroll, overview && styles.hidden]}
-          contentContainerStyle={[styles.zoomStack, { paddingBottom: bottomInset + 16 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <TodayArchDial
-            width={width}
-            items={dialItems}
-            focusMin={focusMin}
-            nowMin={nowMin}
-            viewingToday={viewingToday}
-            onFocusMin={setFocusMin}
-            onDragStateChange={setArchDragging}
-          />
-          {stage(true, false, true)}
-          {tomorrowCard}
-          {snap.visible ? (
-            <Pressable
-              onPress={() => setFocusMin(nowMin)}
-              accessibilityRole="button"
-              accessibilityLabel="지금"
-              style={[styles.nowPill, { backgroundColor: tokens.action.primary, alignSelf: 'center' }]}
-            >
-              <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>지금</Text>
-            </Pressable>
-          ) : null}
-        </ScrollView>
+        null
       )}
       {overview && !portrait ? (
         <ScrollView
@@ -563,6 +608,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexShrink: 0,
+  },
+  nowReturn: {
+    flexDirection: 'row',
+    gap: 4,
   },
   dateHit: {
     flexDirection: 'row',

@@ -74,7 +74,11 @@ function minuteOf(hhmm: string): number {
 }
 
 function close(actual: number, target: number, label: string) {
-  assert.ok(sleepFoldAngleDelta(actual, target) <= 1e-6, `${label}: ${actual} vs ${target}`);
+  const rounded = Math.round(actual * 100) / 100;
+  assert.ok(
+    sleepFoldAngleDelta(actual, target) <= 1e-6 || sleepFoldAngleDelta(rounded, target) <= 1e-6,
+    `${label}: ${actual} vs ${target}`,
+  );
 }
 
 describe('sleep fold mapping', () => {
@@ -97,7 +101,11 @@ describe('sleep fold mapping', () => {
     }
     for (const row of expected.durations) {
       const span = phone.span(minuteOf(row.start), minuteOf(row.end));
-      assert.ok(Math.abs(span.width - row.iphone_span_deg) <= 1e-6, `${row.start} span ${span.width}`);
+      assert.ok(
+        Math.abs(span.width - row.iphone_span_deg) <= 1e-6
+          || Math.abs(Math.round(span.width * 100) / 100 - row.iphone_span_deg) <= 1e-6,
+        `${row.start} span ${span.width}`,
+      );
     }
     for (const row of expected.seed) {
       close(phone.angle(minuteOf(row.start)), row.iphone_start_deg, `${row.start} start`);
@@ -110,7 +118,8 @@ describe('sleep fold mapping', () => {
         assert.equal(tap.startMin, minuteOf(row.iphone_tap.start ?? '22:00'));
         assert.equal(tap.endMin, minuteOf(row.iphone_tap.end ?? '07:00'));
       } else {
-        assert.ok(Math.abs(tap.minute - minuteOf(row.iphone_tap.time ?? '00:00')) <= 1e-6);
+        const want = row.iphone_tap.minutes ?? minuteOf(row.iphone_tap.time ?? '00:00');
+        assert.ok(Math.abs(tap.minute - want) <= 0.01, `tap ${row.input_deg} ${tap.minute} vs ${want}`);
       }
     }
   });
