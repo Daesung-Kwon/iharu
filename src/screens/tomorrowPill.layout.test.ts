@@ -5,7 +5,7 @@ import {
   hideNextLineForTomorrowCard,
   phoneTodayTabBarOffset,
   tomorrowCardFirstScreen,
-} from '../utils/todayArch';
+} from '../utils/tomorrowCardLayout';
 
 describe('tomorrow card stays above the tab bar', () => {
   for (const [width, height] of [[375, 667], [393, 852], [440, 956]] as const) {

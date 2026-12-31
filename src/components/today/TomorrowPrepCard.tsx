@@ -8,7 +8,7 @@ import {
   TOMORROW_CARD_EMPHASIS_WIDTH,
   TOMORROW_CARD_HEIGHT,
   TOMORROW_CARD_SURFACE,
-} from '../../utils/todayArch';
+} from '../../utils/tomorrowCardLayout';
 
 type Props = {
   title: string;

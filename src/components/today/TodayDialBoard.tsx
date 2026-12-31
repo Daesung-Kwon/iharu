@@ -46,7 +46,7 @@ import {
   hideNextLineForTomorrowCard,
   hideOverviewStageForTomorrowCard,
   tomorrowCardEmphasized,
-} from '../../utils/todayArch';
+} from '../../utils/tomorrowCardLayout';
 import { REWARD_COPY } from '../../utils/tomorrowPlan';
 
 type ScheduleLike = {
