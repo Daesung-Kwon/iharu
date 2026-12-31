@@ -217,7 +217,8 @@ describe('1.2.1 UI wiring', () => {
     const parent = read('src/components/ParentCheckModal.tsx');
     const payout = read('src/components/PayoutSheet.tsx');
     const timeSheet = read('src/components/AddActivitySheet.tsx');
-    assert.ok(today.includes('testID="today-tomorrow-link"'));
+    assert.ok(read('src/components/today/TomorrowPrepCard.tsx').includes('testID="today-tomorrow-prep-card"'));
+    assert.ok(today.includes('<TodayDialBoard'));
     assert.ok(today.includes('plan-date-toast'));
     assert.ok(today.includes('prepSheetHost(sheet)'));
     assert.ok(today.includes('<AddActivitySheet'));

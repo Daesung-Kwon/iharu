@@ -19,6 +19,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { useLayout } from '../hooks/useLayout';
 import { MIN_TOUCH_TARGET, TAB_BAR_HIT_SLOP, tabBarMaxWidth } from '../hooks/layoutMetrics';
+import { subscribeTodayChrome, todayHidesTabBar } from '../utils/todayChrome';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -78,6 +79,8 @@ const DockedTabBar = (props: BottomTabBarProps) => {
   const { tier } = useLayout();
   const { tokens } = useDesignTheme();
   const maxWidth = tabBarMaxWidth(tier);
+  const hidden = React.useSyncExternalStore(subscribeTodayChrome, todayHidesTabBar, todayHidesTabBar);
+  if (hidden) return null;
   return (
     <View
       style={[tabBarStyles.bottomStack, maxWidth != null && { backgroundColor: tokens.tab.bar }]}

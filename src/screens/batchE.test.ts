@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const rootDir = join(__dirname, '..', '..');
-const todayScreenPath = join(rootDir, 'src', 'screens', 'TodayScreen.tsx');
+const tomorrowCardPath = join(rootDir, 'src', 'components', 'today', 'TomorrowPrepCard.tsx');
 const scheduleItemCardPath = join(
   rootDir,
   'src',
@@ -12,22 +12,7 @@ const scheduleItemCardPath = join(
   'ScheduleItemCard.tsx'
 );
 
-// ─── Test 1: "내일 준비" (tomorrow-prep) pill uses evening card visual language ───
-
-const todayScreenSrc = readFileSync(todayScreenPath, 'utf-8');
-
-// Slice the `tomorrowPrep === 'link'` block from TodayScreen.tsx
-const tomorrowLinkStart = todayScreenSrc.indexOf("tomorrowPrep === 'link'");
-assert.notEqual(tomorrowLinkStart, -1, "todayScreen: could not find tomorrowPrep === 'link'");
-
-// Find the closing `)}` of this JSX expression — look for the next block boundary after the start
-const blockEndMarker = todayScreenSrc.indexOf(
-  ')}\n\n        {tomorrowPrep',
-  tomorrowLinkStart + 1
-);
-assert.notEqual(blockEndMarker, -1, "todayScreen: could not find end of tomorrowPrep === 'link' block");
-
-const tomorrowLinkBlock = todayScreenSrc.slice(tomorrowLinkStart, blockEndMarker);
+const tomorrowCardSrc = readFileSync(tomorrowCardPath, 'utf-8');
 
 // ─── Test 2: ScheduleItemCard shows read-only 완료 label on completed badge without wrapping ───
 
@@ -49,46 +34,46 @@ const completedBlock = scheduleItemCardSrc.slice(completedStart, completedEndMar
 // ─── Assertions ───
 
 describe('batchE — regression tests', () => {
-  describe('Test 1: tomorrow-prep pill uses evening card visual language', () => {
-    it('contains testID="today-tomorrow-link"', () => {
+  describe('Test 1: tomorrow-prep card uses the B card visual language', () => {
+    it('contains testID="today-tomorrow-prep-card"', () => {
       assert.ok(
-        tomorrowLinkBlock.includes('testID="today-tomorrow-link"'),
-        'tomorrowPrep link block must contain testID="today-tomorrow-link"'
+        tomorrowCardSrc.includes('testID="today-tomorrow-prep-card"'),
+        'TomorrowPrepCard must contain testID="today-tomorrow-prep-card"'
       );
     });
 
     it('contains name="nightlight"', () => {
       assert.ok(
-        tomorrowLinkBlock.includes('name="nightlight"'),
-        'tomorrowPrep link block must contain MaterialIcons name="nightlight"'
+        tomorrowCardSrc.includes('name="nightlight"'),
+        'TomorrowPrepCard must contain MaterialIcons name="nightlight"'
       );
     });
 
     it('contains name="ih-chevron"', () => {
       assert.ok(
-        tomorrowLinkBlock.includes('name="ih-chevron"'),
-        'tomorrowPrep link block must contain IhIcon name="ih-chevron"'
+        tomorrowCardSrc.includes('name="ih-chevron"'),
+        'TomorrowPrepCard must contain IhIcon name="ih-chevron"'
       );
     });
 
-    it('uses tokens.bg.surface', () => {
+    it('uses the B card surface', () => {
       assert.ok(
-        tomorrowLinkBlock.includes('tokens.bg.surface'),
-        'tomorrowPrep link block must reference tokens.bg.surface'
+        tomorrowCardSrc.includes('TOMORROW_CARD_SURFACE'),
+        'TomorrowPrepCard must reference TOMORROW_CARD_SURFACE'
       );
     });
 
-    it('uses tokens.border.subtle', () => {
+    it('uses the emphasized border only when emphasized', () => {
       assert.ok(
-        tomorrowLinkBlock.includes('tokens.border.subtle'),
-        'tomorrowPrep link block must reference tokens.border.subtle'
+        tomorrowCardSrc.includes('TOMORROW_CARD_EMPHASIS'),
+        'TomorrowPrepCard must reference TOMORROW_CARD_EMPHASIS'
       );
     });
 
     it('does NOT contain event-available', () => {
       assert.ok(
-        !tomorrowLinkBlock.includes('event-available'),
-        'tomorrowPrep link block must NOT contain event-available'
+        !tomorrowCardSrc.includes('event-available'),
+        'TomorrowPrepCard must NOT contain event-available'
       );
     });
   });

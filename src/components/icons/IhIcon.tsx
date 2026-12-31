@@ -23,6 +23,8 @@ type IhIconProps = {
   size?: number;
   /** Overrides the SVG ink (#2D3436). */
   color?: string;
+  /** Draw at `size` instead of snapping to 16/20/24/32. */
+  exact?: boolean;
 };
 
 function paint(value: string | undefined, color: string): string | undefined {
@@ -97,10 +99,10 @@ function renderNode(
   }
 }
 
-export function IhIcon({ name, size = 24, color = IH_ICON_INK }: IhIconProps) {
+export function IhIcon({ name, size = 24, color = IH_ICON_INK, exact = false }: IhIconProps) {
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const resolved = resolveIhIconName(name) ?? 'ih-pin';
-  const snapped = snapIconSize(size);
+  const snapped = exact ? size : snapIconSize(size);
 
   return (
     <Svg

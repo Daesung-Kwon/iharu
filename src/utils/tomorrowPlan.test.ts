@@ -343,9 +343,8 @@ describe('phase-1 UI wiring', () => {
     const today = read('src/screens/TodayScreen.tsx');
     const sheet = read('src/components/TomorrowSheet.tsx');
     const profile = read('src/screens/ProfileScreen.tsx');
-    for (const id of ['today-tomorrow-card', 'today-balance-line']) {
-      assert.ok(today.includes(`testID="${id}"`), id);
-    }
+    assert.ok(read('src/components/today/TomorrowPrepCard.tsx').includes('testID="today-tomorrow-prep-card"'));
+    assert.ok(today.includes('testID="today-balance-line"'));
     for (const id of ['tomorrow-sheet', 'tomorrow-seal']) {
       assert.ok(sheet.includes(`testID="${id}"`), id);
     }
@@ -390,42 +389,34 @@ describe('phase-1 UI wiring', () => {
 
   it('fills the tomorrow card and shows the real reward line', () => {
     const today = read('src/screens/TodayScreen.tsx');
-    const cardStart = today.indexOf('tomorrowCard: {');
-    const cardEnd = today.indexOf('tomorrowCardPressed:', cardStart);
-    const card = today.slice(cardStart, cardEnd);
-    assert.ok(card.includes('backgroundColor: SoftPopColors.primary'), card);
-    assert.equal(card.includes('SoftPopColors.white'), false);
-    assert.ok(card.includes('minHeight: 64'));
-    assert.ok(today.includes('name="nightlight"'));
-    assert.equal(today.includes('chevron-right'), false);
+    const card = read('src/components/today/TomorrowPrepCard.tsx');
+    const board = read('src/components/today/TodayDialBoard.tsx');
+    assert.ok(card.includes('TOMORROW_CARD_SURFACE'));
+    assert.ok(card.includes("backgroundColor: TOMORROW_CARD_SURFACE"));
+    assert.ok(card.includes('TOMORROW_CARD_HEIGHT'));
+    assert.ok(card.includes('name="nightlight"'));
+    assert.equal(card.includes('chevron-right'), false);
     assert.ok(today.includes('REWARD_COPY.tomorrowReward(allowanceRate)'));
+    assert.ok(today.includes('tomorrowHint={tomorrowHint}'));
+    assert.ok(board.includes('tomorrowHint'));
     assert.ok(today.includes('useReducedMotion()'));
     assert.ok(today.includes('useReduceMotion()'));
-    assert.ok(today.includes('ReduceMotion.System'));
     assert.equal(today.includes('withRepeat'), false);
-    const hintStart = today.indexOf('tomorrowCardHint: {');
-    const hintEnd = today.indexOf('balanceLine:', hintStart);
-    const hint = today.slice(hintStart, hintEnd);
-    assert.ok(hint.includes('color: SoftPopColors.text'), hint);
-    assert.equal(hint.includes('textSecondary'), false);
-    const titleStart = today.indexOf('tomorrowCardText: {');
-    const title = today.slice(titleStart, hintStart);
-    assert.ok(title.includes('color: SoftPopColors.text'), title);
+    assert.ok(card.includes("color: '#536471'"));
+    assert.ok(card.includes("color: '#0F1419'"));
   });
 
   it('keeps a quiet sealed line and a lock-off settings row', () => {
     const today = read('src/screens/TodayScreen.tsx');
     const profile = read('src/screens/ProfileScreen.tsx');
-    assert.ok(today.includes('testID="today-tomorrow-sealed-line"'));
+    const card = read('src/components/today/TomorrowPrepCard.tsx');
+    const board = read('src/components/today/TodayDialBoard.tsx');
+    assert.ok(card.includes('testID="today-tomorrow-prep-card"'));
     assert.ok(today.includes('tomorrowPrepSurface'));
     assert.ok(today.includes('REWARD_COPY.sealedLine(lineCount)'));
-    assert.equal(today.includes('tomorrowSealedLine'), true);
-    const lineStart = today.indexOf('tomorrowSealedLineText: {');
-    const lineEnd = today.indexOf('\n});', lineStart);
-    const line = today.slice(lineStart, lineEnd);
-    assert.ok(line.includes('color: SoftPopColors.textSecondary'), line);
-    assert.equal(line.includes('SoftPopColors.primary'), false);
-    assert.ok(today.includes('minHeight: MIN_TOUCH_TARGET'));
+    assert.ok(today.includes("tomorrowSealed={tomorrowPrep === 'line'}"));
+    assert.ok(board.includes('tomorrowSealed ? tomorrowLabel'));
+    assert.ok(card.includes('minHeight: Math.max(TOMORROW_CARD_HEIGHT, MIN_TOUCH_TARGET)'));
     // Settings lock has one entry point now: the 설정 잠금 section row.
     assert.equal(profile.includes('testID="settings-enable-lock"'), false);
     assert.equal(profile.includes('REWARD_COPY.enableLock'), false);

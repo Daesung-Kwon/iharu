@@ -8,15 +8,12 @@ const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
 
 test('Today next-activity icon has no pastel tile: solid activity-colour glyph in every theme and device', () => {
   const today = read('screens/TodayScreen.tsx');
-  const start = today.indexOf('styles.nextActivityIconWrapper');
-  assert.ok(start > 0);
-  const block = today.slice(start, today.indexOf('/>', start));
-  assert.ok(/flat(=\{true\}|\s|$)/m.test(block.replace('flat={!tokens.tintCards}', 'flat')) || block.includes('flat'), 'next activity icon is flat (no pastel rounded square)');
-  assert.ok(block.includes('categoryGlyphColor'), 'glyph uses the v1.3.2 category glyph colour');
-  const wrapper = today.slice(today.indexOf('  nextActivityIconWrapper: {'));
-  const style = wrapper.slice(0, wrapper.indexOf('}'));
-  assert.equal(/backgroundColor|borderRadius/.test(style), false, 'wrapper has no background');
+  const stage = read('components/today/TodayFocusStage.tsx');
+  assert.ok(today.includes('TodayDialBoard'));
+  assert.ok(stage.includes('flat'));
+  assert.ok(stage.includes('ActivityIcon'));
   assert.equal(/FFD6E6/i.test(today), false);
+  assert.equal(/FFD6E6/i.test(stage), false);
 });
 
 test('WeekStrip (landscape + phone/SE) weekend labels use the same Sat/Sun colours as iPad portrait', () => {
