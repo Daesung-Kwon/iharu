@@ -859,8 +859,12 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(board.includes("accessibilityLabel=\"일정 추가\""));
     assert.equal(board.includes('styles.bottomBar, clockSide === \'left\' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }'), false);
     const headerAdd = board.indexOf('+ 일정');
-    const toggle = board.indexOf('세로 시계');
+    const toggle = board.indexOf('크게 보기');
     assert.ok(headerAdd >= 0 && toggle > headerAdd);
+    assert.ok(board.includes("accessibilityLabel={overview ? '크게 보기' : '24시간'}"));
+    assert.equal(board.includes('세로 시계'), false);
+    assert.ok(board.includes("overview ? '크게 보기' : '24시간'"));
+    assert.ok(board.includes('집중 시계'));
     assert.equal(TABLET_TAB_BAR_RESERVE >= 76, true);
   });
 

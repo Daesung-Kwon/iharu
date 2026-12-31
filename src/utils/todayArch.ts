@@ -43,6 +43,7 @@ export const ARCH_HINT_HEIGHT = 28;
 export const ARCH_HINT_FONT = 13;
 export const ARCH_TOP_PAD = 20;
 export const ARCH_CONTENT_CLEARANCE = 3;
+export const ARCH_TEXT_CLEARANCE = 4;
 export const ARCH_EMPTY_STROKE = '#868E96';
 export const ARCH_EMPTY_WIDTH = 1.25;
 export const ARCH_EMPTY_DASH = '4 3';
@@ -95,6 +96,7 @@ export type ArchMark = {
   showCheck: boolean;
   showDot: boolean;
   box: ArchBox;
+  textBox: ArchBox;
   leader?: { x1: number; y1: number; x2: number; y2: number };
   color: string;
 };
@@ -246,26 +248,78 @@ function pointInSector(
   geo: ArchGeometry,
   a0: number,
   a1: number,
-  pad: number,
 ): boolean {
   const r = Math.hypot(x - geo.cx, y - geo.cy);
-  if (r < geo.rin + pad || r > geo.rout - pad) return false;
+  if (r < geo.rin - 0.01 || r > geo.rout + 0.01) return false;
   const ang = pointAngle(geo.cx, geo.cy, x, y);
-  return ang >= a0 + 0.2 && ang <= a1 - 0.2;
+  return ang >= a0 - 0.01 && ang <= a1 + 0.01;
+}
+
+function distToSliceBoundary(
+  x: number,
+  y: number,
+  geo: ArchGeometry,
+  a0: number,
+  a1: number,
+): number {
+  const radialDist = (angle: number) => {
+    const dir = polarPoint(0, 0, 1, angle);
+    const proj = (x - geo.cx) * dir.x + (y - geo.cy) * dir.y;
+    const clamped = Math.min(geo.rout, Math.max(geo.rin, proj));
+    return Math.hypot(x - (geo.cx + dir.x * clamped), y - (geo.cy + dir.y * clamped));
+  };
+  const arcDist = (radius: number) => {
+    const ang = pointAngle(geo.cx, geo.cy, x, y);
+    if (ang >= a0 && ang <= a1) return Math.abs(Math.hypot(x - geo.cx, y - geo.cy) - radius);
+    const e0 = polarPoint(geo.cx, geo.cy, radius, a0);
+    const e1 = polarPoint(geo.cx, geo.cy, radius, a1);
+    return Math.min(Math.hypot(x - e0.x, y - e0.y), Math.hypot(x - e1.x, y - e1.y));
+  };
+  return Math.min(radialDist(a0), radialDist(a1), arcDist(geo.rin), arcDist(geo.rout));
+}
+
+function boxPerimeterSamples(box: ArchBox): Array<[number, number]> {
+  const samples: Array<[number, number]> = [];
+  const step = 1;
+  for (let x = box.x; x <= boxRight(box) + 0.01; x += step) {
+    samples.push([Math.min(x, boxRight(box)), box.y], [Math.min(x, boxRight(box)), boxBottom(box)]);
+  }
+  for (let y = box.y; y <= boxBottom(box) + 0.01; y += step) {
+    samples.push([box.x, Math.min(y, boxBottom(box))], [boxRight(box), Math.min(y, boxBottom(box))]);
+  }
+  return samples;
+}
+
+export function archBoxSliceClearance(
+  box: ArchBox,
+  geo: ArchGeometry,
+  a0: number,
+  a1: number,
+): number {
+  let min = Infinity;
+  for (const [x, y] of boxPerimeterSamples(box)) {
+    if (!pointInSector(x, y, geo, a0, a1)) return -1;
+    min = Math.min(min, distToSliceBoundary(x, y, geo, a0, a1));
+  }
+  return min;
 }
 
 function boxInsideSector(box: ArchBox, geo: ArchGeometry, a0: number, a1: number, pad: number): boolean {
-  const samples: Array<[number, number]> = [
-    [box.x, box.y],
-    [boxRight(box), box.y],
-    [box.x, boxBottom(box)],
-    [boxRight(box), boxBottom(box)],
-    [box.x + box.width / 2, box.y],
-    [box.x + box.width / 2, boxBottom(box)],
-    [box.x, box.y + box.height / 2],
-    [boxRight(box), box.y + box.height / 2],
-  ];
-  return samples.every(([x, y]) => pointInSector(x, y, geo, a0, a1, pad));
+  return archBoxSliceClearance(box, geo, a0, a1) >= pad;
+}
+
+export function archSliceTextPad(active: boolean): number {
+  return ARCH_TEXT_CLEARANCE + (active ? ARCH_ACTIVE_WIDTH : 0);
+}
+
+export function archMarkTextClearance(layout: ArchLayout, mark: ArchMark): number | null {
+  if (mark.placement !== 'inside') return null;
+  const slice = layout.slices.find(item => item.key === mark.id);
+  if (!slice) return null;
+  const a0 = archAngle(slice.startMin, layout.centerMin);
+  const a1 = archAngle(slice.endMin, layout.centerMin);
+  const raw = archBoxSliceClearance(mark.textBox, layout.geo, a0, a1);
+  return slice.active ? raw - ARCH_ACTIVE_WIDTH : raw;
 }
 
 function boxOnScreen(box: ArchBox, width: number, height: number, margin = 0): boolean {
@@ -300,13 +354,33 @@ function contentSize(icon: number, lines: string[], fontSize: number, mode: 'ver
   };
 }
 
+function localTextBox(
+  icon: number,
+  lines: string[],
+  fontSize: number,
+  mode: 'vertical' | 'horizontal',
+  contentW: number,
+  contentH: number,
+): ArchBox {
+  const textW = Math.max(0, ...lines.map(line => archGlyphWidth(line, fontSize)));
+  const lineH = archGlyphHeight(fontSize);
+  const textH = lines.length * lineH + Math.max(0, lines.length - 1) * 2;
+  if (mode === 'vertical') {
+    return boxOf((contentW - textW) / 2, contentH - textH, textW, textH);
+  }
+  const iconSpan = icon > 0 ? icon + 4 : 0;
+  return boxOf(iconSpan, (contentH - textH) / 2, textW, textH);
+}
+
 function findInside(
   geo: ArchGeometry,
   a0: number,
   a1: number,
   width: number,
   height: number,
-  pad: number,
+  textLocal: ArchBox,
+  textPad: number,
+  contentPad: number,
 ): { x: number; y: number } | null {
   const mid = polarPoint(geo.cx, geo.cy, (geo.rout + geo.rin) / 2, (a0 + a1) / 2);
   let best: { x: number; y: number; dist: number } | null = null;
@@ -321,7 +395,9 @@ function findInside(
   for (let y = minY; y <= maxY; y += 1) {
     for (let x = minX; x <= maxX; x += 1) {
       const box = boxOf(x - width / 2, y - height / 2, width, height);
-      if (!boxInsideSector(box, geo, a0, a1, pad)) continue;
+      const textBox = boxOf(box.x + textLocal.x, box.y + textLocal.y, textLocal.width, textLocal.height);
+      if (!boxInsideSector(textBox, geo, a0, a1, textPad)) continue;
+      if (!boxInsideSector(box, geo, a0, a1, contentPad)) continue;
       const dist = Math.hypot(x - mid.x, y - mid.y);
       if (!best || dist < best.dist) best = { x, y, dist };
     }
@@ -563,24 +639,28 @@ export function layoutTodayArch(input: {
     const color = slice.kind === 'sleep' ? '#536471' : categoryColor(itemCategory(slice.item!)).ink;
     const lines = short ? [name] : archNameLines(name);
     const two = lines.length > 1;
-    const pad = slice.active ? 2 + ARCH_ACTIVE_WIDTH : 2;
+    const textPad = archSliceTextPad(slice.active);
+    const contentPad = slice.active ? ARCH_ACTIVE_WIDTH : 0;
 
     const tryPlace = (icon: number, font: number, mode: 'vertical' | 'horizontal', useLines: string[]) => {
-      const size = contentSize(done && !short ? icon : icon, useLines, font, mode);
-      const found = findInside(geo, a0, a1, size.width, size.height, pad);
+      const size = contentSize(icon, useLines, font, mode);
+      const textLocal = localTextBox(icon, useLines, font, mode, size.width, size.height);
+      const found = findInside(geo, a0, a1, size.width, size.height, textLocal, textPad, contentPad);
       if (!found) return null;
+      const box = boxOf(found.x - size.width / 2, found.y - size.height / 2, size.width, size.height);
       return {
-        box: boxOf(found.x - size.width / 2, found.y - size.height / 2, size.width, size.height),
+        box,
+        textBox: boxOf(box.x + textLocal.x, box.y + textLocal.y, textLocal.width, textLocal.height),
         font,
         icon,
         lines: useLines,
       };
     };
 
-    let placed: { box: ArchBox; font: number; icon: number; lines: string[] } | null = null;
+    let placed: { box: ArchBox; textBox: ArchBox; font: number; icon: number; lines: string[] } | null = null;
     if (short) {
       placed = tryPlace(ARCH_SHORT_ICON, ARCH_SHORT_FONT, 'vertical', [name])
-        ?? tryPlace(ARCH_SHORT_ICON, ARCH_SHORT_FONT, 'horizontal', [name]);
+        ?? tryPlace(0, ARCH_SHORT_FONT, 'vertical', [name]);
     } else {
       const fonts = [two ? geo.nameFontTwo : geo.nameFont, 13].filter((value, index, all) => all.indexOf(value) === index && value >= 13);
       for (const font of fonts) {
@@ -606,6 +686,7 @@ export function layoutTodayArch(input: {
         showCheck: done && !short,
         showDot: false,
         box: placed.box,
+        textBox: placed.textBox,
         color,
       });
       occupied.push(placed.box);
@@ -615,7 +696,9 @@ export function layoutTodayArch(input: {
 
     const size = contentSize(ARCH_SHORT_ICON, [name], ARCH_SHORT_FONT, 'horizontal');
     const leader = leaderBox(geo, (a0 + a1) / 2, size.width, size.height, occupied, floorY);
-    const dot = findInside(geo, a0, a1, ARCH_SHORT_DOT, ARCH_SHORT_DOT, 2);
+    const dotLocal = boxOf(0, 0, ARCH_SHORT_DOT, ARCH_SHORT_DOT);
+    const dot = findInside(geo, a0, a1, ARCH_SHORT_DOT, ARCH_SHORT_DOT, dotLocal, 2, 2);
+    const leaderBoxValue = leader?.box ?? boxOf(geo.cx - size.width / 2, floorY + 8, size.width, size.height);
     marks.push({
       id: slice.key,
       name,
@@ -625,7 +708,8 @@ export function layoutTodayArch(input: {
       iconSize: ARCH_SHORT_ICON,
       showCheck: false,
       showDot: Boolean(dot),
-      box: leader?.box ?? boxOf(geo.cx - size.width / 2, floorY + 8, size.width, size.height),
+      box: leaderBoxValue,
+      textBox: leaderBoxValue,
       leader: leader?.line,
       color,
     });

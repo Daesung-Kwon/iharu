@@ -154,7 +154,7 @@ export default function TodayArchDial({
             <View style={styles.check}>
               <Text style={styles.checkText}>✓</Text>
             </View>
-          ) : (
+          ) : mark.iconSize > 0 ? (
             <ActivityIcon
               activity={{ emojiKey: mark.name === '수면' ? 'nap' : (items.find(item => item.id === mark.id)?.category ?? 'rest'), category: items.find(item => item.id === mark.id)?.category as never }}
               size={mark.iconSize}
@@ -162,7 +162,7 @@ export default function TodayArchDial({
               exact
               color={mark.color}
             />
-          )}
+          ) : null}
           {mark.lines.map(line => (
             <Text key={line} style={[styles.markLabel, { fontSize: mark.fontSize, lineHeight: mark.fontSize, color: '#0F1419' }]}>
               {line}

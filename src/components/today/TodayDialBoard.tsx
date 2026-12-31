@@ -165,10 +165,10 @@ export default function TodayDialBoard({
             <Pressable
               onPress={() => setOverview(v => !v)}
               accessibilityRole="button"
-              accessibilityLabel={overview ? '세로 시계' : '24시간'}
+              accessibilityLabel={overview ? '크게 보기' : '24시간'}
               style={[styles.toggle, { borderColor: tokens.border.subtle }]}
             >
-              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '크게 보기' : '24시간'}</Text>
             </Pressable>
           </View>
         </View>

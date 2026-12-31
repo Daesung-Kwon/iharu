@@ -5,9 +5,11 @@ import {
   ARCH_SE_DIAMETER,
   ARCH_SE_ROUT,
   ARCH_SE_THICKNESS,
+  ARCH_TEXT_CLEARANCE,
   archGeometry,
   archHourLabelMinGap,
   archLayoutInsideScreen,
+  archMarkTextClearance,
   archRectGap,
   hideNextLineForTomorrowCard,
   hideOverviewStageForTomorrowCard,
@@ -216,5 +218,57 @@ describe('today arch v2 geometry', () => {
       viewingToday: true,
     });
     assert.equal(baseline.evenHoursOnly, layout.evenHoursOnly);
+  });
+
+  it('keeps inside slice text at least 4pt from the slice boundary at 375, 393, and 430', () => {
+    const shorts: DialItem[] = [
+      { id: 'math', name: '수학', startMin: 10 * 60, endMin: 10 * 60 + 30, status: 'planned', category: 'study' },
+      { id: 'read', name: '독서', startMin: 10 * 60 + 30, endMin: 11 * 60, status: 'planned', category: 'reading' },
+      { id: 'snack', name: '간식', startMin: 11 * 60, endMin: 11 * 60 + 30, status: 'planned', category: 'snack' },
+    ];
+    for (const width of [375, 393, 430]) {
+      const layout = layoutTodayArch({
+        width,
+        items: shorts,
+        centerMin: 10 * 60 + 40,
+        nowMin: 10 * 60 + 40,
+        viewingToday: true,
+      });
+      assert.equal(layout.marks.length, 3, `${width} marks`);
+      for (const name of ['수학', '독서', '간식']) {
+        const mark = layout.marks.find(item => item.name === name);
+        assert.ok(mark, `${width} ${name}`);
+        assert.equal(mark!.lines.join(''), name);
+        if (mark!.placement === 'inside') {
+          const clearance = archMarkTextClearance(layout, mark!);
+          assert.ok(
+            clearance != null && clearance >= ARCH_TEXT_CLEARANCE,
+            `${width} ${name} text clearance ${clearance}`,
+          );
+          if (mark!.iconSize > 0) {
+            assert.ok(mark!.box.height > mark!.textBox.height, `${width} ${name} stacks icon above name`);
+            assert.ok(mark!.textBox.y >= mark!.box.y + mark!.iconSize - 0.01, `${width} ${name} name below icon`);
+          }
+        } else {
+          assert.equal(mark!.placement, 'leader');
+        }
+      }
+
+      const day = layoutTodayArch({
+        width,
+        items: DAY,
+        centerMin: 11 * 60 + 10,
+        nowMin: 11 * 60 + 10,
+        viewingToday: true,
+      });
+      for (const mark of day.marks) {
+        if (mark.placement !== 'inside') continue;
+        const clearance = archMarkTextClearance(day, mark);
+        assert.ok(
+          clearance != null && clearance >= ARCH_TEXT_CLEARANCE,
+          `${width} ${mark.name} day text clearance ${clearance}`,
+        );
+      }
+    }
   });
 });
