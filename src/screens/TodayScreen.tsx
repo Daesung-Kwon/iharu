@@ -867,7 +867,7 @@ export default function TodayScreen() {
           onPress={openTomorrow}
           accessibilityRole="button"
           accessibilityLabel={REWARD_COPY.tomorrowLink}
-          style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle, marginBottom: tabBarOffset + 8 }, pressed && styles.tomorrowCardPressed]}
+          style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle, marginBottom: tabBarOffset + 8, marginLeft: 16 }, pressed && styles.tomorrowCardPressed]}
         >
           <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
           <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>

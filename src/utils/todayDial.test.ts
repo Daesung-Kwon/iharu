@@ -5,13 +5,8 @@ import { join } from 'node:path';
 import {
   CLOCK_SIDE_DEFAULT,
   COMPACT_MAX_WIDTH,
-  DIAL_VISIBLE_HOURS,
   EXPANDED_MIN_WIDTH,
-  FOCUS_LINE_RATIO,
   MINUTES_PER_DAY,
-  PHONE_DIAL_RATIO,
-  PHONE_FOCUS_RATIO,
-  SHORT_ACTIVITY_MAX_MIN,
   SNAP_NOW_THRESHOLD_MIN,
   TABLET_CLOCK_RATIO,
   TABLET_LIST_RATIO,
@@ -19,9 +14,6 @@ import {
   buildDaySlots,
   countdownCopy,
   deskFocusCopy,
-  dialHapticCrossed,
-  dialLabelMode,
-  dialRadiusForHeight,
   emptySlotAt,
   focusKindForSlot,
   formatClock,
@@ -34,22 +26,13 @@ import {
   remainingCopy,
   snapBackState,
   sunClearancePx,
-  verticalDialGeometry,
-  verticalDialMinuteY,
-  verticalDialVisibleHours,
-  verticalDialVisibleSlots,
   dayClockCardinalLabelsFit,
   dayClockViewport,
   overviewClockSize,
   emptySlotFocusModel,
-  hourTickClearsPoppedWedge,
-  sunClearsHourTicks,
   timelineGapFillSlots,
-  verticalHourTickLeft,
-  verticalSunLayout,
   overnightSleepLabelMinute,
   clockRenderSlots,
-  wedgeLabelPlacement,
   tabletDialDiameter,
   tabletDialRenderDiameter,
   tabletSplitClockWidth,
@@ -97,7 +80,6 @@ import {
   PHONE_CENTER_BUTTON_HEIGHT,
   phoneBoxBoundaryGap,
   PHONE_RING_INNER_DIAMETER_MIN,
-  DIAL_VISIBLE_HALF_MIN,
   PHONE_OVERVIEW_CLOCK,
   TABLET_PORTRAIT_CLOCK,
   type DialItem,
@@ -153,45 +135,6 @@ describe('1:1 angle and minute mapping', () => {
       assert.equal(angleDegToMinute(minuteToAngleDeg(minute)), minute);
     }
     assert.equal(angleDegToMinute(minuteToAngleDeg(11 * 60 + 10)), 11 * 60 + 10);
-  });
-});
-
-describe('vertical dial geometry', () => {
-  it('shows about five hours at 1:1 scale and parks the focal line near 45.5%', () => {
-    assert.equal(DIAL_VISIBLE_HOURS, 5);
-    assert.equal(FOCUS_LINE_RATIO, 0.455);
-    const radius = dialRadiusForHeight(700);
-    const visibleArc = radius * minutesToDegrees(DIAL_VISIBLE_HOURS * 60) * Math.PI / 180;
-    assert.ok(Math.abs(visibleArc - 700) < 1, String(visibleArc));
-  });
-
-  it('bleeds the outer arc past the right edge in the default right-handed layout', () => {
-    const geo = verticalDialGeometry({
-      width: 390,
-      height: 700,
-      side: 'right',
-    });
-    assert.equal(PHONE_FOCUS_RATIO, 0.62);
-    assert.equal(PHONE_DIAL_RATIO, 0.38);
-    assert.ok(geo.cx + geo.radius <= 390, 'outer arc stays inside the right edge');
-    assert.ok(geo.cx - geo.radius >= 0, 'inner rim stays inside the left edge');
-    assert.ok(geo.focalX < geo.cx, 'focal point sits on the inner left of the wheel');
-    assert.equal(Math.round(geo.focalY), Math.round(700 * FOCUS_LINE_RATIO));
-    assert.equal(geo.labelSide, 'left');
-  });
-
-  it('mirrors the arc to the left edge while keeping focus copy left-aligned', () => {
-    const geo = verticalDialGeometry({
-      width: 390,
-      height: 700,
-      side: 'left',
-    });
-    assert.ok(geo.cx - geo.radius >= 0, 'outer arc stays inside the left edge');
-    assert.ok(geo.cx + geo.radius <= 390, 'inner rim stays inside the right edge');
-    assert.ok(geo.focalX > geo.cx, 'focal point sits on the inner right of the wheel');
-    assert.equal(geo.labelSide, 'right');
-    assert.equal(geo.focusAlign, 'left');
-    assert.equal(geo.pillSide, 'left');
   });
 });
 
@@ -257,16 +200,6 @@ describe('snap-back pill', () => {
   });
 });
 
-describe('short activity icon-only rule', () => {
-  it('hides the label for unfocused activities of 30 minutes or less', () => {
-    assert.equal(SHORT_ACTIVITY_MAX_MIN, 30);
-    assert.equal(dialLabelMode(30, false), 'icon');
-    assert.equal(dialLabelMode(20, false), 'icon');
-    assert.equal(dialLabelMode(30, true), 'full');
-    assert.equal(dialLabelMode(90, false), 'full');
-  });
-});
-
 describe('clock position preference', () => {
   it('defaults to the right and persists left or right', async () => {
     assert.equal(CLOCK_SIDE_DEFAULT, 'right');
@@ -316,12 +249,6 @@ describe('copy, slots, haptics, sun clearance', () => {
     assert.equal(afterLunch.name, '독서');
   });
 
-  it('fires a tick when the dial crosses a 30-minute mark or a block edge', () => {
-    assert.equal(dialHapticCrossed(11 * 60 + 10, 11 * 60 + 20, ITEMS), false);
-    assert.equal(dialHapticCrossed(11 * 60 + 20, 11 * 60 + 30, ITEMS), true);
-    assert.equal(dialHapticCrossed(11 * 60 + 50, 12 * 60, ITEMS), true);
-  });
-
   it('keeps 4 to 6 pt of air around the sun rays', () => {
     assert.ok(sunClearancePx() >= 4 && sunClearancePx() <= 6);
   });
@@ -336,35 +263,6 @@ describe('copy, slots, haptics, sun clearance', () => {
 
 describe('vertical dial direction, window, and iPad clock margins', () => {
   const focus = 11 * 60 + 10;
-
-  it('puts earlier minutes above and later minutes below in both clock sides', () => {
-    for (const side of ['right', 'left'] as const) {
-      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: focus });
-      const earlierY = verticalDialMinuteY(9 * 60, geo, side);
-      const focusY = verticalDialMinuteY(focus, geo, side);
-      const laterY = verticalDialMinuteY(14 * 60, geo, side);
-      assert.ok(earlierY < focusY, `${side} earlier y ${earlierY} < focus ${focusY}`);
-      assert.ok(laterY > focusY, `${side} later y ${laterY} > focus ${focusY}`);
-    }
-  });
-
-  it('excludes opposite-hemisphere hours and blocks from vertical dial render data', () => {
-    assert.equal(DIAL_VISIBLE_HALF_MIN, 210);
-    const hours = verticalDialVisibleHours(focus);
-    assert.ok(hours.includes(9) && hours.includes(14));
-    assert.equal(hours.includes(0), false);
-    assert.equal(hours.includes(1), false);
-    assert.equal(hours.includes(22), false);
-    assert.equal(hours.includes(23), false);
-    const slots = verticalDialVisibleSlots(ITEMS, focus);
-    assert.equal(slots.some(slot => slot.kind === 'item' && slot.item.id === 'tkd'), true);
-    assert.equal(slots.some(slot => slot.startMin >= 20 * 60), false);
-    for (const side of ['right', 'left'] as const) {
-      const hoursForSide = verticalDialVisibleHours(focus);
-      assert.deepEqual(hoursForSide, hours);
-      void side;
-    }
-  });
 
   it('leaves enough iPad Option A clock margin for 6시 and 18시 labels', () => {
     const columnWidth = 1194 * 0.58;
@@ -386,9 +284,6 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.ok(phoneClockGeometry(320).inner * 2 >= 196);
     assert.ok(phoneClockGeometry(overviewClockSize('phone', 390)).inner * 2 >= 196);
     assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 500) <= 4);
-    assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
-    const fitted = verticalDialGeometry({ width: 390, height: 700, side: 'right' });
-    assert.ok(verticalHourTickLeft('right', 390, fitted) >= fitted.cx - fitted.radius);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overflow: 'hidden'"));
     assert.ok(board.includes('overviewClockSize'));
@@ -412,101 +307,6 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
 });
 
 describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
-  it('keeps hour ticks outside the popped wedge and sun off the tick column', () => {
-    for (const side of ['right', 'left'] as const) {
-      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: 11 * 60 + 10 });
-      const tickLeft = verticalHourTickLeft(side, 390, geo);
-      assert.ok(tickLeft >= 0 && tickLeft + 36 <= 390, `${side} tick on screen`);
-      const sun = verticalSunLayout({
-        geo,
-        nowMin: 11 * 60 + 10,
-        focusMin: 11 * 60 + 10,
-        side,
-        width: 390,
-        height: 700,
-      });
-      assert.equal(sun.visible, true);
-      assert.ok(sun.left >= 0 && sun.left + 32 <= 390, `${side} sun on screen`);
-      const rim = sun.left + 16;
-      const outer = side === 'right' ? geo.cx - (geo.radius + 6) : geo.cx + (geo.radius + 6);
-      assert.ok(Math.abs(rim - outer) < 2, `${side} sun rim ${rim} vs ${outer}`);
-    }
-    const geo = verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 14 * 60 + 30 });
-    const edge = wedgeLabelPlacement({
-      geo,
-      side: 'right',
-      width: 390,
-      height: 700,
-      midMin: 16 * 60 + 45,
-      focused: false,
-      labelHeight: 48,
-    });
-    if (edge) {
-      assert.ok(edge.x >= 0 && edge.x <= 390);
-      assert.ok(edge.y >= 0 && edge.y <= 700);
-    }
-    assert.equal(overnightSleepLabelMinute(clockRenderSlots(ITEMS)), 180);
-  });
-
-  it('keeps focused wedge labels inside the fill and hides off-screen edge labels', () => {
-    for (const side of ['right', 'left'] as const) {
-      const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: 11 * 60 + 10 });
-      const label = wedgeLabelPlacement({
-        geo,
-        side,
-        width: 390,
-        height: 700,
-        midMin: 11 * 60 + 15,
-        focused: true,
-        labelHeight: 48,
-      });
-      assert.ok(label, side);
-      const outer = geo.radius + 6;
-      const dist = Math.hypot(label.x - geo.cx, label.y - geo.cy);
-      assert.ok(dist >= geo.innerRadius && dist <= outer, side);
-      assert.ok(label.x >= 0 && label.x <= 390, side);
-      if (side === 'right') assert.ok(label.x <= 390 - 36, 'right focused label stays on screen');
-      if (side === 'left') assert.ok(label.x >= 36, 'left focused label stays on screen');
-      assert.ok(label.y >= 40 && label.y <= 660, side);
-      const rimX = side === 'right' ? geo.cx - outer : geo.cx + outer;
-      assert.ok(Math.abs(label.x - rimX) >= 8, `${side} label stays off the rim`);
-      const sun = verticalSunLayout({
-        geo,
-        nowMin: 11 * 60 + 10,
-        focusMin: 11 * 60 + 10,
-        side,
-        width: 390,
-        height: 700,
-      });
-      const sunGap = Math.hypot(label.x - (sun.left + 16), label.y - (sun.top + 16));
-      assert.ok(sunGap >= 16, `${side} sun gap ${sunGap}`);
-    }
-    const scrolled = verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 14 * 60 + 30 });
-    const scrolledLabel = wedgeLabelPlacement({
-      geo: scrolled,
-      side: 'right',
-      width: 390,
-      height: 700,
-      midMin: 16 * 60 + 45,
-      focused: false,
-      labelHeight: 48,
-    });
-    if (scrolledLabel) {
-      assert.ok(scrolledLabel.x >= 0 && scrolledLabel.x <= 390);
-      assert.ok(scrolledLabel.y >= 0 && scrolledLabel.y <= 700);
-    }
-    const lunch = wedgeLabelPlacement({
-      geo: verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 11 * 60 + 10 }),
-      side: 'right',
-      width: 390,
-      height: 700,
-      midMin: 12 * 60 + 30,
-      focused: false,
-      labelHeight: 48,
-    });
-    assert.ok(lunch);
-  });
-
   it('never duplicates empty-slot title or time range', () => {
     const model = emptySlotFocusModel({ kind: 'empty', startMin: 13 * 60, endMin: 14 * 60 });
     assert.equal(model.status, '비어 있는 시간');
@@ -547,11 +347,10 @@ describe('today dial wiring', () => {
     assert.equal(profile.includes('원판'), false);
   });
 
-  it('vertical dial keeps labels horizontal and uses guarded haptics', () => {
-    const dial = read('src/components/today/VerticalRotatingDial.tsx');
-    assert.ok(dial.includes('playSelectionTick'));
-    assert.equal(dial.includes('rotate('), false);
-    assert.ok(dial.includes('dialHapticCrossed'));
+  it('phone Today board no longer mounts the vertical dial', () => {
+    const board = read('src/components/today/TodayDialBoard.tsx');
+    assert.equal(board.includes('VerticalRotatingDial'), false);
+    assert.ok(board.includes('DayClockOverview'));
   });
 });
 
@@ -656,8 +455,8 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overviewClockSize('phone', width, height + bottomInset)"));
     assert.ok(board.includes('heroDiameter={portrait ? clockSize : undefined}'));
-    const dial = readFileSync(join(process.cwd(), 'src/components/today/VerticalRotatingDial.tsx'), 'utf8');
-    assert.ok(dial.includes('size={24}'));
+    const boardClock = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
+    assert.equal(boardClock.includes('VerticalRotatingDial'), false);
   });
 
   it('keeps every iPhone 24h mark inside its wedge and clear of ticks and the sun', () => {
@@ -874,8 +673,9 @@ describe('iPad hero dial diameter and wedge labels', () => {
     assert.ok(board.includes("accessibilityLabel=\"일정 추가\""));
     assert.equal(board.includes('styles.bottomBar, clockSide === \'left\' && styles.bottomBarLeft, { paddingBottom: 16, marginBottom: 8 }'), false);
     const headerAdd = board.indexOf('+ 일정');
-    const toggle = board.indexOf('세로 시계');
-    assert.ok(headerAdd >= 0 && toggle > headerAdd);
+    assert.ok(headerAdd >= 0);
+    assert.equal(board.includes('세로 시계'), false);
+    assert.equal(board.includes('24시간'), false);
     assert.equal(TABLET_TAB_BAR_RESERVE >= 76, true);
   });
 
