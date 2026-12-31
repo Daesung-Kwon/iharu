@@ -64,7 +64,7 @@ export default function PhoneDayDial({
   onEdit,
   onFill,
 }: Props) {
-  const { metrics, view, cx, cy } = phoneDialFrame(width);
+  const { metrics, view, cx, cy, height: dialHeight } = phoneDialFrame(width);
   const mapping = useMemo(() => phoneSleepMapping(), []);
   const sorted = useMemo(() => [...items].sort((a, b) => a.startMin - b.startMin), [items]);
   const marks = useMemo(() => layoutPhoneDayDialMarks(width, sorted), [width, sorted]);
@@ -96,12 +96,13 @@ export default function PhoneDayDial({
 
   const labels = [7, 12, 18, 22].flatMap(hour => {
     const minute = hour * 60;
-    if (mapping.folded && mapping.inSleep(minute)) return [];
+    if (mapping.folded && mapping.inSleep(minute) && hour !== 22 && hour !== 7) return [];
     const angle = mapping.angle(minute);
-    const point = polarPoint(cx, cy, metrics.ro + 19, angle);
+    const radius = hour === 22 || hour === 7 ? metrics.ro + 21 : metrics.ro + 19;
+    const point = polarPoint(cx, cy, radius, angle);
     const text = `${hour}시`;
     const box = { x: point.x - 16, y: point.y - 8, w: 32, h: 16 };
-    if (overlaps(sunBox, box, 2)) return [];
+    if (overlaps(sunBox, box, 0)) return [];
     return [{ hour, text, x: box.x, y: box.y }];
   });
 
@@ -139,9 +140,9 @@ export default function PhoneDayDial({
   })();
 
   return (
-    <View style={{ width: view, height: cy + metrics.ro + 36, alignSelf: 'center' }} testID="today-phone-dial">
+    <View style={{ width: view, height: dialHeight, alignSelf: 'center', overflow: 'visible' }} testID="today-phone-dial">
       <Pressable onPress={onDialPress} accessibilityRole="button" accessibilityLabel="하루 시계">
-        <Svg width={view} height={cy + metrics.ro + 28}>
+        <Svg width={view} height={dialHeight}>
           <Path
             d={donutSlicePath(cx, cy, metrics.ro, metrics.ri, mapping.angle(22 * 60), mapping.angle(7 * 60))}
             fill={SLEEP_SLICE_FILL}
@@ -180,21 +181,6 @@ export default function PhoneDayDial({
               fill={categoryColor(item.category).ink}
             />
           ))}
-          {(selectedItem || (!selection && currentItem)) ? (
-            <Path
-              d={donutSlicePath(
-                cx,
-                cy,
-                metrics.ro + 2.5,
-                metrics.ri - 2.5,
-                mapping.angle((selectedItem ?? currentItem)!.startMin),
-                mapping.angle((selectedItem ?? currentItem)!.endMin),
-              )}
-              fill="none"
-              stroke="#0F1419"
-              strokeWidth={2.5}
-            />
-          ) : null}
           {mapping.folded && mapping.startMin != null && mapping.endMin != null ? (
             <>
               <Path d={wavePath(cx, cy, metrics.ri, metrics.ro, mapping.angle(mapping.startMin))} stroke="#FFFFFF" strokeWidth={4} fill="none" strokeLinecap="round" />
@@ -204,9 +190,26 @@ export default function PhoneDayDial({
             </>
           ) : null}
           <Circle cx={cx} cy={cy} r={metrics.ri - 1} fill="#FFFFFF" />
+          {(selectedItem || (!selection && currentItem)) ? (
+            <Path
+              d={donutSlicePath(
+                cx,
+                cy,
+                metrics.ro + 1.25,
+                metrics.ri - 1.25,
+                mapping.angle((selectedItem ?? currentItem)!.startMin),
+                mapping.angle((selectedItem ?? currentItem)!.endMin),
+              )}
+              fill="none"
+              stroke="#0F1419"
+              strokeWidth={2.5}
+              strokeLinejoin="round"
+            />
+          ) : null}
         </Svg>
       </Pressable>
 
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: view, height: dialHeight }}>
       {mapping.folded ? (
         <View pointerEvents="none" style={[styles.sleep, { left: moon.x - 28, top: moon.y - 22 }]}>
           <Svg width={18} height={18} viewBox="0 0 18 18">
@@ -227,10 +230,10 @@ export default function PhoneDayDial({
           return <View key={`dot-${mark.id}`} pointerEvents="none" style={[styles.dot, { left: box.x, top: box.y, backgroundColor: categoryColor(item.category).ink }]} />;
         }
         if (mark.boxes.length === 0) return null;
-        const labelBox = mark.lines.length > 0 ? mark.boxes[mark.boxes.length - 1] : null;
+        const labelBox = mark.lines.length > 0 && !mark.callout ? mark.boxes[mark.boxes.length - 1] : null;
         const glyphBox = mark.iconSize > 0 || mark.checkSize > 0 ? mark.boxes[0] : null;
         return (
-          <View key={`mark-${mark.id}`} pointerEvents="none">
+          <View key={`mark-${mark.id}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: view, height: dialHeight }}>
             {glyphBox && mark.checkSize > 0 ? (
               <View style={[styles.check, { position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: mark.checkSize, height: mark.checkSize, borderRadius: mark.checkSize / 2 }]}>
                 <Text style={styles.checkText}>✓</Text>
@@ -253,10 +256,14 @@ export default function PhoneDayDial({
       })}
 
       {[...marks.filter(mark => mark.callout), ...(calloutItem && !marks.some(mark => mark.id === calloutItem.id && mark.callout) ? [{ id: calloutItem.id, name: calloutItem.name, anchorX: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).x, anchorY: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).y }] : [])].map(mark => {
-        const left = Math.min(view - 88, Math.max(8, mark.anchorX - 36));
+        const item = sorted.find(row => row.id === mark.id);
+        const bubbleW = Math.max(72, mark.name.length * 13 + 16);
+        const dialLeft = (width - view) / 2;
+        const screenLeft = Math.min(width - bubbleW - 8, Math.max(8, dialLeft + mark.anchorX - bubbleW / 2));
+        const left = screenLeft - dialLeft;
         const top = Math.max(4, mark.anchorY - 28);
         return (
-          <View key={`callout-${mark.id}`} pointerEvents="none" style={[styles.callout, { left, top }]}>
+          <View key={`callout-${mark.id}`} pointerEvents="none" style={[styles.callout, { left, top, borderColor: categoryColor(item?.category).ink }]}>
             <Text style={styles.calloutText}>{mark.name}</Text>
           </View>
         );
@@ -313,6 +320,7 @@ export default function PhoneDayDial({
           <Text style={styles.centerTitle}>빈 시간</Text>
         )}
       </View>
+      </View>
     </View>
   );
 }
@@ -326,7 +334,7 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', width: 14, height: 14, borderRadius: 7 },
   check: { backgroundColor: '#0F1419', alignItems: 'center', justifyContent: 'center' },
   checkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12, lineHeight: 14 },
-  callout: { position: 'absolute', backgroundColor: '#FFFFFF', borderColor: '#0F1419', borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
+  callout: { position: 'absolute', backgroundColor: '#FFFFFF', borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   calloutText: { color: '#0F1419', fontSize: 13, fontWeight: '600' },
   center: { position: 'absolute', alignItems: 'center' },
   centerTitle: { color: '#0F1419', fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center' },

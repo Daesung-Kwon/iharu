@@ -106,6 +106,7 @@ function TodayDialBoard({
   const [overview, setOverview] = useState(false);
   const [archDragging, setArchDragging] = useState(false);
   const [phoneSelection, setPhoneSelection] = useState<PhoneDialSelection | null>(null);
+  const [phoneScrolled, setPhoneScrolled] = useState(false);
   const [deskFocus, setDeskFocus] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const stackRef = useRef<ScrollView>(null);
@@ -152,21 +153,13 @@ function TodayDialBoard({
   }, [deskFocus]);
 
   const header = (
-    <View style={[styles.header, mode === 'phone' && styles.headerPhone]}>
+    <View style={[styles.header, mode === 'phone' && styles.headerPhone, mode === 'phone' && phoneScrolled ? styles.headerStuck : null]}>
       {mode === 'phone' ? (
         <View style={styles.phoneHeaderTop}>
           <Pressable onPress={onOpenDate} accessibilityRole="button" accessibilityLabel="날짜 고르기" style={styles.dateHit}>
             <Text style={[styles.todayWord, { color: tokens.text.primary }]} numberOfLines={1}>{viewingToday ? '오늘' : '일정'}</Text>
           </Pressable>
           <View style={styles.headerActions}>
-            <Pressable
-              onPress={() => onAdd()}
-              accessibilityRole="button"
-              accessibilityLabel="일정 추가"
-              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-            >
-              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
-            </Pressable>
             {phoneSelection ? (
               <Pressable
                 onPress={() => setPhoneSelection(null)}
@@ -178,6 +171,14 @@ function TodayDialBoard({
                 <Text style={[styles.toggleText, { color: tokens.text.primary }]}>지금으로</Text>
               </Pressable>
             ) : null}
+            <Pressable
+              onPress={() => onAdd()}
+              accessibilityRole="button"
+              accessibilityLabel="일정 추가"
+              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+            >
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
+            </Pressable>
           </View>
         </View>
       ) : (
@@ -327,6 +328,8 @@ function TodayDialBoard({
           style={styles.phoneScroll}
           contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
           showsVerticalScrollIndicator={false}
+          onScroll={(event) => setPhoneScrolled(event.nativeEvent.contentOffset.y > 0)}
+          scrollEventThrottle={16}
         >
           <PhoneDayDial
             width={width}
@@ -368,11 +371,6 @@ function TodayDialBoard({
               else onComplete(id);
             }}
             onFill={(startMin) => onAdd(startMin)}
-            onCurrentLayout={(y) => {
-              if (phoneSelection) return;
-              const dialBlock = width <= 375 ? 33 + 144 + 36 : width >= 430 ? 37 + 168 + 36 : 37 + 152 + 36;
-              phoneScrollRef.current?.scrollTo({ y: Math.max(0, dialBlock + y - 8), animated: false });
-            }}
           />
           {tomorrowCard}
         </ScrollView>
@@ -590,6 +588,11 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     gap: 2,
     paddingBottom: 4,
+  },
+  headerStuck: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D5DADD',
   },
   phoneHeaderTop: {
     flexDirection: 'row',

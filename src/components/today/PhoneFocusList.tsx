@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ActivityIcon from '../ActivityIcon';
+import { UiIcon } from '../icons/UiIcon';
 import { categoryBarColor, categoryColor, categoryTileColor } from '../../constants/designTokens';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { formatRangeLabel, type DialItem } from '../../utils/todayDial';
@@ -36,21 +37,32 @@ export default function PhoneFocusList({
   const metrics = phoneDialMetrics(width);
   const [completedOpen, setCompletedOpen] = useState(false);
   const rows = useMemo(() => phoneFocusRows(items, nowMin, viewingToday), [items, nowMin, viewingToday]);
+  const selectedIndex = selection?.kind === 'item'
+    ? rows.findIndex(row => row.type === 'item' && row.item.id === selection.id)
+    : selection?.kind === 'gap'
+      ? rows.findIndex(row => row.type === 'gap' && row.startMin === selection.startMin && row.endMin === selection.endMin)
+      : -1;
   const currentIndex = rows.findIndex(row => row.current);
-  const completedBefore = rows.slice(0, Math.max(0, currentIndex)).filter(row => row.type === 'item' && row.item.status === 'completed');
-  const visible = completedOpen || currentIndex < 0 ? rows : rows.slice(Math.max(0, currentIndex));
+  const focusIndex = selectedIndex >= 0 ? selectedIndex : currentIndex;
+  const folded = focusIndex > 0 ? rows.slice(0, focusIndex) : [];
+  const completedBefore = folded.filter(row => row.type === 'item' && row.item.status === 'completed');
+  const visible = completedOpen || focusIndex <= 0 ? rows : rows.slice(focusIndex);
 
   return (
     <View style={styles.panel} testID="today-phone-focus-list">
       <Text style={[styles.heading, { color: tokens.text.primary }]}>오늘 일정</Text>
-      {completedBefore.length > 0 ? (
+      {folded.length > 0 ? (
         <Pressable
           onPress={() => setCompletedOpen(open => !open)}
           accessibilityRole="button"
           accessibilityLabel={`완료 ${completedBefore.length}개`}
           style={styles.collapse}
         >
+          <View style={styles.collapseCheck}><Text style={styles.checkMark}>✓</Text></View>
           <Text style={styles.collapseText}>{`완료 ${completedBefore.length}개`}</Text>
+          <View style={{ transform: [{ rotate: completedOpen ? '-90deg' : '90deg' }] }}>
+            <UiIcon name="chevron-right" size={18} color="#536471" />
+          </View>
         </Pressable>
       ) : null}
       {visible.map(row => {
@@ -60,9 +72,6 @@ export default function PhoneFocusList({
           return (
             <Pressable
               key={`gap-${row.startMin}`}
-              onLayout={(event) => {
-                if (row.current) onCurrentLayout?.(event.nativeEvent.layout.y);
-              }}
               onPress={() => onSelectGap(row.startMin, row.endMin)}
               onLongPress={() => onFill(row.startMin)}
               accessibilityRole="button"
@@ -94,9 +103,6 @@ export default function PhoneFocusList({
         return (
             <Pressable
             key={item.id}
-            onLayout={(event) => {
-              if (row.current) onCurrentLayout?.(event.nativeEvent.layout.y);
-            }}
             onPress={() => onSelectItem(item.id)}
             accessibilityRole="button"
             accessibilityLabel={`${item.name}, ${formatRangeLabel(item.startMin, item.endMin)}`}
@@ -138,6 +144,7 @@ export default function PhoneFocusList({
               </View>
               <Text style={styles.time}>{formatRangeLabel(item.startMin, item.endMin)}</Text>
             </View>
+            <UiIcon name="chevron-right" size={18} color="#868E96" />
           </Pressable>
         );
       })}
@@ -148,8 +155,9 @@ export default function PhoneFocusList({
 const styles = StyleSheet.create({
   panel: { paddingHorizontal: 16, paddingTop: 8 },
   heading: { fontSize: 20, lineHeight: 26, fontWeight: '700', marginBottom: 8 },
-  collapse: { minHeight: 22, justifyContent: 'center', marginBottom: 6 },
-  collapseText: { color: '#536471', fontSize: 14, fontWeight: '600' },
+  collapse: { height: 22, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  collapseCheck: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0F1419', alignItems: 'center', justifyContent: 'center' },
+  collapseText: { color: '#536471', fontSize: 14, fontWeight: '600', flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, paddingHorizontal: 12, backgroundColor: '#FFFFFF', overflow: 'hidden' },
   bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginRight: 8 },

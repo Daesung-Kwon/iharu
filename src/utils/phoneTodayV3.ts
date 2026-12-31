@@ -76,6 +76,9 @@ export function phoneFocusRows(items: readonly DialItem[], nowMin: number, viewi
       const gap = mark.gap;
       if (gap.startMin < DAY_LIST_START_MIN && gap.endMin <= DAY_LIST_START_MIN) continue;
       if (gap.startMin >= DAY_LIST_END_MIN) continue;
+      const firstStart = sorted[0]?.startMin;
+      const current = viewingToday && nowMin >= gap.startMin && nowMin < gap.endMin;
+      if (firstStart != null && gap.startMin <= DAY_LIST_START_MIN && gap.endMin <= firstStart && !current) continue;
       rows.push({
         type: 'gap',
         startMin: gap.startMin,
@@ -121,12 +124,24 @@ export type PhoneSliceMark = {
 export function phoneDialFrame(width: number) {
   const metrics = phoneDialMetrics(width);
   const view = Math.ceil(metrics.diameter + 56);
+  const cy = metrics.topPad + metrics.ro;
   return {
     metrics,
     view,
     cx: view / 2,
-    cy: metrics.topPad + metrics.ro,
+    cy,
+    height: cy + metrics.ro + 36,
   };
+}
+
+export function phoneMarkBoxesInsideDial(width: number, items: readonly DialItem[]): boolean {
+  const frame = phoneDialFrame(width);
+  return layoutPhoneDayDialMarks(width, items).every(mark => mark.boxes.every(box => (
+    box.x >= 0
+    && box.y >= 0
+    && box.x + box.w <= frame.view
+    && box.y + box.h <= frame.height
+  )));
 }
 
 function mod360(value: number): number {
