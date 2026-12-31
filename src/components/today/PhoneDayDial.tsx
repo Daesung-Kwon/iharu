@@ -158,7 +158,7 @@ export default function PhoneDayDial({
                 d={donutSlicePath(cx, cy, metrics.ro, metrics.ri, mapping.angle(gap.startMin), mapping.angle(gap.endMin))}
                 fill="#F4F6F7"
                 stroke={selected ? '#0F1419' : current ? '#536471' : '#FFFFFF'}
-                strokeWidth={selected ? 2.5 : current ? 1 : 1}
+                strokeWidth={selected ? 2 : current ? 1 : 1}
                 strokeDasharray={selected || current ? '4 3' : undefined}
               />
             );
@@ -210,7 +210,7 @@ export default function PhoneDayDial({
         </Svg>
       </Pressable>
 
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: view, height: dialHeight }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, width: view, height: dialHeight, overflow: 'visible' }}>
       {mapping.folded ? (
         <View pointerEvents="none" style={[styles.sleep, { left: moon.x - 28, top: moon.y - 22 }]}>
           <Svg width={18} height={18} viewBox="0 0 18 18">
@@ -242,7 +242,7 @@ export default function PhoneDayDial({
             ) : null}
             {glyphBox && mark.iconSize > 0 ? (
               <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y }}>
-                <ActivityIcon activity={{ emojiKey: phoneCategoryKey(item.category), category: phoneCategoryKey(item.category) as never }} size={mark.iconSize} flat exact color={categoryColor(phoneCategoryKey(item.category)).ink} />
+                <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: phoneCategoryKey(item.category) as never }} size={mark.iconSize} flat exact color={categoryColor(phoneCategoryKey(item.category)).ink} />
               </View>
             ) : null}
             {labelBox ? (
@@ -260,8 +260,14 @@ export default function PhoneDayDial({
         const item = sorted.find(row => row.id === callout.id);
         const color = categoryColor(phoneCategoryKey(item?.category)).ink;
         return (
-          <View key={`callout-${callout.id}`} pointerEvents="none">
-            <View style={{ position: 'absolute', left: callout.leader.x1, top: callout.leader.y1, width: Math.max(1, Math.hypot(callout.leader.x2 - callout.leader.x1, callout.leader.y2 - callout.leader.y1)), height: 1, backgroundColor: color, transform: [{ rotate: `${Math.atan2(callout.leader.y2 - callout.leader.y1, callout.leader.x2 - callout.leader.x1)}rad` }] }} />
+          <View key={`callout-${callout.id}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: view, height: dialHeight, overflow: 'visible' }}>
+            <Svg width={width} height={dialHeight} style={{ position: 'absolute', left: -(width - view) / 2, top: 0, overflow: 'visible' }}>
+              <Path
+                d={`M ${callout.leader.x1 + (width - view) / 2} ${callout.leader.y1} L ${callout.leader.x2 + (width - view) / 2} ${callout.leader.y2}`}
+                stroke={color}
+                strokeWidth={1}
+              />
+            </Svg>
             <View style={[styles.callout, { left: callout.box.x, top: callout.box.y, width: callout.box.w, borderColor: color }]}>
               {callout.lines.map(line => <Text key={line} style={styles.calloutText}>{line}</Text>)}
             </View>

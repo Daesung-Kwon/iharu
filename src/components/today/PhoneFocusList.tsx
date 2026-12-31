@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ActivityIcon from '../ActivityIcon';
 import { UiIcon } from '../icons/UiIcon';
@@ -36,6 +36,9 @@ export default function PhoneFocusList({
   const { tokens } = useDesignTheme();
   const metrics = phoneDialMetrics(width);
   const [completedOpen, setCompletedOpen] = useState(false);
+  useEffect(() => {
+    setCompletedOpen(false);
+  }, [selection]);
   const rows = useMemo(() => phoneFocusRows(items, nowMin, viewingToday), [items, nowMin, viewingToday]);
   const selectedIndex = selection?.kind === 'item'
     ? rows.findIndex(row => row.type === 'item' && row.item.id === selection.id)
@@ -53,7 +56,7 @@ export default function PhoneFocusList({
   return (
     <View style={styles.panel} testID="today-phone-focus-list">
       <Text style={[styles.heading, { color: tokens.text.primary }]}>오늘 일정</Text>
-      {folded.length > 0 ? (
+      {folded.length > 0 && !completedOpen ? (
         <Pressable
           onPress={() => setCompletedOpen(open => !open)}
           accessibilityRole="button"
@@ -138,7 +141,7 @@ export default function PhoneFocusList({
               {item.status === 'completed' ? <Text style={styles.checkMark}>✓</Text> : null}
             </Pressable>
             <View style={[styles.tile, { backgroundColor: tile }]}>
-              <ActivityIcon activity={{ emojiKey: tone, category: tone as never }} size={20} flat color={categoryColor(tone).ink} />
+              <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: tone as never }} size={20} flat color={categoryColor(tone).ink} />
             </View>
             <View style={styles.copy}>
               <View style={styles.nameRow}>
@@ -159,7 +162,7 @@ export default function PhoneFocusList({
 const styles = StyleSheet.create({
   panel: { paddingHorizontal: 16, paddingTop: 0 },
   heading: { fontSize: 20, lineHeight: 22, fontWeight: '700', marginBottom: 2 },
-  collapse: { height: 22, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 },
+  collapse: { height: 22, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, marginBottom: 6 },
   collapseCheck: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#0F1419', alignItems: 'center', justifyContent: 'center' },
   collapseCheckMark: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', lineHeight: 14 },
   collapseText: { color: '#536471', fontSize: 14, fontWeight: '600' },
@@ -178,6 +181,6 @@ const styles = StyleSheet.create({
   gapText: { flex: 1, color: '#536471', fontSize: 14, fontWeight: '600' },
   nowBadge: { backgroundColor: '#0F1419', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
   nowBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  selBadge: { backgroundColor: '#F4F6F7', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  selBadge: { borderWidth: 1, borderColor: '#0F1419', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#FFFFFF' },
   selBadgeText: { color: '#0F1419', fontSize: 12, fontWeight: '700' },
 });

@@ -134,7 +134,7 @@ export function phoneDialFrame(width: number) {
     view,
     cx: view / 2,
     cy,
-    height: cy + metrics.ro + 16,
+    height: cy + metrics.ro + 8,
   };
 }
 
@@ -442,22 +442,32 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
           const checkBox = { x: point.x - check / 2, y: point.y - check / 2, w: check, h: check };
           const checkClearance = phoneCircleClearance(checkBox, cx, cy, metrics.ri, roContent, span.start, span.end);
           if (checkClearance < PHONE_SLICE_CLEARANCE) continue;
-          const labelBox = { x: point.x - labelW / 2, y: point.y + check / 2 + 2, w: labelW, h: labelH };
+          const checkBelow = width <= 375;
+          const labelBox = checkBelow
+            ? { x: point.x - labelW / 2, y: point.y - check / 2 - 2 - labelH, w: labelW, h: labelH }
+            : { x: point.x - labelW / 2, y: point.y + check / 2 + 2, w: labelW, h: labelH };
+          const placedCheck = checkBelow
+            ? { x: point.x - check / 2, y: labelBox.y + labelH + 2, w: check, h: check }
+            : checkBox;
+          const placedClearance = checkBelow
+            ? phoneCircleClearance(placedCheck, cx, cy, metrics.ri, roContent, span.start, span.end)
+            : checkClearance;
+          if (placedClearance < PHONE_SLICE_CLEARANCE) continue;
           const labelClearance = markClearance([labelBox], cx, cy, metrics.ri, roContent, span.start, span.end);
-          const score = Math.min(checkClearance, labelClearance);
+          const score = Math.min(placedClearance, labelClearance);
           if (score > bestScore) {
             bestScore = score;
             best = {
               id: item.id,
               name: item.name,
               kind: 'stack',
-              boxes: [checkBox, labelBox],
+              boxes: checkBelow ? [placedCheck, labelBox] : [checkBox, labelBox],
               lines,
               fontSize,
               iconSize: 0,
               checkSize: check,
               anchorX: point.x,
-              anchorY: checkBox.y,
+              anchorY: checkBelow ? labelBox.y : checkBox.y,
               callout: false,
             };
           }
@@ -516,6 +526,24 @@ function boxGap(a: PhoneMarkBox, b: PhoneMarkBox): number {
   return Math.hypot(dx, dy);
 }
 
+function nearestBoxEdge(box: PhoneMarkBox, x: number, y: number): { x: number; y: number } {
+  const inside = x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  if (!inside) {
+    return {
+      x: Math.max(box.x, Math.min(x, box.x + box.w)),
+      y: Math.max(box.y, Math.min(y, box.y + box.h)),
+    };
+  }
+  const edges = [
+    { x: box.x, y, d: x - box.x },
+    { x: box.x + box.w, y, d: box.x + box.w - x },
+    { x, y: box.y, d: y - box.y },
+    { x, y: box.y + box.h, d: box.y + box.h - y },
+  ];
+  edges.sort((a, b) => a.d - b.d);
+  return { x: edges[0].x, y: edges[0].y };
+}
+
 function boxHitsCircle(box: PhoneMarkBox, cx: number, cy: number, radius: number): boolean {
   const nearestX = Math.max(box.x, Math.min(cx, box.x + box.w));
   const nearestY = Math.max(box.y, Math.min(cy, box.y + box.h));
@@ -564,45 +592,44 @@ export function layoutPhoneDayCallouts(
     const boxW = Math.min(88, Math.max(52, textW + 16));
     const boxH = lines.length * (font + 3) + 8;
     const mid = mapping.angle(item.startMin + duration / 2);
-    const anchor = polar(frame.cx, frame.cy, frame.metrics.ro + 8, mid);
-    const candidates = [0, 18, -18, 32, -32, 48, -48];
+    const anchor = polar(frame.cx, frame.cy, frame.metrics.ro, mid);
+    const candidates = [0, 12, -12, 22, -22, 32, -32];
     let chosen: PhoneMarkBox | null = null;
-    for (const shift of candidates) {
-      const point = polar(frame.cx, frame.cy, frame.metrics.ro + 18 + boxH / 2, mid + shift);
-      const box = {
-        x: point.x - boxW / 2,
-        y: point.y - boxH / 2,
-        w: boxW,
-        h: boxH,
-      };
-      const screenX = dialLeft + box.x;
-      if (screenX < 8 || screenX + box.w > width - 8) continue;
-      if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ri + 4)) continue;
-      if (boxGap(box, sunBox) < 8) continue;
-      if (labels.some(label => boxGap(box, label.box) < 8)) continue;
-      chosen = box;
-      break;
+    for (const extra of [0, 8, 16, 24]) {
+      for (const shift of candidates) {
+        const point = polar(frame.cx, frame.cy, frame.metrics.ro + 10 + boxH / 2 + extra, mid + shift);
+        const box = {
+          x: point.x - boxW / 2,
+          y: point.y - boxH / 2,
+          w: boxW,
+          h: boxH,
+        };
+        const screenX = dialLeft + box.x;
+        if (screenX < 8 || screenX + box.w > width - 8) continue;
+        if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ro + 2)) continue;
+        if (boxGap(box, sunBox) < 8) continue;
+        if (labels.some(label => boxGap(box, label.box) < 8)) continue;
+        chosen = box;
+        break;
+      }
+      if (chosen) break;
     }
     if (!chosen) {
-      const point = polar(frame.cx, frame.cy, frame.metrics.ro + 28, mid + 24);
+      const point = polar(frame.cx, frame.cy, frame.metrics.ro + 36 + boxH / 2, mid + 28);
       chosen = {
-        x: Math.min(frame.view - boxW, Math.max(0, point.x - boxW / 2)),
+        x: Math.min(width - dialLeft - boxW - 8, Math.max(8 - dialLeft, point.x - boxW / 2)),
         y: Math.max(4, point.y - boxH / 2),
         w: boxW,
         h: boxH,
       };
     }
+    const end = nearestBoxEdge(chosen, anchor.x, anchor.y);
     out.push({
       id: item.id,
       name: item.name,
       lines,
       box: chosen,
-      leader: {
-        x1: anchor.x,
-        y1: anchor.y,
-        x2: chosen.x + chosen.w / 2,
-        y2: chosen.y + chosen.h / 2,
-      },
+      leader: { x1: anchor.x, y1: anchor.y, x2: end.x, y2: end.y },
       color: item.category === 'snack' ? '#0F766E' : '',
     });
   }
@@ -633,7 +660,8 @@ export function phoneSliceMarkClearance(width: number, items: readonly DialItem[
   const mapping = phoneSleepMapping();
   const span = mapping.span(item.startMin, item.endMin);
   if (mark.checkSize > 0 && mark.boxes.length > 0) {
-    return phoneCircleClearance(mark.boxes[0], cx, cy, metrics.ri, metrics.ro - PHONE_ACCENT_ARC, span.start, span.end);
+    const checkBox = mark.boxes.find(box => box.w === mark.checkSize && box.h === mark.checkSize) ?? mark.boxes[0];
+    return phoneCircleClearance(checkBox, cx, cy, metrics.ri, metrics.ro - PHONE_ACCENT_ARC, span.start, span.end);
   }
   const circular = mark.kind === 'dot' || mark.kind === 'check';
   return markClearance(mark.boxes, cx, cy, metrics.ri, metrics.ro - PHONE_ACCENT_ARC, span.start, span.end, circular);

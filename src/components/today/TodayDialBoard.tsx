@@ -587,6 +587,7 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'stretch',
     gap: 2,
+    paddingTop: 2,
     paddingBottom: 4,
   },
   headerStuck: {
