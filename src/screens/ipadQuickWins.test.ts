@@ -86,13 +86,14 @@ test('AddActivitySheet save button does not repeat the time range shown above it
   assert.ok(sheet.includes("'시간 저장'"));
 });
 
-test('iPad landscape Today tomorrow-prep pill stretches to the side column width only there', () => {
-  const today = read('src/screens/TodayScreen.tsx');
-  assert.ok(today.includes('[styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide,'));
-  const block = today.slice(today.indexOf('tomorrowLinkWide: {'));
-  assert.ok(block.slice(0, block.indexOf('}')).includes("alignSelf: 'stretch'"));
-  const link = today.slice(today.indexOf('\n  tomorrowLink: {'));
-  assert.ok(link.slice(0, link.indexOf('}')).includes("alignSelf: 'flex-start'"));
+test('iPad landscape Today tomorrow-prep card stays left aligned in the side column', () => {
+  const board = read('src/components/today/TodayDialBoard.tsx');
+  const card = read('src/components/today/TomorrowPrepCard.tsx');
+  assert.ok(board.includes("mode === 'tabletSplit'"));
+  assert.ok(board.includes('{tomorrowCard}'));
+  assert.equal(board.includes('accessibilityLabel={tomorrowLabel}'), false);
+  assert.ok(card.includes('marginHorizontal: 16'));
+  assert.ok(card.includes("alignSelf: 'stretch'"));
 });
 
 // r2: iPad area A (safe area under the status bar to the header) shrinks to 8-16pt. Phones unchanged.

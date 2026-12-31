@@ -5,13 +5,12 @@
 
 import React, { useState, useEffect, useCallback, useRef, useReducer, useSyncExternalStore } from 'react';
 import { View, Text, StyleSheet, Pressable, Alert, Platform, Linking, AppState, Animated, Modal } from 'react-native';
-import Reanimated, { Easing, Keyframe, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Activity, MainTabParamList } from '../types';
 import ScreenContainer from '../components/ScreenContainer';
 import { confirmCopyToToday } from '../utils/planActions';
-import { UiIcon as MaterialIcons } from '../components/icons/UiIcon';
 import { useDesignTheme } from '../contexts/ThemeContext';
 import { useSchedule } from '../contexts/ScheduleContext';
 import TodayScheduleItem from '../components/TodayScheduleItem';
@@ -32,10 +31,9 @@ import { KEYS } from '../services/storageKeys';
 import { getLockedItemToast, getUndoStatus, planToggleComplete } from '../utils/completionLogic';
 import ActivityIcon from '../components/ActivityIcon';
 import { categoryGlyphColor } from '../constants/designTokens';
-import { IhIcon } from '../components/icons/IhIcon';
 import Toast from '../components/Toast';
 import { BrandAccent, SoftPopColors } from '../constants/theme';
-import { contentColumnStyle, getClayShadow, MIN_TOUCH_TARGET, useLayout } from '../hooks/useLayout';
+import { contentColumnStyle, useLayout } from '../hooks/useLayout';
 import { MODAL_SUPPORTED_ORIENTATIONS } from '../constants/modalStyle';
 import { useReduceMotion } from '../hooks/useReduceMotion';
 import { useCollapsingHeader } from '../hooks/useCollapsingHeader';
@@ -105,19 +103,6 @@ import TodayDialBoard from '../components/today/TodayDialBoard';
 import { layoutTodayMode } from '../utils/todayDial';
 import { readClockPosition, type ClockSide } from '../utils/clockPosition';
 
-/** One entrance. No repeat. Omitted when Reduce Motion is on. */
-const tomorrowCardEnter = new Keyframe({
-  0: {
-    opacity: 0,
-    transform: [{ scale: 0.97 }],
-  },
-  100: {
-    opacity: 1,
-    transform: [{ scale: 1 }],
-    easing: Easing.out(Easing.cubic),
-  },
-}).duration(280).reduceMotion(ReduceMotion.System);
-
 export default function TodayScreen() {
   const {
     width,
@@ -137,7 +122,6 @@ export default function TodayScreen() {
     showDatePicker,
   } = useLayout();
   const { tokens } = useDesignTheme();
-  const clayShadow = getClayShadow(isCompact);
   const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
   const {
     selectedDate,
@@ -852,57 +836,6 @@ export default function TodayScreen() {
         tomorrowSealed={tomorrowPrep === 'line'}
         onTomorrow={openTomorrow}
       />
-      {false && !(isLandscape && !isPhone) && tomorrowPrep === 'line' && (
-        <Pressable
-          testID="today-tomorrow-sealed-line"
-          onPress={openTomorrow}
-          accessibilityRole="button"
-          accessibilityLabel={sealedStatus}
-          style={styles.tomorrowSealedLine}
-        >
-          <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
-        </Pressable>
-      )}
-      {false && !(isLandscape && !isPhone) && tomorrowPrep === 'link' && (
-        <Pressable
-          testID="today-tomorrow-link"
-          onPress={openTomorrow}
-          accessibilityRole="button"
-          accessibilityLabel={REWARD_COPY.tomorrowLink}
-          style={({ pressed }) => [styles.tomorrowLink, wideAccessory && styles.tomorrowLinkWide, { backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle, marginLeft: 16, marginBottom: tabBarOffset + 8 }, pressed && styles.tomorrowCardPressed]}
-        >
-          <MaterialIcons name="nightlight" size={20} color={SoftPopColors.text} />
-          <Text style={styles.tomorrowLinkText}>{REWARD_COPY.tomorrowLink}</Text>
-          <IhIcon name="ih-chevron" size={16} color={tokens.text.secondary} />
-        </Pressable>
-      )}
-
-        {false && !(isLandscape && !isPhone) && tomorrowPrep === 'card' && (
-        <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
-          <Pressable
-            testID="today-tomorrow-card"
-            onPress={openTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={`${REWARD_COPY.tomorrowCard}, ${tomorrowHint}`}
-            style={({ pressed }) => [
-              styles.tomorrowCard,
-              clayShadow,
-              { borderRadius: cardRadius, backgroundColor: tokens.bg.surface, borderWidth: 1, borderColor: tokens.border.subtle },
-              isPhone && { paddingHorizontal: 16, marginBottom: tabBarOffset + 16 },
-              pressed && styles.tomorrowCardPressed,
-            ]}
-          >
-            <View style={styles.tomorrowCardIcon}>
-              <MaterialIcons name="nightlight" size={28} color={SoftPopColors.text} />
-            </View>
-            <View style={styles.tomorrowCardCopy}>
-              <Text style={styles.tomorrowCardText}>{REWARD_COPY.tomorrowCard}</Text>
-              <Text style={styles.tomorrowCardHint}>{tomorrowHint}</Text>
-            </View>
-            <IhIcon name="ih-chevron" size={20} color={tokens.text.secondary} />
-          </Pressable>
-        </Reanimated.View>
-      )}
       {showBalance ? (
         <Pressable
           testID="today-balance-line"
@@ -1590,43 +1523,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: SoftPopColors.textSecondary,
       },
-  tomorrowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: SoftPopColors.primary,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: SoftPopColors.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    minHeight: 64,
-    marginBottom: 16,
-  },
-  tomorrowCardPressed: {
-    opacity: 0.9,
-  },
-  tomorrowCardIcon: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  tomorrowCardCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  tomorrowCardText: {
-        fontSize: 20,
-    lineHeight: 28,
-    color: SoftPopColors.text,
-  },
-  tomorrowCardHint: {
-        fontSize: 15,
-    lineHeight: 22,
-    color: SoftPopColors.text,
-  },
   balanceLine: {
     marginTop: BALANCE_LINE_MARGIN,
     minHeight: BALANCE_LINE_HEIGHT,
@@ -1636,39 +1532,6 @@ const styles = StyleSheet.create({
         fontSize: 16,
     lineHeight: 22,
     color: SoftPopColors.text,
-  },
-  tomorrowSealedLine: {
-    minHeight: MIN_TOUCH_TARGET,
-    justifyContent: 'center',
-    marginBottom: 16,
-    paddingHorizontal: 4,
-  },
-  // A real button (same look as 계획's 내일 준비), not quiet underlined text.
-  tomorrowLinkWide: {
-    alignSelf: 'stretch',
-  },
-  tomorrowLink: {
-    minHeight: MIN_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    alignSelf: 'flex-start',
-    marginBottom: 16,
-    paddingHorizontal: 16,
-    borderRadius: MIN_TOUCH_TARGET / 2,
-    backgroundColor: SoftPopColors.white,
-  },
-  tomorrowLinkText: {
-        fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: SoftPopColors.text,
-  },
-  tomorrowSealedLineText: {
-        fontSize: 15,
-    lineHeight: 22,
-    color: SoftPopColors.textSecondary,
   },
 });
 

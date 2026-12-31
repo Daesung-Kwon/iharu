@@ -8,6 +8,7 @@ import {
   archGeometry,
   archHourLabelMinGap,
   archLayoutInsideScreen,
+  archRectGap,
   hideNextLineForTomorrowCard,
   layoutTodayArch,
   tomorrowCardEmphasized,
@@ -131,5 +132,43 @@ describe('today arch v2 geometry', () => {
     }
     assert.equal(tomorrowCardEmphasized({ now: new Date('2026-12-25T20:30:00'), items: DAY }), true);
     assert.equal(hideNextLineForTomorrowCard({ emphasized: true, view: 'overview', width: 375, height: 667 }), true);
+  });
+
+  it('keeps three consecutive SE 30-minute labels on screen without overlap', () => {
+    const shorts: DialItem[] = [
+      { id: 'snack', name: '간식', startMin: 16 * 60, endMin: 16 * 60 + 30, status: 'planned', category: 'snack' },
+      { id: 'home', name: '숙제', startMin: 16 * 60 + 30, endMin: 17 * 60, status: 'planned', category: 'study' },
+      { id: 'rest', name: '휴식', startMin: 17 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'rest' },
+    ];
+    const layout = layoutTodayArch({
+      width: 375,
+      items: shorts,
+      centerMin: 16 * 60 + 45,
+      nowMin: 11 * 60 + 10,
+      viewingToday: true,
+      dragging: true,
+    });
+    assert.equal(archLayoutInsideScreen(layout), true);
+    assert.equal(layout.marks.length, 3);
+    for (const mark of layout.marks) {
+      assert.ok(mark.lines.join('').length > 0, mark.name);
+      assert.ok(mark.box.x >= 0 && mark.box.x + mark.box.width <= 375, `${mark.name} on screen`);
+      assert.ok(mark.box.y >= 0, `${mark.name} top`);
+    }
+    for (let i = 0; i < layout.marks.length; i += 1) {
+      for (let j = i + 1; j < layout.marks.length; j += 1) {
+        assert.ok(
+          archRectGap(layout.marks[i].box, layout.marks[j].box) >= 0,
+          `${layout.marks[i].name} overlaps ${layout.marks[j].name}`,
+        );
+      }
+      for (const hour of layout.hours) {
+        if (!hour.box) continue;
+        assert.ok(
+          archRectGap(layout.marks[i].box, hour.box) >= 0,
+          `${layout.marks[i].name} overlaps ${hour.text}`,
+        );
+      }
+    }
   });
 });

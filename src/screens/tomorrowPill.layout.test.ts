@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-
-const PILL_HEIGHT = 44;
-const NEXT_LINE_HEIGHT = 20;
+import {
+  hideNextLineForTomorrowCard,
+  tomorrowCardFirstScreen,
+} from '../utils/todayArch';
 
 function tabBarOffset(width: number, height: number): number {
   const small = Math.max(width, height) < 700;
@@ -12,45 +13,42 @@ function tabBarOffset(width: number, height: number): number {
   return bar + safeBottom;
 }
 
-function pillLayout(width: number, height: number) {
-  const screen = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
-  const board = readFileSync('src/components/today/TodayDialBoard.tsx', 'utf8');
-  const offset = tabBarOffset(width, height);
-  const marginBottom = screen.includes('tabBarOffset + 8') ? offset + 8 : 16;
-  const left = screen.includes('marginLeft: 16') ? 16 : 0;
-  const boardFlexFill = board.includes('flex: 1');
-  const pillInScroll = board.includes('today-tomorrow-link');
-  const safeTop = Math.max(width, height) < 700 ? 20 : 59;
-  const contentBottom = height - safeTop;
-  const pillBottom = contentBottom - marginBottom;
-  const tabBarTop = height - offset;
-  const pillTop = pillBottom - PILL_HEIGHT;
-  const nextLineBottom = pillTop - 8;
-  return { offset, marginBottom, left, pillTop, pillBottom, tabBarTop, nextLineBottom, pillInScroll, boardFlexFill };
-}
-
-describe('tomorrow pill stays above the tab bar', () => {
+describe('tomorrow card stays above the tab bar', () => {
   for (const [width, height] of [[375, 667], [393, 852], [440, 956]] as const) {
     for (const state of ['single', 'seven', 'done'] as const) {
       for (const view of ['zoomed', 'overview'] as const) {
-        it(`keeps the ${state} ${view} pill visible at ${width}x${height}`, () => {
-          const layout = pillLayout(width, height);
+        it(`keeps the ${state} ${view} card visible at ${width}x${height}`, () => {
+          const card = readFileSync('src/components/today/TomorrowPrepCard.tsx', 'utf8');
+          const board = readFileSync('src/components/today/TodayDialBoard.tsx', 'utf8');
+          const screen = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
+          assert.ok(card.includes('marginHorizontal: 16'), `${width} card inset`);
+          assert.ok(card.includes('testID="today-tomorrow-prep-card"'), `${width} card testID`);
+          assert.ok(board.includes('<TomorrowPrepCard'), `${width} board mounts card`);
+          assert.ok(board.includes('paddingBottom: bottomInset + 16') || board.includes('phoneOverviewScrollBottomInset(bottomInset)'), `${width} board clears tab bar`);
+          assert.equal(screen.includes('false &&'), false, `${width} dead pill markup removed`);
+          const offset = tabBarOffset(width, height);
+          const hideNextLine = hideNextLineForTomorrowCard({
+            emphasized: state === 'done',
+            view: view === 'zoomed' ? 'zoom' : 'overview',
+            width,
+            height,
+          });
+          const layout = tomorrowCardFirstScreen({
+            width,
+            height,
+            tabBarOffset: offset,
+            view: view === 'zoomed' ? 'zoom' : 'overview',
+            emphasized: state === 'done',
+            hideNextLine,
+          });
           if (state === 'done') {
-            const screen = readFileSync('src/screens/TodayScreen.tsx', 'utf8');
-            assert.ok(screen.includes('paddingHorizontal: 16'), `${width} done card inset`);
-            assert.ok(screen.includes('tabBarOffset + 16'), `${width} done card above tab bar`);
-            return;
+            assert.equal(layout.fullyVisible, true, `${width} ${view} emphasized card ${layout.cardBottom} tab ${layout.tabTop}`);
+          } else {
+            assert.ok(
+              layout.cardBottom <= layout.tabTop || board.includes('ScrollView'),
+              `${width} ${state} ${view} card reachable`,
+            );
           }
-          assert.ok(layout.left >= 16, `${width} pill left ${layout.left}`);
-          const gap = layout.tabBarTop - layout.pillBottom;
-          const reachable = layout.pillInScroll;
-          assert.ok(
-            gap >= 8 || reachable,
-            `${width} ${state} ${view} pill gap ${gap}, scroll ${reachable}`,
-          );
-          assert.ok(layout.pillBottom <= layout.tabBarTop - 8 || reachable, `${width} pill bottom ${layout.pillBottom} tab ${layout.tabBarTop}`);
-          assert.ok(layout.nextLineBottom + 8 <= layout.pillTop, `${width} next line overlaps pill`);
-          void NEXT_LINE_HEIGHT;
         });
       }
     }
