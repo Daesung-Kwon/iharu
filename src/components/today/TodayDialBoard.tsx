@@ -31,6 +31,7 @@ import {
   PHONE_CENTER_STACK_WIDTH,
   PHONE_CENTER_TITLE_MIN,
   PHONE_CENTER_TITLE_SIZE,
+  snapBackState,
   type DialItem,
 } from '../../utils/todayDial';
 import { setTodayDeskFocusActive } from '../../utils/todayChrome';
@@ -38,6 +39,7 @@ import DayClockOverview from './DayClockOverview';
 import DeskFocusClock from './DeskFocusClock';
 import TodayFocusStage from './TodayFocusStage';
 import TodayTimelinePanel from './TodayTimelinePanel';
+import VerticalRotatingDial from './VerticalRotatingDial';
 
 type ScheduleLike = {
   id: string;
@@ -76,6 +78,7 @@ export default function TodayDialBoard({
   viewingToday,
   completedCount,
   totalCount,
+  clockSide,
   bottomInset,
   onComplete,
   onUndo,
@@ -90,6 +93,7 @@ export default function TodayDialBoard({
   const dialItems: DialItem[] = useMemo(() => items.map(itemFromSchedule), [items]);
   const nowMin = nowMinutes(now);
   const [focusMin, setFocusMin] = useState(nowMin);
+  const [overview, setOverview] = useState(false);
   const [deskFocus, setDeskFocus] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const stackRef = useRef<ScrollView>(null);
@@ -100,10 +104,17 @@ export default function TodayDialBoard({
     if (viewingToday) setFocusMin(nowMin);
   }, [viewingToday, selectedDate]);
 
+  useEffect(() => {
+    if (!viewingToday) return;
+    const snap = snapBackState(focusMin, nowMin);
+    if (!snap.visible) setFocusMin(nowMin);
+  }, [nowMin, viewingToday]);
+
   const slot = slotAtMinute(dialItems, viewingToday ? focusMin : (dialItems[0]?.startMin ?? 8 * 60));
   const kind = focusKindForSlot(slot, nowMin, viewingToday);
   const focusedItem = slot.kind === 'item' ? slot.item : null;
   const nextItem = nextSlotAfter(dialItems, slot.endMin);
+  const snap = viewingToday ? snapBackState(focusMin, nowMin) : { visible: false, direction: null, label: '' };
   const current = currentDialItem(dialItems, nowMin);
 
   useEffect(() => {
@@ -130,6 +141,14 @@ export default function TodayDialBoard({
               style={[styles.toggle, { borderColor: tokens.border.subtle }]}
             >
               <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setOverview(v => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={overview ? '세로 시계' : '24시간'}
+              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+            >
+              <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{overview ? '세로 시계' : '24시간'}</Text>
             </Pressable>
           </View>
         </View>
@@ -339,7 +358,9 @@ export default function TodayDialBoard({
     );
   }
 
-  {
+  const bodyHeight = Math.max(320, height - 120 - bottomInset);
+
+  if (mode === 'tabletStack' || overview) {
     const portrait = mode === 'tabletStack';
     const clockSize = portrait
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
@@ -438,7 +459,44 @@ export default function TodayDialBoard({
     );
   }
 
-  return null;
+  const dialFirst = clockSide === 'left';
+  return (
+    <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
+      {header}
+      <View style={[styles.phoneBody, { height: bodyHeight, marginBottom: bottomInset }]}>
+        <View
+          pointerEvents="box-none"
+          style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}
+        >
+          {stage()}
+        </View>
+        <View style={styles.dialAbs} pointerEvents="box-none">
+          <VerticalRotatingDial
+            width={width}
+            height={bodyHeight}
+            items={dialItems}
+            focusMin={focusMin}
+            nowMin={nowMin}
+            side={clockSide}
+            viewingToday={viewingToday}
+            onFocusMin={setFocusMin}
+          />
+        </View>
+      </View>
+      {snap.visible ? (
+      <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 8, marginBottom: bottomInset }]}>
+          <Pressable
+            onPress={() => setFocusMin(nowMin)}
+            accessibilityRole="button"
+            accessibilityLabel={snap.label}
+            style={[styles.nowPill, { backgroundColor: tokens.action.primary }]}
+          >
+            <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>{snap.label}</Text>
+          </Pressable>
+      </View>
+      ) : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
