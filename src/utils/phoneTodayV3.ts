@@ -589,28 +589,50 @@ export function layoutPhoneDayCallouts(
     const lines = longName ? phoneCalloutLines(item.name) : [item.name];
     const font = longName ? 12 : 13;
     const textW = Math.max(...lines.map(line => textWidth(line, font)));
-    const boxW = Math.min(88, Math.max(52, textW + 16));
+    const boxW = Math.min(88, Math.max(longName ? 52 : 34, textW + 8));
     const boxH = lines.length * (font + 3) + 8;
     const mid = mapping.angle(item.startMin + duration / 2);
     const anchor = polar(frame.cx, frame.cy, frame.metrics.ro, mid);
-    const candidates = [0, 12, 22, 32, 42, -12, -22, -32];
+    const clockwise = [0, 12, 22, 32, 42, 52];
+    const counter = [-12, -22, -32];
     let chosen: PhoneMarkBox | null = null;
-    for (const extra of [0, 8, 16, 24]) {
-      for (const shift of candidates) {
-        const point = polar(frame.cx, frame.cy, frame.metrics.ro + 10 + boxH / 2 + extra, mid + shift);
-        const box = {
-          x: point.x - boxW / 2,
-          y: point.y - boxH / 2,
-          w: boxW,
-          h: boxH,
-        };
-        const screenX = dialLeft + box.x;
-        if (screenX < 8 || screenX + box.w > width - 8) continue;
-        if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ro + 2)) continue;
-        if (boxGap(box, sunBox) < 8) continue;
-        if (labels.some(label => boxGap(box, label.box) < 8)) continue;
-        chosen = box;
-        break;
+    const fits = (box: PhoneMarkBox) => {
+      const screenX = dialLeft + box.x;
+      if (screenX < 8 || screenX + box.w > width - 8) return false;
+      if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ro + 2)) return false;
+      if (boxGap(box, sunBox) < 8) return false;
+      if (labels.some(label => boxGap(box, label.box) < 8)) return false;
+      return true;
+    };
+    const outward = polar(frame.cx, frame.cy, frame.metrics.ro + 10 + boxH / 2, mid);
+    const outwardBox = { x: outward.x - boxW / 2, y: outward.y - boxH / 2, w: boxW, h: boxH };
+    if (boxGap(outwardBox, sunBox) < 8) {
+      const label = labels.find(item => item.hour === 12)?.box;
+      const beside = {
+        x: sunBox.x + sunBox.w + 8,
+        y: 6,
+        w: boxW,
+        h: boxH,
+      };
+      if (label && boxGap(beside, label) < 8) beside.x = label.x + label.w + 8;
+      if (fits(beside)) chosen = beside;
+    }
+    for (const shifts of [clockwise, counter]) {
+      if (chosen) break;
+      for (const extra of [0, 8, 16, 24, 32]) {
+        for (const shift of shifts) {
+          const point = polar(frame.cx, frame.cy, frame.metrics.ro + 10 + boxH / 2 + extra, mid + shift);
+          const box = {
+            x: point.x - boxW / 2,
+            y: point.y - boxH / 2,
+            w: boxW,
+            h: boxH,
+          };
+          if (!fits(box)) continue;
+          chosen = box;
+          break;
+        }
+        if (chosen) break;
       }
       if (chosen) break;
     }

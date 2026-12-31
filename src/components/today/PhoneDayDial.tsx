@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', width: 14, height: 14, borderRadius: 7 },
   check: { backgroundColor: '#0F1419', alignItems: 'center', justifyContent: 'center' },
   checkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12, lineHeight: 14 },
-  callout: { position: 'absolute', backgroundColor: '#FFFFFF', borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
+  callout: { position: 'absolute', backgroundColor: '#FFFFFF', borderWidth: 1, borderRadius: 10, paddingHorizontal: 4, paddingVertical: 4 },
   calloutText: { color: '#0F1419', fontSize: 13, fontWeight: '600' },
   center: { position: 'absolute', alignItems: 'center' },
   centerTitle: { color: '#0F1419', fontSize: 22, lineHeight: 28, fontWeight: '700', textAlign: 'center' },
