@@ -8,7 +8,9 @@ import {
   PHONE_OVERVIEW_CLOCK,
   PHONE_WEDGE_DOT,
   overviewClockSize,
+  phoneBoxAnnulusGaps,
   phoneBoxBoundaryGap,
+  phoneClockGeometry,
   phoneClockViewSize,
   type DialItem,
 } from '../../utils/todayDial';
@@ -116,4 +118,70 @@ describe('DayClockOverview snack wedge render', () => {
     assert.ok(gap >= 2, `done snack check gap ${gap}`);
     act(() => { tree!.unmount(); });
   });
+});
+
+function collectPrefix(node: RenderNode | string | null | undefined, prefix: string, found: RenderNode[] = []): RenderNode[] {
+  if (!node || typeof node === 'string') return found;
+  if (node.props?.testID?.startsWith(prefix)) found.push(node);
+  for (const child of node.children ?? []) collectPrefix(child, prefix, found);
+  return found;
+}
+
+describe('DayClockOverview glyph annulus render', () => {
+  const states = [
+    { name: 'now', nowMin: 11 * 60 + 10, focusId: 'tkd', items: PHONE_DAY_SEED },
+    { name: 'gap', nowMin: 10 * 60 + 15, focusId: 'tkd', items: PHONE_DAY_SEED },
+    {
+      name: 'done',
+      nowMin: 20 * 60,
+      focusId: 'dinner',
+      items: PHONE_DAY_SEED.map(item => ({ ...item, status: 'completed' as const })),
+    },
+  ] as const;
+
+  for (const [width, height] of [[375, 667], [393, 852], [430, 932]] as const) {
+    for (const state of states) {
+      it(`keeps every ${state.name} glyph 2pt inside the ${width}pt annulus`, () => {
+        const size = overviewClockSize('phone', width, height);
+        let tree: TestRenderer.ReactTestRenderer | undefined;
+        act(() => {
+          tree = TestRenderer.create(
+            React.createElement(DayClockOverview, {
+              size: size || PHONE_OVERVIEW_CLOCK,
+              fitWidth: width,
+              items: state.items,
+              nowMin: state.nowMin,
+              focusId: state.focusId,
+              viewingToday: true,
+            }),
+          );
+        });
+        const root = tree!.toJSON() as RenderNode;
+        const glyphs = [
+          ...collectPrefix(root, 'phone-wedge-check-'),
+          ...collectPrefix(root, 'phone-wedge-icon-'),
+          ...collectPrefix(root, 'phone-wedge-dot-'),
+        ];
+        assert.ok(glyphs.length > 0, `${width} ${state.name} glyphs`);
+        const viewSize = phoneClockViewSize(size || PHONE_OVERVIEW_CLOCK, width);
+        const geo = phoneClockGeometry(size || PHONE_OVERVIEW_CLOCK, width);
+        for (const glyph of glyphs) {
+          const id = glyph.props?.testID ?? '';
+          const item = state.items.find(entry => id.endsWith(`-${entry.id}`));
+          assert.ok(item, id);
+          const box = boundsOf(glyph);
+          const gaps = phoneBoxAnnulusGaps(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, item!.startMin, item!.endMin);
+          assert.ok(gaps.inner >= 2, `${width} ${state.name} ${id} inner ${gaps.inner}`);
+          assert.ok(gaps.outer >= 2, `${width} ${state.name} ${id} outer ${gaps.outer}`);
+          assert.ok(gaps.boundary >= 2, `${width} ${state.name} ${id} boundary ${gaps.boundary}`);
+        }
+        if (state.name !== 'done') {
+          assert.equal(collect(root, 'phone-wedge-dot-snack').length, 1);
+          assert.equal(collect(root, 'phone-wedge-icon-snack').length, 0);
+        }
+        assert.equal(collect(root, 'phone-wedge-check-math').length, 1);
+        act(() => { tree!.unmount(); });
+      });
+    }
+  }
 });

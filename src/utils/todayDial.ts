@@ -1455,7 +1455,82 @@ export function layoutPhoneDayClockMarks(
   }
   return resolvePhoneNeighborOverlaps(marks)
     .map(mark => separatePhoneMarkGlyph(settlePhoneMark(mark, size, fitWidth), size, fitWidth))
-    .map(mark => enforcePhoneRenderedGlyph(mark, size, fitWidth, nowMin));
+    .map(mark => enforcePhoneRenderedGlyph(mark, size, fitWidth, nowMin))
+    .map(mark => repairPhoneGlyphAnnulus(mark, size, fitWidth, nowMin));
+}
+
+export function phoneBoxAnnulusGaps(
+  box: PhoneClockBox,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+): { inner: number; outer: number; boundary: number } {
+  const outerGap = Math.min(...phoneClockBoxCorners(box).map(([x, y]) => outer - Math.hypot(x - cx, y - cy)));
+  return {
+    inner: phoneBoxInnerClearance(box, cx, cy) - inner,
+    outer: outerGap,
+    boundary: phoneBoxBoundaryGap(box, cx, cy, startMin, endMin),
+  };
+}
+
+function phoneGlyphFitsAnnulus(
+  box: PhoneClockBox,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+): boolean {
+  const gaps = phoneBoxAnnulusGaps(box, cx, cy, inner, outer, startMin, endMin);
+  return gaps.inner >= PHONE_WEDGE_CLEARANCE && gaps.outer >= PHONE_WEDGE_CLEARANCE && gaps.boundary >= PHONE_WEDGE_CLEARANCE;
+}
+
+function phoneCheckClearOfLabels(check: PhoneClockBox, labels: PhoneClockBox[]): boolean {
+  return labels.every(label => {
+    const vertical = check.y >= label.y + label.height
+      ? check.y - (label.y + label.height)
+      : label.y >= check.y + check.height
+        ? label.y - (check.y + check.height)
+        : -1;
+    return vertical >= 4 && !boxesOverlap(check, label);
+  });
+}
+
+function repairPhoneGlyphAnnulus(mark: PhoneClockMark, size: number, fitWidth: number | undefined, nowMin: number): PhoneClockMark {
+  if (!(mark.showCheck || mark.showIcon || mark.showDot) || !mark.boxes[0]) return mark;
+  const viewSize = phoneClockViewSize(size, fitWidth);
+  const cx = viewSize / 2;
+  const cy = viewSize / 2;
+  const { radius, inner } = phoneClockGeometry(size, fitWidth);
+  if (phoneGlyphFitsAnnulus(mark.boxes[0], cx, cy, inner, radius, mark.startMin, mark.endMin)) return mark;
+  if (!mark.showCheck) return mark;
+  const labels = mark.boxes.slice(mark.showCheck || mark.showIcon || mark.showDot ? 1 : 0);
+  const obstacles = phoneDayClockObstacles(size, nowMin, fitWidth);
+  let fallback: PhoneClockMark | null = null;
+  for (const checkSize of [Math.max(10, mark.iconSize), 12, 10]) {
+    for (let checkRadius = inner + checkSize / 2 + PHONE_WEDGE_CLEARANCE; checkRadius <= radius - checkSize / 2 - PHONE_WEDGE_CLEARANCE; checkRadius += 1) {
+      for (let checkAngle = minuteToAngleDeg(mark.startMin) + 2; checkAngle <= minuteToAngleDeg(mark.endMin) - 2; checkAngle += 0.5) {
+        const point = polarPoint(cx, cy, checkRadius, checkAngle);
+        const check = { x: point.x - checkSize / 2, y: point.y - checkSize / 2, width: checkSize, height: checkSize };
+        if (!phoneGlyphFitsAnnulus(check, cx, cy, inner, radius, mark.startMin, mark.endMin)) continue;
+        if (!obstacles.every(obstacle => !boxesOverlap(check, obstacle))) continue;
+        const next = {
+          ...mark,
+          iconSize: checkSize,
+          checkX: point.x,
+          checkY: point.y,
+          boxes: [check, ...labels],
+        };
+        if (phoneCheckClearOfLabels(check, labels)) return next;
+        if (!fallback) fallback = next;
+      }
+    }
+  }
+  return fallback ?? mark;
 }
 
 function phoneGlyphOuterClearance(mark: PhoneClockMark, size: number, fitWidth?: number): number {
@@ -1616,7 +1691,13 @@ export function settlePhoneMark(mark: PhoneClockMark, size: number, fitWidth?: n
   const cy = viewSize / 2;
   const { radius, inner } = phoneClockGeometry(size, fitWidth);
   let next = { ...mark, lines: [...mark.lines], boxes: [...mark.boxes] };
-  if (next.checkX != null) return next;
+  if (next.checkX != null) {
+    const check = next.boxes[0];
+    if (check && !phoneGlyphFitsAnnulus(check, cx, cy, inner, radius, next.startMin, next.endMin)) {
+      return repairPhoneGlyphAnnulus(next, size, fitWidth, 0);
+    }
+    return next;
+  }
   for (let step = 0; step < 16; step += 1) {
     const labelBoxes = next.boxes.filter(box => box.height === PHONE_MARK_LABEL_HEIGHT);
     const tight = labelBoxes.some(box => phoneBoxInnerClearance(box, cx, cy) < inner + 2);
