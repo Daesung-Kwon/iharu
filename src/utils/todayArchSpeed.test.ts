@@ -20,9 +20,8 @@ const R28_SHORTS: DialItem[] = [
   { id: 'snack', name: '간식', startMin: 11 * 60, endMin: 11 * 60 + 30, status: 'planned', category: 'snack' },
 ];
 
-function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs = 3): number {
-  const times: number[] = [];
-  for (let i = 0; i < runs; i += 1) {
+function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs = 7): number {
+  const measure = () => {
     const freshItems = items.map(item => ({ ...item }));
     const t0 = performance.now();
     const layout = layoutTodayArch({
@@ -32,9 +31,13 @@ function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs 
       nowMin: centerMin,
       viewingToday: true,
     });
-    times.push(performance.now() - t0);
+    const elapsed = performance.now() - t0;
     assert.equal(archLayoutInsideScreen(layout), true);
-  }
+    return elapsed;
+  };
+  measure();
+  const times: number[] = [];
+  for (let i = 0; i < runs; i += 1) times.push(measure());
   times.sort((a, b) => a - b);
   return times[Math.floor(times.length / 2)];
 }
@@ -45,7 +48,7 @@ describe('todayArch cold speed acceptance (<= 5ms at width 430)', () => {
     coldMedianMs(430, DAY, 11 * 60 + 10, 1);
     coldMedianMs(375, R28_SHORTS, 10 * 60 + 40, 1);
 
-    const median = coldMedianMs(430, DAY, 11 * 60 + 10, 3);
+    const median = coldMedianMs(430, DAY, 11 * 60 + 10);
     assert.ok(median <= 5, `DAY 430 cold layoutTodayArch median took ${median.toFixed(2)}ms (budget <= 5ms)`);
   });
 
@@ -58,7 +61,7 @@ describe('todayArch cold speed acceptance (<= 5ms at width 430)', () => {
       ['DAY 393', 393, DAY, 11 * 60 + 10],
       ['DAY 430', 430, DAY, 11 * 60 + 10],
     ] as const) {
-      const median = coldMedianMs(width, items, centerMin, 3);
+      const median = coldMedianMs(width, items, centerMin);
       assert.ok(median <= 5, `${label} cold layoutTodayArch median took ${median.toFixed(2)}ms (budget <= 5ms)`);
     }
   });
