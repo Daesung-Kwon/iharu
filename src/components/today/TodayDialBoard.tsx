@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
-import type { ClockSide } from '../../utils/clockPosition';
 import {
   completionCountLabel,
   currentDialItem,
@@ -64,7 +63,6 @@ type Props = {
   viewingToday: boolean;
   completedCount: number;
   totalCount: number;
-  clockSide: ClockSide;
   bottomInset: number;
   onComplete: (id: string) => void;
   onUndo: (id: string) => void;
@@ -86,7 +84,6 @@ export default function TodayDialBoard({
   viewingToday,
   completedCount,
   totalCount,
-  clockSide: _clockSide,
   bottomInset,
   onComplete,
   onUndo,

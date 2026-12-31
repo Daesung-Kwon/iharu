@@ -101,8 +101,6 @@ import { consumePreviewOpen, getUiPreview, previewCapActivities, subscribeUiEven
 import { usePlanDateToast } from '../hooks/usePlanDateToast';
 import TodayDialBoard from '../components/today/TodayDialBoard';
 import { layoutTodayMode } from '../utils/todayDial';
-import { readClockPosition, type ClockSide } from '../utils/clockPosition';
-
 export default function TodayScreen() {
   const {
     width,
@@ -161,7 +159,6 @@ export default function TodayScreen() {
   const [ledgerCount, setLedgerCount] = useState<number | null>(null);
   const [toastDuration, setToastDuration] = useState(2000);
   const [litId, setLitId] = useState<string | null>(null);
-  const [clockSide, setClockSide] = useState<ClockSide>('right');
   const [todaySheetOpen, setTodaySheetOpen] = useState(false);
   const [todayStartSeed, setTodayStartSeed] = useState<number | null>(null);
   const [todayEditId, setTodayEditId] = useState<string | null>(null);
@@ -269,9 +266,6 @@ export default function TodayScreen() {
         .catch(() => { if (alive) setLedgerCount(null); });
       getRate()
         .then(value => { if (alive) setAllowanceRate(value); })
-        .catch(() => {});
-      readClockPosition(AsyncStorage)
-        .then(side => { if (alive) setClockSide(side); })
         .catch(() => {});
       return () => { alive = false; };
     }, [rescheduleNotifications, tomorrowKey])
@@ -812,7 +806,6 @@ export default function TodayScreen() {
         viewingToday={isViewingToday}
         completedCount={completedItems}
         totalCount={totalItems}
-        clockSide={clockSide}
         bottomInset={tabBarOffset}
         onComplete={(id) => {
           const locked = getLockedItemToast({ isViewingPast, isViewingFuture });

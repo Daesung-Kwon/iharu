@@ -527,11 +527,8 @@ describe('today dial wiring', () => {
     assert.equal(today.includes('expo-keep-awake'), false);
   });
 
-  it('settings exposes 시계 위치 without calling it 원판', () => {
+  it('settings does not call the dial 원판', () => {
     const profile = read('src/screens/ProfileScreen.tsx');
-    assert.ok(profile.includes('시계 위치'));
-    assert.ok(profile.includes('오른쪽 (기본)'));
-    assert.ok(profile.includes('왼쪽'));
     assert.equal(profile.includes('원판'), false);
   });
 
