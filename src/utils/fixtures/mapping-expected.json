@@ -1,0 +1,1309 @@
+{
+  "convention": {
+    "zero": "화면 맨 위(12시 방향), 항상 12:00",
+    "direction": "시계 방향",
+    "unit": "degree",
+    "range": "[0, 360)",
+    "sleep_start": "22:00",
+    "sleep_end": "07:00",
+    "sleep_folded_deg": 45.00,
+    "awake_deg": 315.00,
+    "iphone_awake_deg_per_hour": 21.00,
+    "iphone_sleep_deg_per_hour": 5.00,
+    "uniform_deg_per_hour": 15.00
+  },
+  "time_to_angle": [
+    {
+      "time": "00:00",
+      "region": "sleep",
+      "iphone_deg": 220.00,
+      "ipad_deg": 180.00,
+      "current_uniform_deg": 180.00
+    },
+    {
+      "time": "06:00",
+      "region": "sleep",
+      "iphone_deg": 250.00,
+      "ipad_deg": 270.00,
+      "current_uniform_deg": 270.00
+    },
+    {
+      "time": "07:00",
+      "region": "awake",
+      "iphone_deg": 255.00,
+      "ipad_deg": 285.00,
+      "current_uniform_deg": 285.00
+    },
+    {
+      "time": "07:30",
+      "region": "awake",
+      "iphone_deg": 265.50,
+      "ipad_deg": 292.50,
+      "current_uniform_deg": 292.50
+    },
+    {
+      "time": "09:00",
+      "region": "awake",
+      "iphone_deg": 297.00,
+      "ipad_deg": 315.00,
+      "current_uniform_deg": 315.00
+    },
+    {
+      "time": "10:00",
+      "region": "awake",
+      "iphone_deg": 318.00,
+      "ipad_deg": 330.00,
+      "current_uniform_deg": 330.00
+    },
+    {
+      "time": "10:30",
+      "region": "awake",
+      "iphone_deg": 328.50,
+      "ipad_deg": 337.50,
+      "current_uniform_deg": 337.50
+    },
+    {
+      "time": "11:10",
+      "region": "awake",
+      "iphone_deg": 342.50,
+      "ipad_deg": 347.50,
+      "current_uniform_deg": 347.50
+    },
+    {
+      "time": "12:00",
+      "region": "awake",
+      "iphone_deg": 0.00,
+      "ipad_deg": 0.00,
+      "current_uniform_deg": 0.00
+    },
+    {
+      "time": "13:30",
+      "region": "awake",
+      "iphone_deg": 31.50,
+      "ipad_deg": 22.50,
+      "current_uniform_deg": 22.50
+    },
+    {
+      "time": "17:30",
+      "region": "awake",
+      "iphone_deg": 115.50,
+      "ipad_deg": 82.50,
+      "current_uniform_deg": 82.50
+    },
+    {
+      "time": "18:00",
+      "region": "awake",
+      "iphone_deg": 126.00,
+      "ipad_deg": 90.00,
+      "current_uniform_deg": 90.00
+    },
+    {
+      "time": "20:30",
+      "region": "awake",
+      "iphone_deg": 178.50,
+      "ipad_deg": 127.50,
+      "current_uniform_deg": 127.50
+    },
+    {
+      "time": "21:59",
+      "region": "awake",
+      "iphone_deg": 209.65,
+      "ipad_deg": 149.75,
+      "current_uniform_deg": 149.75
+    },
+    {
+      "time": "22:00",
+      "region": "sleep",
+      "iphone_deg": 210.00,
+      "ipad_deg": 150.00,
+      "current_uniform_deg": 150.00
+    },
+    {
+      "time": "23:00",
+      "region": "sleep",
+      "iphone_deg": 215.00,
+      "ipad_deg": 165.00,
+      "current_uniform_deg": 165.00
+    },
+    {
+      "time": "02:30",
+      "region": "sleep",
+      "iphone_deg": 232.50,
+      "ipad_deg": 217.50,
+      "current_uniform_deg": 217.50
+    }
+  ],
+  "boundaries": {
+    "sleep_start": {
+      "time": "22:00",
+      "inclusive": true,
+      "iphone_deg": 210.00,
+      "ipad_deg": 150.00,
+      "current_uniform_deg": 150.00
+    },
+    "sleep_end": {
+      "time": "07:00",
+      "inclusive": false,
+      "iphone_deg": 255.00,
+      "ipad_deg": 285.00,
+      "current_uniform_deg": 285.00
+    },
+    "sleep_midpoint": {
+      "time": "02:30",
+      "iphone_deg": 232.50,
+      "ipad_deg": 217.50,
+      "current_uniform_deg": 217.50
+    }
+  },
+  "sun": [
+    {
+      "time": "11:10",
+      "region": "awake",
+      "iphone_deg": 342.50,
+      "iphone16_x_pt": 145.64,
+      "iphone16_y_pt": 172.71,
+      "uniform_deg": 347.50,
+      "before_iphone16_x_pt": 159.90,
+      "before_iphone16_y_pt": 168.89,
+      "ipad_deg": 347.50
+    },
+    {
+      "time": "13:30",
+      "region": "awake",
+      "iphone_deg": 31.50,
+      "iphone16_x_pt": 284.86,
+      "iphone16_y_pt": 189.80,
+      "uniform_deg": 22.50,
+      "before_iphone16_x_pt": 261.22,
+      "before_iphone16_y_pt": 177.75,
+      "ipad_deg": 22.50
+    },
+    {
+      "time": "20:30",
+      "region": "awake",
+      "iphone_deg": 178.50,
+      "iphone16_x_pt": 200.93,
+      "iphone16_y_pt": 503.06,
+      "uniform_deg": 127.50,
+      "before_iphone16_x_pt": 330.67,
+      "before_iphone16_y_pt": 436.95,
+      "ipad_deg": 127.50
+    },
+    {
+      "time": "02:30",
+      "region": "sleep",
+      "iphone_deg": 232.50,
+      "iphone16_x_pt": 62.33,
+      "iphone16_y_pt": 436.95,
+      "uniform_deg": 217.50,
+      "before_iphone16_x_pt": 93.55,
+      "before_iphone16_y_pt": 468.17,
+      "ipad_deg": 217.50
+    }
+  ],
+  "durations": [
+    {
+      "name": "깨어 있는 30분",
+      "start": "17:30",
+      "end": "18:00",
+      "iphone_start_deg": 115.50,
+      "iphone_end_deg": 126.00,
+      "iphone_span_deg": 10.50,
+      "ipad_start_deg": 82.50,
+      "ipad_end_deg": 90.00,
+      "ipad_span_deg": 7.50,
+      "current_uniform_span_deg": 7.50
+    },
+    {
+      "name": "깨어 있는 1시간",
+      "start": "09:00",
+      "end": "10:00",
+      "iphone_start_deg": 297.00,
+      "iphone_end_deg": 318.00,
+      "iphone_span_deg": 21.00,
+      "ipad_start_deg": 315.00,
+      "ipad_end_deg": 330.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    },
+    {
+      "name": "수면 중 30분",
+      "start": "02:30",
+      "end": "03:00",
+      "iphone_start_deg": 232.50,
+      "iphone_end_deg": 235.00,
+      "iphone_span_deg": 2.50,
+      "ipad_start_deg": 217.50,
+      "ipad_end_deg": 225.00,
+      "ipad_span_deg": 7.50,
+      "current_uniform_span_deg": 7.50
+    },
+    {
+      "name": "수면 중 1시간",
+      "start": "02:00",
+      "end": "03:00",
+      "iphone_start_deg": 230.00,
+      "iphone_end_deg": 235.00,
+      "iphone_span_deg": 5.00,
+      "ipad_start_deg": 210.00,
+      "ipad_end_deg": 225.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    },
+    {
+      "name": "수면 전체",
+      "start": "22:00",
+      "end": "07:00",
+      "iphone_start_deg": 210.00,
+      "iphone_end_deg": 255.00,
+      "iphone_span_deg": 45.00,
+      "ipad_start_deg": 150.00,
+      "ipad_end_deg": 285.00,
+      "ipad_span_deg": 135.00,
+      "current_uniform_span_deg": 135.00
+    },
+    {
+      "name": "경계를 넘는 30분",
+      "start": "21:50",
+      "end": "22:20",
+      "iphone_start_deg": 206.50,
+      "iphone_end_deg": 211.67,
+      "iphone_span_deg": 5.17,
+      "ipad_start_deg": 147.50,
+      "ipad_end_deg": 155.00,
+      "ipad_span_deg": 7.50,
+      "current_uniform_span_deg": 7.50
+    }
+  ],
+  "seed": [
+    {
+      "name": "수학 문제집",
+      "start": "09:00",
+      "end": "10:00",
+      "iphone_start_deg": 297.00,
+      "iphone_end_deg": 318.00,
+      "iphone_span_deg": 21.00,
+      "ipad_start_deg": 315.00,
+      "ipad_end_deg": 330.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    },
+    {
+      "name": "태권도",
+      "start": "10:30",
+      "end": "12:00",
+      "iphone_start_deg": 328.50,
+      "iphone_end_deg": 0.00,
+      "iphone_span_deg": 31.50,
+      "ipad_start_deg": 337.50,
+      "ipad_end_deg": 0.00,
+      "ipad_span_deg": 22.50,
+      "current_uniform_span_deg": 22.50
+    },
+    {
+      "name": "점심",
+      "start": "12:00",
+      "end": "13:00",
+      "iphone_start_deg": 0.00,
+      "iphone_end_deg": 21.00,
+      "iphone_span_deg": 21.00,
+      "ipad_start_deg": 0.00,
+      "ipad_end_deg": 15.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    },
+    {
+      "name": "독서",
+      "start": "14:00",
+      "end": "15:00",
+      "iphone_start_deg": 42.00,
+      "iphone_end_deg": 63.00,
+      "iphone_span_deg": 21.00,
+      "ipad_start_deg": 30.00,
+      "ipad_end_deg": 45.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    },
+    {
+      "name": "자유놀이",
+      "start": "16:00",
+      "end": "17:30",
+      "iphone_start_deg": 84.00,
+      "iphone_end_deg": 115.50,
+      "iphone_span_deg": 31.50,
+      "ipad_start_deg": 60.00,
+      "ipad_end_deg": 82.50,
+      "ipad_span_deg": 22.50,
+      "current_uniform_span_deg": 22.50
+    },
+    {
+      "name": "간식",
+      "start": "17:30",
+      "end": "18:00",
+      "iphone_start_deg": 115.50,
+      "iphone_end_deg": 126.00,
+      "iphone_span_deg": 10.50,
+      "ipad_start_deg": 82.50,
+      "ipad_end_deg": 90.00,
+      "ipad_span_deg": 7.50,
+      "current_uniform_span_deg": 7.50
+    },
+    {
+      "name": "저녁",
+      "start": "19:00",
+      "end": "20:00",
+      "iphone_start_deg": 147.00,
+      "iphone_end_deg": 168.00,
+      "iphone_span_deg": 21.00,
+      "ipad_start_deg": 105.00,
+      "ipad_end_deg": 120.00,
+      "ipad_span_deg": 15.00,
+      "current_uniform_span_deg": 15.00
+    }
+  ],
+  "tap_inverse": [
+    {
+      "input_deg": 0.00,
+      "normalized_deg": 0.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "12:00",
+        "minutes": 720.00
+      },
+      "iphone_geometric_inverse": "12:00",
+      "ipad": "12:00",
+      "current_uniform": "12:00"
+    },
+    {
+      "input_deg": 21.00,
+      "normalized_deg": 21.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "13:00",
+        "minutes": 780.00
+      },
+      "iphone_geometric_inverse": "13:00",
+      "ipad": "13:24",
+      "current_uniform": "13:24"
+    },
+    {
+      "input_deg": 126.00,
+      "normalized_deg": 126.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "18:00",
+        "minutes": 1080.00
+      },
+      "iphone_geometric_inverse": "18:00",
+      "ipad": "20:24",
+      "current_uniform": "20:24"
+    },
+    {
+      "input_deg": 209.65,
+      "normalized_deg": 209.65,
+      "iphone_tap": {
+        "type": "time",
+        "time": "21:59",
+        "minutes": 1319.00
+      },
+      "iphone_geometric_inverse": "21:59",
+      "ipad": "01:58:36",
+      "current_uniform": "01:58:36"
+    },
+    {
+      "input_deg": 210.00,
+      "normalized_deg": 210.00,
+      "iphone_tap": {
+        "type": "sleep",
+        "start": "22:00",
+        "end": "07:00",
+        "minutes": 540
+      },
+      "iphone_geometric_inverse": "22:00",
+      "ipad": "02:00",
+      "current_uniform": "02:00"
+    },
+    {
+      "input_deg": 232.50,
+      "normalized_deg": 232.50,
+      "iphone_tap": {
+        "type": "sleep",
+        "start": "22:00",
+        "end": "07:00",
+        "minutes": 540
+      },
+      "iphone_geometric_inverse": "02:30",
+      "ipad": "03:30",
+      "current_uniform": "03:30"
+    },
+    {
+      "input_deg": 250.00,
+      "normalized_deg": 250.00,
+      "iphone_tap": {
+        "type": "sleep",
+        "start": "22:00",
+        "end": "07:00",
+        "minutes": 540
+      },
+      "iphone_geometric_inverse": "06:00",
+      "ipad": "04:40",
+      "current_uniform": "04:40"
+    },
+    {
+      "input_deg": 254.75,
+      "normalized_deg": 254.75,
+      "iphone_tap": {
+        "type": "sleep",
+        "start": "22:00",
+        "end": "07:00",
+        "minutes": 540
+      },
+      "iphone_geometric_inverse": "06:57",
+      "ipad": "04:59",
+      "current_uniform": "04:59"
+    },
+    {
+      "input_deg": 255.00,
+      "normalized_deg": 255.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "07:00",
+        "minutes": 420.00
+      },
+      "iphone_geometric_inverse": "07:00",
+      "ipad": "05:00",
+      "current_uniform": "05:00"
+    },
+    {
+      "input_deg": 318.00,
+      "normalized_deg": 318.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "10:00",
+        "minutes": 600.00
+      },
+      "iphone_geometric_inverse": "10:00",
+      "ipad": "09:12",
+      "current_uniform": "09:12"
+    },
+    {
+      "input_deg": 342.50,
+      "normalized_deg": 342.50,
+      "iphone_tap": {
+        "type": "time",
+        "time": "11:10",
+        "minutes": 670.00
+      },
+      "iphone_geometric_inverse": "11:10",
+      "ipad": "10:50",
+      "current_uniform": "10:50"
+    },
+    {
+      "input_deg": 360.00,
+      "normalized_deg": 0.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "12:00",
+        "minutes": 720.00
+      },
+      "iphone_geometric_inverse": "12:00",
+      "ipad": "12:00",
+      "current_uniform": "12:00"
+    },
+    {
+      "input_deg": -15.00,
+      "normalized_deg": 345.00,
+      "iphone_tap": {
+        "type": "time",
+        "time": "11:17:09",
+        "minutes": 677.14
+      },
+      "iphone_geometric_inverse": "11:17:09",
+      "ipad": "11:00",
+      "current_uniform": "11:00"
+    }
+  ],
+  "variants": [
+    {
+      "device": "iphone",
+      "sleep": "22:00~07:00",
+      "sleep_minutes": 540,
+      "awake_minutes": 900,
+      "folded": true,
+      "awake_deg_per_hour": 21.00,
+      "sleep_start_deg": 210.00,
+      "sleep_end_deg": 255.00,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 9시간"
+    },
+    {
+      "device": "iphone",
+      "sleep": "21:00~06:30",
+      "sleep_minutes": 570,
+      "awake_minutes": 870,
+      "folded": true,
+      "awake_deg_per_hour": 21.72,
+      "sleep_start_deg": 195.52,
+      "sleep_end_deg": 240.52,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 9시간 30분"
+    },
+    {
+      "device": "iphone",
+      "sleep": "01:00~10:00",
+      "sleep_minutes": 540,
+      "awake_minutes": 900,
+      "folded": true,
+      "awake_deg_per_hour": 21.00,
+      "sleep_start_deg": 273.00,
+      "sleep_end_deg": 318.00,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 9시간"
+    },
+    {
+      "device": "iphone",
+      "sleep": "10:00~20:00",
+      "sleep_minutes": 600,
+      "awake_minutes": 840,
+      "folded": true,
+      "awake_deg_per_hour": 22.50,
+      "sleep_start_deg": 351.00,
+      "sleep_end_deg": 36.00,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 10시간"
+    },
+    {
+      "device": "iphone",
+      "sleep": "22:00~01:01",
+      "sleep_minutes": 181,
+      "awake_minutes": 1259,
+      "folded": true,
+      "awake_deg_per_hour": 15.01,
+      "sleep_start_deg": 150.12,
+      "sleep_end_deg": 195.12,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 3시간 1분"
+    },
+    {
+      "device": "iphone",
+      "sleep": "22:00~01:00",
+      "sleep_minutes": 180,
+      "awake_minutes": 1260,
+      "folded": false,
+      "awake_deg_per_hour": 15.00,
+      "sleep_start_deg": 150.00,
+      "sleep_end_deg": 195.00,
+      "sleep_span_deg": 45.00,
+      "sleep_label": "잠 3시간"
+    },
+    {
+      "device": "iphone",
+      "sleep": "22:00~00:00",
+      "sleep_minutes": 120,
+      "awake_minutes": 1320,
+      "folded": false,
+      "awake_deg_per_hour": 15.00,
+      "sleep_start_deg": 150.00,
+      "sleep_end_deg": 180.00,
+      "sleep_span_deg": 30.00,
+      "sleep_label": "잠 2시간"
+    },
+    {
+      "device": "iphone",
+      "sleep": "없음",
+      "sleep_minutes": 0,
+      "awake_minutes": 1440,
+      "folded": false,
+      "awake_deg_per_hour": 15.00,
+      "sleep_start_deg": null,
+      "sleep_end_deg": null,
+      "sleep_span_deg": 0.00,
+      "sleep_label": null
+    },
+    {
+      "device": "iphone",
+      "sleep": "07:00~07:00",
+      "sleep_minutes": 0,
+      "awake_minutes": 1440,
+      "folded": false,
+      "awake_deg_per_hour": 15.00,
+      "sleep_start_deg": null,
+      "sleep_end_deg": null,
+      "sleep_span_deg": 0.00,
+      "sleep_label": null
+    },
+    {
+      "device": "ipad",
+      "sleep": "22:00~07:00",
+      "sleep_minutes": 540,
+      "awake_minutes": 900,
+      "folded": false,
+      "awake_deg_per_hour": 15.00,
+      "sleep_start_deg": 150.00,
+      "sleep_end_deg": 285.00,
+      "sleep_span_deg": 135.00,
+      "sleep_label": "잠 9시간"
+    }
+  ],
+  "fsd_decisions": {
+    "decision": "결정됨 (FSD 2026-12-31)",
+    "form_factor_cases": [
+      {
+        "name": "iPhone SE",
+        "platform": "ios",
+        "screen_width": 375,
+        "screen_height": 667,
+        "window_width": 375,
+        "window_height": 667,
+        "screen_short_side": 375,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "iPhone 16",
+        "platform": "ios",
+        "screen_width": 393,
+        "screen_height": 852,
+        "window_width": 393,
+        "window_height": 852,
+        "screen_short_side": 393,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "iPhone 16 Pro Max",
+        "platform": "ios",
+        "screen_width": 440,
+        "screen_height": 956,
+        "window_width": 440,
+        "window_height": 956,
+        "screen_short_side": 440,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "Android 폰",
+        "platform": "android",
+        "screen_width": 412,
+        "screen_height": 915,
+        "window_width": 412,
+        "window_height": 915,
+        "screen_short_side": 412,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "모바일 웹",
+        "platform": "web",
+        "screen_width": 390,
+        "screen_height": 844,
+        "window_width": 390,
+        "window_height": 844,
+        "screen_short_side": 390,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "iPad 11",
+        "platform": "ios",
+        "screen_width": 834,
+        "screen_height": 1210,
+        "window_width": 834,
+        "window_height": 1210,
+        "screen_short_side": 834,
+        "is_pad": true,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "iPad 분할 보기",
+        "platform": "ios",
+        "screen_width": 834,
+        "screen_height": 1210,
+        "window_width": 320,
+        "window_height": 1210,
+        "screen_short_side": 834,
+        "is_pad": true,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "iPhone 16 가로",
+        "platform": "ios",
+        "screen_width": 852,
+        "screen_height": 393,
+        "window_width": 852,
+        "window_height": 393,
+        "screen_short_side": 393,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "Android 태블릿 분할 보기",
+        "platform": "android",
+        "screen_width": 800,
+        "screen_height": 1280,
+        "window_width": 320,
+        "window_height": 1280,
+        "screen_short_side": 800,
+        "is_pad": false,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "모바일 웹의 iPad 분할 보기",
+        "platform": "web",
+        "screen_width": 834,
+        "screen_height": 1210,
+        "window_width": 320,
+        "window_height": 1210,
+        "screen_short_side": 834,
+        "is_pad": false,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "데스크톱 웹 좁은 창",
+        "platform": "web",
+        "screen_width": 1440,
+        "screen_height": 900,
+        "window_width": 390,
+        "window_height": 844,
+        "screen_short_side": 900,
+        "is_pad": false,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "경계 599",
+        "platform": "web",
+        "screen_width": 599,
+        "screen_height": 800,
+        "window_width": 599,
+        "window_height": 800,
+        "screen_short_side": 599,
+        "is_pad": false,
+        "form_factor": "phone",
+        "folded": true,
+        "sleep_span_deg": 45.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "경계 600",
+        "platform": "web",
+        "screen_width": 600,
+        "screen_height": 800,
+        "window_width": 600,
+        "window_height": 800,
+        "screen_short_side": 600,
+        "is_pad": false,
+        "form_factor": "tablet",
+        "folded": false,
+        "sleep_span_deg": 135.00,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      }
+    ],
+    "sleep_selection_cases": [
+      {
+        "name": "기본 수면 있음",
+        "default_sleep": {
+          "id": "default",
+          "start": "22:00",
+          "end": "07:00",
+          "kind": "sleep"
+        },
+        "blocks": [
+          {
+            "id": "night",
+            "start": "20:00",
+            "end": "07:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "nap",
+            "start": "14:00",
+            "end": "15:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": "default",
+        "selection_source": "default",
+        "selected_minutes": 540,
+        "folded": true,
+        "sleep_start_deg": 210.00,
+        "sleep_end_deg": 255.00,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "sleep",
+          "start": "22:00",
+          "end": "07:00",
+          "minutes": 540,
+          "id": "default",
+          "flow": "same_as_other_segments"
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "기본 없음 + 자정 넘는 수면",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "early",
+            "start": "21:00",
+            "end": "02:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "late",
+            "start": "23:00",
+            "end": "08:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "nap",
+            "start": "12:00",
+            "end": "21:30",
+            "kind": "sleep"
+          },
+          {
+            "id": "activity",
+            "start": "20:00",
+            "end": "10:00",
+            "kind": "activity"
+          }
+        ],
+        "selected_id": "late",
+        "selection_source": "fallback",
+        "selected_minutes": 540,
+        "folded": true,
+        "sleep_start_deg": 231.00,
+        "sleep_end_deg": 276.00,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "sleep",
+          "start": "23:00",
+          "end": "08:00",
+          "minutes": 540,
+          "id": "late",
+          "flow": "same_as_other_segments"
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "동률: 시작이 이른 수면",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "a",
+            "start": "23:00",
+            "end": "07:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "z",
+            "start": "22:00",
+            "end": "06:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": "z",
+        "selection_source": "fallback",
+        "selected_minutes": 480,
+        "folded": true,
+        "sleep_start_deg": 196.88,
+        "sleep_end_deg": 241.88,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "sleep",
+          "start": "22:00",
+          "end": "06:00",
+          "minutes": 480,
+          "id": "z",
+          "flow": "same_as_other_segments"
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "자정 넘는 수면 없음",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "nap1",
+            "start": "13:00",
+            "end": "17:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "nap2",
+            "start": "08:00",
+            "end": "12:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": null,
+        "selection_source": "none",
+        "selected_minutes": 0,
+        "folded": false,
+        "sleep_start_deg": null,
+        "sleep_end_deg": null,
+        "sleep_span_deg": 0.00,
+        "sleep_start_tap": null,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "기본 수면이 짧음: 다른 수면으로 대체하지 않음",
+        "default_sleep": {
+          "id": "default",
+          "start": "22:00",
+          "end": "01:00",
+          "kind": "sleep"
+        },
+        "blocks": [
+          {
+            "id": "night",
+            "start": "21:00",
+            "end": "07:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": "default",
+        "selection_source": "default",
+        "selected_minutes": 180,
+        "folded": false,
+        "sleep_start_deg": 150.00,
+        "sleep_end_deg": 195.00,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "time",
+          "time": "22:00",
+          "minutes": 1320.00
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "자정에 시작하거나 끝나는 수면",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "end_midnight",
+            "start": "20:00",
+            "end": "00:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "start_midnight",
+            "start": "00:00",
+            "end": "07:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": null,
+        "selection_source": "none",
+        "selected_minutes": 0,
+        "folded": false,
+        "sleep_start_deg": null,
+        "sleep_end_deg": null,
+        "sleep_span_deg": 0.00,
+        "sleep_start_tap": null,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "폴백으로 고른 수면도 180분 이하",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "short",
+            "start": "23:00",
+            "end": "02:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": "short",
+        "selection_source": "fallback",
+        "selected_minutes": 180,
+        "folded": false,
+        "sleep_start_deg": 165.00,
+        "sleep_end_deg": 210.00,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "time",
+          "time": "23:00",
+          "minutes": 1380.00
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "name": "시작과 길이가 모두 같은 동률",
+        "default_sleep": null,
+        "blocks": [
+          {
+            "id": "b",
+            "start": "22:00",
+            "end": "07:00",
+            "kind": "sleep"
+          },
+          {
+            "id": "a",
+            "start": "22:00",
+            "end": "07:00",
+            "kind": "sleep"
+          }
+        ],
+        "selected_id": "a",
+        "selection_source": "fallback",
+        "selected_minutes": 540,
+        "folded": true,
+        "sleep_start_deg": 210.00,
+        "sleep_end_deg": 255.00,
+        "sleep_span_deg": 45.00,
+        "sleep_start_tap": {
+          "type": "sleep",
+          "start": "22:00",
+          "end": "07:00",
+          "minutes": 540,
+          "id": "a",
+          "flow": "same_as_other_segments"
+        },
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      }
+    ],
+    "sleep_threshold_cases": [
+      {
+        "sleep_minutes": 179,
+        "start": "22:00",
+        "end": "00:59",
+        "uniform_sleep_deg": 44.75,
+        "folded": false,
+        "phone_sleep_deg": 44.75,
+        "phone_awake_30min_deg": 7.50,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "sleep_minutes": 180,
+        "start": "22:00",
+        "end": "01:00",
+        "uniform_sleep_deg": 45.00,
+        "folded": false,
+        "phone_sleep_deg": 45.00,
+        "phone_awake_30min_deg": 7.50,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      },
+      {
+        "sleep_minutes": 181,
+        "start": "22:00",
+        "end": "01:01",
+        "uniform_sleep_deg": 45.25,
+        "folded": true,
+        "phone_sleep_deg": 45.00,
+        "phone_awake_30min_deg": 7.51,
+        "verification": {
+          "time_roundtrip_max_error_min": 0.00,
+          "angle_roundtrip_max_error_deg": 0.00
+        }
+      }
+    ]
+  },
+  "verification": {
+    "method": "fractions.Fraction",
+    "original_preview_compared": true,
+    "original_preview_max_error_deg": 0.00,
+    "cases": [
+      {
+        "sleep": "22:00~07:00",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "22:00~07:00",
+        "device": "ipad",
+        "folded": false,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "21:00~06:30",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "01:00~10:00",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "10:00~20:00",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "23:59~00:00",
+        "device": "iphone",
+        "folded": false,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "22:00~01:00",
+        "device": "iphone",
+        "folded": false,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "22:00~01:01",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "07:00~06:59",
+        "device": "iphone",
+        "folded": true,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "07:00~07:00",
+        "device": "iphone",
+        "folded": false,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      },
+      {
+        "sleep": "없음",
+        "device": "iphone",
+        "folded": false,
+        "samples": 1464,
+        "time_to_angle_to_time_max_error_min": 0.00,
+        "angle_to_time_to_angle_max_error_deg": 0.00,
+        "full_day_span_deg": 360.00
+      }
+    ]
+  }
+}
