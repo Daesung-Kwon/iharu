@@ -3,15 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   hideNextLineForTomorrowCard,
+  phoneTodayTabBarOffset,
   tomorrowCardFirstScreen,
 } from '../utils/todayArch';
-
-function tabBarOffset(width: number, height: number): number {
-  const small = Math.max(width, height) < 700;
-  const bar = small ? 60 : 68;
-  const safeBottom = small ? 0 : 34;
-  return bar + safeBottom;
-}
 
 describe('tomorrow card stays above the tab bar', () => {
   for (const [width, height] of [[375, 667], [393, 852], [440, 956]] as const) {
@@ -26,7 +20,7 @@ describe('tomorrow card stays above the tab bar', () => {
           assert.ok(board.includes('<TomorrowPrepCard'), `${width} board mounts card`);
           assert.ok(board.includes('paddingBottom: bottomInset + 16') || board.includes('phoneOverviewScrollBottomInset(bottomInset)'), `${width} board clears tab bar`);
           assert.equal(screen.includes('false &&'), false, `${width} dead pill markup removed`);
-          const offset = tabBarOffset(width, height);
+          const offset = phoneTodayTabBarOffset(width, height);
           const hideNextLine = hideNextLineForTomorrowCard({
             emphasized: state === 'done',
             view: view === 'zoomed' ? 'zoom' : 'overview',
@@ -40,6 +34,7 @@ describe('tomorrow card stays above the tab bar', () => {
             view: view === 'zoomed' ? 'zoom' : 'overview',
             emphasized: state === 'done',
             hideNextLine,
+            allDone: state === 'done',
           });
           if (state === 'done') {
             assert.equal(layout.fullyVisible, true, `${width} ${view} emphasized card ${layout.cardBottom} tab ${layout.tabTop}`);

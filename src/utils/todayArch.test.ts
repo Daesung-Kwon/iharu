@@ -10,10 +10,13 @@ import {
   archLayoutInsideScreen,
   archRectGap,
   hideNextLineForTomorrowCard,
+  hideOverviewStageForTomorrowCard,
   layoutTodayArch,
+  phoneTodayTabBarOffset,
   tomorrowCardEmphasized,
   tomorrowCardFirstScreen,
 } from './todayArch';
+import { overviewClockSize, phoneClockViewSize } from './todayDial';
 import type { DialItem } from './todayDial';
 
 const DAY: DialItem[] = [
@@ -107,11 +110,19 @@ describe('today arch v2 geometry', () => {
 
   it('keeps the emphasized tomorrow card on the first screen, including SE 24h', () => {
     const devices = [
-      { width: 375, height: 667, tab: 60 },
-      { width: 393, height: 852, tab: 102 },
-      { width: 430, height: 932, tab: 102 },
+      { width: 375, height: 667 },
+      { width: 393, height: 852 },
+      { width: 430, height: 932 },
     ];
     for (const device of devices) {
+      const tab = phoneTodayTabBarOffset(device.width, device.height);
+      const clock = overviewClockSize('phone', device.width, device.height);
+      const dialView = phoneClockViewSize(clock, device.width);
+      assert.ok(dialView >= clock, `${device.width} dial view`);
+      if (device.width === 375) {
+        assert.equal(tab, 68);
+        assert.equal(dialView, 375);
+      }
       for (const view of ['zoom', 'overview'] as const) {
         const hideNextLine = hideNextLineForTomorrowCard({
           emphasized: true,
@@ -122,16 +133,22 @@ describe('today arch v2 geometry', () => {
         const layout = tomorrowCardFirstScreen({
           width: device.width,
           height: device.height,
-          tabBarOffset: device.tab,
+          tabBarOffset: tab,
           view,
           emphasized: true,
           hideNextLine,
+          allDone: true,
         });
-        assert.equal(layout.fullyVisible, true, `${device.width} ${view} card ${layout.cardBottom} tab ${layout.tabTop}`);
+        assert.equal(
+          layout.fullyVisible,
+          true,
+          `${device.width} ${view} card ${layout.cardBottom} tab ${layout.tabTop} dial ${dialView}`,
+        );
       }
     }
     assert.equal(tomorrowCardEmphasized({ now: new Date('2026-12-25T20:30:00'), items: DAY }), true);
     assert.equal(hideNextLineForTomorrowCard({ emphasized: true, view: 'overview', width: 375, height: 667 }), true);
+    assert.equal(hideOverviewStageForTomorrowCard({ emphasized: true, allDone: true, width: 375, height: 667 }), true);
   });
 
   it('keeps three consecutive SE 30-minute labels on screen without overlap', () => {
@@ -170,5 +187,34 @@ describe('today arch v2 geometry', () => {
         );
       }
     }
+  });
+
+  it('uses even hour labels on SE at 10:40 with three 30-minute activities', () => {
+    const shorts: DialItem[] = [
+      { id: 'math', name: '수학', startMin: 10 * 60, endMin: 10 * 60 + 30, status: 'planned', category: 'study' },
+      { id: 'read', name: '독서', startMin: 10 * 60 + 30, endMin: 11 * 60, status: 'planned', category: 'reading' },
+      { id: 'snack', name: '간식', startMin: 11 * 60, endMin: 11 * 60 + 30, status: 'planned', category: 'snack' },
+    ];
+    const layout = layoutTodayArch({
+      width: 375,
+      items: shorts,
+      centerMin: 10 * 60 + 40,
+      nowMin: 10 * 60 + 40,
+      viewingToday: true,
+    });
+    assert.equal(layout.evenHoursOnly, true);
+    const shown = layout.hours.filter(hour => hour.box).map(hour => hour.text);
+    assert.equal(shown.includes('9시'), false);
+    assert.equal(shown.includes('13시'), false);
+    assert.ok(shown.includes('10시'));
+    assert.ok(shown.includes('12시'));
+    const baseline = layoutTodayArch({
+      width: 375,
+      items: DAY,
+      centerMin: 11 * 60 + 10,
+      nowMin: 11 * 60 + 10,
+      viewingToday: true,
+    });
+    assert.equal(baseline.evenHoursOnly, layout.evenHoursOnly);
   });
 });

@@ -4,6 +4,7 @@
  */
 
 import { categoryColor } from '../constants/designTokens';
+import { overviewClockSize, phoneClockViewSize } from './todayDial';
 import {
   MINUTES_PER_DAY,
   SLEEP_END_MIN,
@@ -535,10 +536,10 @@ export function layoutTodayArch(input: {
   ];
   if (sun) occupied.push(boxOf(sun.x, sun.y, sun.size, sun.size));
 
-  let hours = layoutHours(geo, centerMin, false, [...occupied]);
-  const gap = minLabelGap(hours);
+  const geometryHours = layoutHours(geo, centerMin, false, []);
+  const gap = minLabelGap(geometryHours);
   const evenHoursOnly = gap != null && gap < ARCH_HOUR_MIN_GAP;
-  if (evenHoursOnly) hours = layoutHours(geo, centerMin, true, [...occupied]);
+  let hours = layoutHours(geo, centerMin, evenHoursOnly, [...occupied]);
   for (const hour of hours) {
     if (hour.box) occupied.push(hour.box);
   }
@@ -751,7 +752,25 @@ export function hideNextLineForTomorrowCard(input: {
   width: number;
   height: number;
 }): boolean {
-  return input.emphasized && input.view === 'overview' && input.height <= 700;
+  return input.emphasized && input.view === 'overview';
+}
+
+export function hideOverviewStageForTomorrowCard(input: {
+  emphasized: boolean;
+  allDone: boolean;
+  width: number;
+  height: number;
+}): boolean {
+  if (input.allDone) return true;
+  return input.emphasized && Math.max(input.width, input.height) < 700;
+}
+
+export function phoneTodayTabBarOffset(width: number, height: number): number {
+  const small = Math.max(width, height) < 700;
+  const bar = small ? 60 : 68;
+  const safeBottom = small ? 0 : 34;
+  const floor = safeBottom === 0 ? 8 : Math.max(safeBottom, 10);
+  return bar + floor;
 }
 
 export function tomorrowCardFirstScreen(input: {
@@ -761,9 +780,11 @@ export function tomorrowCardFirstScreen(input: {
   view: 'zoom' | 'overview';
   emphasized: boolean;
   hideNextLine: boolean;
+  allDone?: boolean;
   archHeight?: number;
 }): { cardTop: number; cardBottom: number; tabTop: number; fullyVisible: boolean } {
-  const safeTop = Math.max(input.width, input.height) < 700 ? 20 : 59;
+  const small = Math.max(input.width, input.height) < 700;
+  const safeTop = small ? 20 : 59;
   const header = 78;
   const tabTop = input.height - input.tabBarOffset;
   let y = safeTop + header;
@@ -778,12 +799,22 @@ export function tomorrowCardFirstScreen(input: {
     y += 12;
     y += 148;
   } else {
-    const clock = 320;
-    y += 8 + clock;
-    y += 8;
-    y += input.hideNextLine ? 72 : 100;
+    const clock = overviewClockSize('phone', input.width, input.height);
+    const view = phoneClockViewSize(clock, input.width);
+    y += (input.emphasized && small ? 4 : 8) + view;
+    const hideStage = hideOverviewStageForTomorrowCard({
+      emphasized: input.emphasized,
+      allDone: Boolean(input.allDone),
+      width: input.width,
+      height: input.height,
+    });
+    if (!hideStage) {
+      y += 12;
+      y += input.hideNextLine ? 72 : 100;
+    }
+    y += hideStage ? 8 : 12;
   }
-  y += 12;
+  if (input.view === 'zoom') y += 12;
   const cardTop = y;
   const cardBottom = cardTop + TOMORROW_CARD_HEIGHT;
   return {

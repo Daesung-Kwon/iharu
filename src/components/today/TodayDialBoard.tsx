@@ -42,6 +42,7 @@ import TodayArchDial from './TodayArchDial';
 import TomorrowPrepCard from './TomorrowPrepCard';
 import {
   hideNextLineForTomorrowCard,
+  hideOverviewStageForTomorrowCard,
   tomorrowCardEmphasized,
 } from '../../utils/todayArch';
 import { REWARD_COPY } from '../../utils/tomorrowPlan';
@@ -203,7 +204,14 @@ export default function TodayDialBoard({
   );
 
   const allDone = dialItems.length > 0 && dialItems.every(item => item.status === 'completed');
-  const stage = (compact = false, slim = false, card = false) => (
+  const stage = (compact = false, slim = false, card = false) => {
+    if (slim && hideOverviewStageForTomorrowCard({
+      emphasized: emphasizeTomorrow,
+      allDone,
+      width,
+      height: height + bottomInset,
+    })) return null;
+    return (
     <TodayFocusStage
       slot={slot}
       kind={kind}
@@ -226,7 +234,8 @@ export default function TodayDialBoard({
       onEdit={() => focusedItem && onEdit(focusedItem.id)}
       onFill={() => onAdd(slot.startMin)}
     />
-  );
+    );
+  };
 
   const phoneCenter = () => {
     const nowSlot = slotAtMinute(dialItems, nowMin);
@@ -466,7 +475,11 @@ export default function TodayDialBoard({
         <ScrollView
           ref={stackRef}
           style={styles.phoneScroll}
-          contentContainerStyle={[styles.stack, { paddingTop: 8, paddingBottom: phoneOverviewScrollBottomInset(bottomInset) }]}
+          contentContainerStyle={[
+            styles.stack,
+            emphasizeTomorrow && Math.max(width, height + bottomInset) < 700 ? styles.stackTight : null,
+            { paddingTop: emphasizeTomorrow && Math.max(width, height + bottomInset) < 700 ? 4 : 8, paddingBottom: phoneOverviewScrollBottomInset(bottomInset) },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           {clock}
