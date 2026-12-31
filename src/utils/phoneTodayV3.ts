@@ -550,6 +550,52 @@ function boxHitsCircle(box: PhoneMarkBox, cx: number, cy: number, radius: number
   return Math.hypot(nearestX - cx, nearestY - cy) < radius;
 }
 
+function segmentHitsBox(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  box: PhoneMarkBox,
+): boolean {
+  const steps = 32;
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = x1 + (x2 - x1) * t;
+    const y = y1 + (y2 - y1) * t;
+    if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) return true;
+  }
+  return false;
+}
+
+function leaderCrossesOtherSlice(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  cx: number,
+  cy: number,
+  ri: number,
+  ro: number,
+  items: readonly DialItem[],
+  sourceId: string,
+  mapping: ReturnType<typeof phoneSleepMapping>,
+): boolean {
+  for (let i = 1; i <= 32; i += 1) {
+    const t = i / 32;
+    const x = x1 + (x2 - x1) * t;
+    const y = y1 + (y2 - y1) * t;
+    const radius = Math.hypot(x - cx, y - cy);
+    if (radius >= ro - 0.25 || radius <= ri) continue;
+    const angle = pointAngle(x, y, cx, cy);
+    for (const item of items) {
+      if (item.id === sourceId) continue;
+      const span = mapping.span(item.startMin, item.endMin);
+      if (inClockwiseSpan(angle, span.start, span.end)) return true;
+    }
+  }
+  return false;
+}
+
 export function phoneDialChrome(width: number, nowMin: number) {
   const frame = phoneDialFrame(width);
   const mapping = phoneSleepMapping();
@@ -596,26 +642,65 @@ export function layoutPhoneDayCallouts(
     const clockwise = [0, 12, 22, 32, 42, 52];
     const counter = [-12, -22, -32];
     let chosen: PhoneMarkBox | null = null;
-    const fits = (box: PhoneMarkBox) => {
+    const leaderFor = (box: PhoneMarkBox) => {
+      const end = nearestBoxEdge(box, anchor.x, anchor.y);
+      return { x1: anchor.x, y1: anchor.y, x2: end.x, y2: end.y };
+    };
+    const leaderLength = (box: PhoneMarkBox) => {
+      const leader = leaderFor(box);
+      return Math.hypot(leader.x2 - leader.x1, leader.y2 - leader.y1);
+    };
+    const leaderClear = (box: PhoneMarkBox) => {
+      const leader = leaderFor(box);
+      if (segmentHitsBox(leader.x1, leader.y1, leader.x2, leader.y2, sunBox)) return false;
+      if (labels.some(label => segmentHitsBox(leader.x1, leader.y1, leader.x2, leader.y2, label.box))) return false;
+      if (leaderCrossesOtherSlice(
+        leader.x1,
+        leader.y1,
+        leader.x2,
+        leader.y2,
+        frame.cx,
+        frame.cy,
+        frame.metrics.ri,
+        frame.metrics.ro,
+        items,
+        item.id,
+        mapping,
+      )) return false;
+      return true;
+    };
+    const fits = (box: PhoneMarkBox, clearance: number, shortLeader: boolean) => {
       const screenX = dialLeft + box.x;
       if (screenX < 8 || screenX + box.w > width - 8) return false;
       if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ro + 2)) return false;
-      if (boxGap(box, sunBox) < 8) return false;
-      if (labels.some(label => boxGap(box, label.box) < 8)) return false;
+      if (boxGap(box, sunBox) < clearance) return false;
+      if (labels.some(label => boxGap(box, label.box) < clearance)) return false;
+      if (shortLeader && leaderLength(box) > 24) return false;
+      if (!leaderClear(box)) return false;
       return true;
     };
     const outward = polar(frame.cx, frame.cy, frame.metrics.ro + 10 + boxH / 2, mid);
     const outwardBox = { x: outward.x - boxW / 2, y: outward.y - boxH / 2, w: boxW, h: boxH };
-    if (boxGap(outwardBox, sunBox) < 8) {
-      const label = labels.find(item => item.hour === 12)?.box;
+    const sunBlocksOutward = boxGap(outwardBox, sunBox) < 8;
+    const nearNoon = mid >= 300 || mid <= 40;
+    const shortLeader = shortFocus && sunBlocksOutward && nearNoon;
+    if (sunBlocksOutward && nearNoon) {
       const beside = {
         x: sunBox.x + sunBox.w + 8,
         y: 6,
         w: boxW,
         h: boxH,
       };
-      if (label && boxGap(beside, label) < 8) beside.x = label.x + label.w + 8;
-      if (fits(beside)) chosen = beside;
+      if (fits(beside, 8, shortLeader)) chosen = beside;
+      if (!chosen) {
+        for (let y = 6; y <= 16; y += 1) {
+          const closer = { ...beside, y };
+          if (fits(closer, 8, shortLeader)) {
+            chosen = closer;
+            break;
+          }
+        }
+      }
     }
     for (const shifts of [clockwise, counter]) {
       if (chosen) break;
@@ -628,13 +713,24 @@ export function layoutPhoneDayCallouts(
             w: boxW,
             h: boxH,
           };
-          if (!fits(box)) continue;
+          if (!fits(box, 8, shortLeader)) continue;
           chosen = box;
           break;
         }
         if (chosen) break;
       }
       if (chosen) break;
+    }
+    if (!chosen && width <= 375 && sunBlocksOutward && nearNoon) {
+      const noon = labels.find(label => label.hour === 12)?.box;
+      const between = {
+        x: sunBox.x + sunBox.w + 6,
+        y: 6,
+        w: boxW,
+        h: boxH,
+      };
+      if (noon && boxGap(between, noon) < 6) between.x = noon.x - 6 - boxW;
+      if (between.x >= sunBox.x + sunBox.w + 6 && fits(between, 6, true)) chosen = between;
     }
     if (!chosen) {
       const point = polar(frame.cx, frame.cy, frame.metrics.ro + 36 + boxH / 2, mid + 28);

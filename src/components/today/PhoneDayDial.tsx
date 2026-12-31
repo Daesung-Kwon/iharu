@@ -219,7 +219,7 @@ export default function PhoneDayDial({
               )}
               fill="none"
               stroke="#0F1419"
-              strokeWidth={2}
+              strokeWidth={2.5}
               strokeDasharray="4 3"
               strokeLinejoin="round"
             />

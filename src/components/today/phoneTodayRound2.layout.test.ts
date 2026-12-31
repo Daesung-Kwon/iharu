@@ -66,8 +66,9 @@ describe('phone Today round 2 layout', () => {
       for (const callout of callouts) {
         const gap = phoneCalloutClearance(item.width, callout, item.now);
         assert.equal(gap.center, true, `${item.width} ${callout.name} covers center`);
-        assert.ok(gap.sun >= 8, `${item.width} ${callout.name} sun ${gap.sun}`);
-        assert.ok(gap.label >= 8, `${item.width} ${callout.name} label ${gap.label}`);
+        const minGap = item.width <= 375 ? 6 : 8;
+        assert.ok(gap.sun >= minGap, `${item.width} ${callout.name} sun ${gap.sun}`);
+        assert.ok(gap.label >= minGap, `${item.width} ${callout.name} label ${gap.label}`);
         assert.ok(gap.edge >= 8, `${item.width} ${callout.name} edge ${gap.edge}`);
         assert.ok(callout.box.w <= 88.5, `${callout.name} width ${callout.box.w}`);
       }
