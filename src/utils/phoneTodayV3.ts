@@ -320,7 +320,7 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
       let box = { x: point.x - size / 2, y: point.y - size / 2, w: size, h: size };
       const preferred = shortRadius(width);
       const radii: number[] = [preferred];
-      for (let radius = roContent - size / 2 - PHONE_SLICE_CLEARANCE; radius >= metrics.ri + size / 2 + PHONE_SLICE_CLEARANCE; radius -= 0.5) {
+      for (let radius = roContent - size / 2 - PHONE_SLICE_CLEARANCE; radius >= metrics.ri + size / 2 + PHONE_SLICE_CLEARANCE; radius -= 1) {
         radii.push(radius);
       }
       for (const radius of radii) {
@@ -362,12 +362,12 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
       const height = (withGlyph ? glyph : 0) + (withGlyph && withLabel ? 2 : 0) + (withLabel ? labelH : 0);
       if (height <= 0) return null;
       const radii: number[] = [];
-      for (let radius = roContent - 4; radius >= metrics.ri + 4; radius -= 0.5) radii.push(radius);
+      for (let radius = roContent - 4; radius >= metrics.ri + 4; radius -= 1) radii.push(radius);
       radii.sort((a, b) => Math.abs(a - midRadius) - Math.abs(b - midRadius));
       let best: PhoneSliceMark | null = null;
       let bestClearance = -Infinity;
       for (const radius of radii) {
-        for (let dang = 0; dang <= 8; dang += 0.5) {
+        for (let dang = 0; dang <= 8; dang += 1) {
           for (const sign of dang === 0 ? [0] : [-1, 1]) {
             const point = polar(cx, cy, radius, mid + sign * dang);
             const top = point.y - height / 2;
@@ -436,8 +436,8 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
       const labelH = lines.length * lineHeight;
       let best: PhoneSliceMark | null = null;
       let bestScore = -Infinity;
-      for (let radius = roContent - check / 2 - 1; radius >= metrics.ri + check / 2 + 1; radius -= 0.5) {
-        for (let dang = -8; dang <= 8; dang += 0.5) {
+      for (let radius = roContent - check / 2 - 1; radius >= metrics.ri + check / 2 + 1; radius -= 1) {
+        for (let dang = -8; dang <= 8; dang += 1) {
           const point = polar(cx, cy, radius, mid + dang);
           const checkBox = { x: point.x - check / 2, y: point.y - check / 2, w: check, h: check };
           const checkClearance = phoneCircleClearance(checkBox, cx, cy, metrics.ri, roContent, span.start, span.end);

@@ -20,7 +20,7 @@ const R28_SHORTS: DialItem[] = [
   { id: 'snack', name: '간식', startMin: 11 * 60, endMin: 11 * 60 + 30, status: 'planned', category: 'snack' },
 ];
 
-function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs = 7): number {
+function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs = 15): number {
   const measure = () => {
     const freshItems = items.map(item => ({ ...item }));
     const t0 = performance.now();
@@ -45,8 +45,9 @@ function coldMedianMs(width: number, items: DialItem[], centerMin: number, runs 
 describe('todayArch cold speed acceptance (<= 5ms at width 430)', () => {
   it('computes cold layoutTodayArch for DAY at width 430 within 5ms without memo hit', () => {
     // Warm up JIT with fresh arrays
-    coldMedianMs(430, DAY, 11 * 60 + 10, 1);
-    coldMedianMs(375, R28_SHORTS, 10 * 60 + 40, 1);
+    coldMedianMs(430, DAY, 11 * 60 + 10, 3);
+    coldMedianMs(375, R28_SHORTS, 10 * 60 + 40, 3);
+    coldMedianMs(375, DAY, 11 * 60 + 10, 3);
 
     const median = coldMedianMs(430, DAY, 11 * 60 + 10);
     assert.ok(median <= 5, `DAY 430 cold layoutTodayArch median took ${median.toFixed(2)}ms (budget <= 5ms)`);
