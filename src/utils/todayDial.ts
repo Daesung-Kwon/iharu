@@ -1141,14 +1141,16 @@ export function phoneBoxBoundaryGap(
   endMin: number,
 ): number {
   const start = minuteToAngleDeg(startMin);
-  const end = minuteToAngleDeg(endMin);
+  const sweep = ((endMin - startMin) / MINUTES_PER_DAY) * 360;
   let minGap = Infinity;
   for (const [x, y] of phoneClockBoxCorners(box)) {
     const angle = angleFromTopClockwise(cx, cy, x, y);
     const radius = Math.hypot(x - cx, y - cy);
-    const toStart = Math.min((angle - start + 360) % 360, (start - angle + 360) % 360);
-    const toEnd = Math.min((angle - end + 360) % 360, (end - angle + 360) % 360);
-    minGap = Math.min(minGap, radius * toStart * Math.PI / 180, radius * toEnd * Math.PI / 180);
+    const delta = (angle - start + 360) % 360;
+    const gap = delta <= sweep
+      ? Math.min(radius * delta, radius * (sweep - delta)) * Math.PI / 180
+      : -Math.min(radius * (delta - sweep), radius * (360 - delta)) * Math.PI / 180;
+    minGap = Math.min(minGap, gap);
   }
   return minGap;
 }
@@ -1511,22 +1513,26 @@ function repairPhoneGlyphAnnulus(mark: PhoneClockMark, size: number, fitWidth: n
   const labels = mark.boxes.slice(mark.showCheck || mark.showIcon || mark.showDot ? 1 : 0);
   const obstacles = phoneDayClockObstacles(size, nowMin, fitWidth);
   let fallback: PhoneClockMark | null = null;
-  for (const checkSize of [Math.max(10, mark.iconSize), 12, 10]) {
-    for (let checkRadius = inner + checkSize / 2 + PHONE_WEDGE_CLEARANCE; checkRadius <= radius - checkSize / 2 - PHONE_WEDGE_CLEARANCE; checkRadius += 1) {
-      for (let checkAngle = minuteToAngleDeg(mark.startMin) + 2; checkAngle <= minuteToAngleDeg(mark.endMin) - 2; checkAngle += 0.5) {
-        const point = polarPoint(cx, cy, checkRadius, checkAngle);
-        const check = { x: point.x - checkSize / 2, y: point.y - checkSize / 2, width: checkSize, height: checkSize };
-        if (!phoneGlyphFitsAnnulus(check, cx, cy, inner, radius, mark.startMin, mark.endMin)) continue;
-        if (!obstacles.every(obstacle => !boxesOverlap(check, obstacle))) continue;
-        const next = {
-          ...mark,
-          iconSize: checkSize,
-          checkX: point.x,
-          checkY: point.y,
-          boxes: [check, ...labels],
-        };
-        if (phoneCheckClearOfLabels(check, labels)) return next;
-        if (!fallback) fallback = next;
+  const midAngle = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
+  const sweep = ((mark.endMin - mark.startMin) / MINUTES_PER_DAY) * 360;
+  for (const checkSize of [Math.min(mark.iconSize, 12), 12, 10]) {
+    for (let checkRadius = radius - checkSize / 2 - PHONE_WEDGE_CLEARANCE; checkRadius >= inner + checkSize / 2 + PHONE_WEDGE_CLEARANCE; checkRadius -= 1) {
+      for (let step = 0; step <= sweep; step += 0.5) {
+        for (const checkAngle of step === 0 ? [midAngle] : [midAngle - step, midAngle + step]) {
+          const point = polarPoint(cx, cy, checkRadius, checkAngle);
+          const check = { x: point.x - checkSize / 2, y: point.y - checkSize / 2, width: checkSize, height: checkSize };
+          if (!phoneGlyphFitsAnnulus(check, cx, cy, inner, radius, mark.startMin, mark.endMin)) continue;
+          if (!obstacles.every(obstacle => !boxesOverlap(check, obstacle))) continue;
+          const next = {
+            ...mark,
+            iconSize: checkSize,
+            checkX: point.x,
+            checkY: point.y,
+            boxes: [check, ...labels],
+          };
+          if (phoneCheckClearOfLabels(check, labels)) return next;
+          if (!fallback) fallback = next;
+        }
       }
     }
   }

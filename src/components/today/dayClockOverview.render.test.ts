@@ -12,6 +12,7 @@ import {
   phoneBoxBoundaryGap,
   phoneClockGeometry,
   phoneClockViewSize,
+  layoutPhoneDayClockMarks,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -58,6 +59,20 @@ function boundsOf(node: RenderNode): { x: number; y: number; width: number; heig
     width: Number(style.width ?? 0),
     height: Number(style.height ?? 0),
   };
+}
+
+function renderedGlyphBox(
+  mark: { showCheck: boolean; checkX?: number; checkY?: number; iconSize: number; boxes: Array<{ x: number; y: number; width: number; height: number }> },
+): { x: number; y: number; width: number; height: number } {
+  if (mark.showCheck && mark.checkX != null && mark.checkY != null) {
+    return {
+      x: mark.checkX - mark.iconSize / 2,
+      y: mark.checkY - mark.iconSize / 2,
+      width: mark.iconSize,
+      height: mark.iconSize,
+    };
+  }
+  return mark.boxes[0];
 }
 
 describe('DayClockOverview snack wedge render', () => {
@@ -165,11 +180,19 @@ describe('DayClockOverview glyph annulus render', () => {
         assert.ok(glyphs.length > 0, `${width} ${state.name} glyphs`);
         const viewSize = phoneClockViewSize(size || PHONE_OVERVIEW_CLOCK, width);
         const geo = phoneClockGeometry(size || PHONE_OVERVIEW_CLOCK, width);
+        const marks = layoutPhoneDayClockMarks(size || PHONE_OVERVIEW_CLOCK, state.items, state.focusId, state.nowMin, width);
         for (const glyph of glyphs) {
           const id = glyph.props?.testID ?? '';
           const item = state.items.find(entry => id.endsWith(`-${entry.id}`));
           assert.ok(item, id);
           const box = boundsOf(glyph);
+          const mark = marks.find(entry => entry.id === item!.id);
+          assert.ok(mark, id);
+          const rendered = renderedGlyphBox(mark!);
+          assert.equal(box.x, rendered.x, `${id} left`);
+          assert.equal(box.y, rendered.y, `${id} top`);
+          assert.equal(box.width, rendered.width, `${id} width`);
+          assert.equal(box.height, rendered.height, `${id} height`);
           const gaps = phoneBoxAnnulusGaps(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, item!.startMin, item!.endMin);
           assert.ok(gaps.inner >= 2, `${width} ${state.name} ${id} inner ${gaps.inner}`);
           assert.ok(gaps.outer >= 2, `${width} ${state.name} ${id} outer ${gaps.outer}`);
@@ -184,4 +207,33 @@ describe('DayClockOverview glyph annulus render', () => {
       });
     }
   }
+
+  it('keeps the SE 수학 문제집 check inside the 09:00 start boundary', () => {
+    const size = overviewClockSize('phone', 375, 667);
+    let tree: TestRenderer.ReactTestRenderer | undefined;
+    act(() => {
+      tree = TestRenderer.create(
+        React.createElement(DayClockOverview, {
+          size,
+          fitWidth: 375,
+          items: PHONE_DAY_SEED,
+          nowMin: 11 * 60 + 10,
+          focusId: 'tkd',
+          viewingToday: true,
+        }),
+      );
+    });
+    const root = tree!.toJSON() as RenderNode;
+    const checks = collect(root, 'phone-wedge-check-math');
+    assert.equal(checks.length, 1);
+    const box = boundsOf(checks[0]);
+    assert.ok(box.width > 0 && box.height > 0);
+    const viewSize = phoneClockViewSize(size, 375);
+    const geo = phoneClockGeometry(size, 375);
+    const gaps = phoneBoxAnnulusGaps(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, 9 * 60, 10 * 60);
+    assert.ok(gaps.boundary >= 2, `SE math check crossed the 09:00 boundary by ${gaps.boundary}`);
+    assert.ok(gaps.inner >= 2, `SE math check inner ${gaps.inner}`);
+    assert.ok(gaps.outer >= 2, `SE math check outer ${gaps.outer}`);
+    act(() => { tree!.unmount(); });
+  });
 });
