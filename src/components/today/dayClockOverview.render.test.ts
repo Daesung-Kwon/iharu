@@ -13,6 +13,7 @@ import {
   phoneClockGeometry,
   phoneClockViewSize,
   layoutPhoneDayClockMarks,
+  formatHourTick,
   type DialItem,
 } from '../../utils/todayDial';
 
@@ -285,4 +286,74 @@ describe('DayClockOverview glyph annulus render', () => {
     }
     act(() => { tree!.unmount(); });
   });
+});
+
+function hourTickGlyphWidth(label: string, fontSize: number): number {
+  let width = 0;
+  for (const ch of label) width += ch === '시' ? fontSize : fontSize * 0.62;
+  return Math.ceil(width);
+}
+
+function hourLabelClearance(
+  box: { x: number; y: number; width: number; height: number },
+  cx: number,
+  cy: number,
+  radius: number,
+): number {
+  const corners: Array<[number, number]> = [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x, box.y + box.height],
+    [box.x + box.width, box.y + box.height],
+  ];
+  return Math.min(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy))) - radius;
+}
+
+describe('DayClockOverview hour tick labels', () => {
+  for (const [width, height] of [[320, 568], [393, 852]] as const) {
+    it(`keeps 0시 6시 12시 18시 outside the ${width}pt ring`, () => {
+      const size = overviewClockSize('phone', width, height);
+      let tree: TestRenderer.ReactTestRenderer | undefined;
+      act(() => {
+        tree = TestRenderer.create(
+          React.createElement(DayClockOverview, {
+            size: size || PHONE_OVERVIEW_CLOCK,
+            fitWidth: width,
+            items: PHONE_DAY_SEED,
+            nowMin: 11 * 60 + 10,
+            focusId: 'tkd',
+            viewingToday: true,
+          }),
+        );
+      });
+      const root = tree!.toJSON() as RenderNode;
+      const viewSize = phoneClockViewSize(size || PHONE_OVERVIEW_CLOCK, width);
+      const geo = phoneClockGeometry(size || PHONE_OVERVIEW_CLOCK, width);
+      for (const hour of [0, 6, 12, 18]) {
+        const nodes = collect(root, `phone-hour-${hour}`);
+        assert.equal(nodes.length, 1, `${width} hour ${hour}`);
+        const style = flattenStyle(nodes[0].props?.style);
+        const fontSize = Number(style.fontSize ?? 0);
+        assert.ok(fontSize >= 11, `${width} ${formatHourTick(hour)} font ${fontSize}`);
+        const text = formatHourTick(hour);
+        const glyphWidth = hourTickGlyphWidth(text, fontSize);
+        const rendered = boundsOf(nodes[0]);
+        assert.ok(rendered.width >= glyphWidth, `${width} ${text} clipped width ${rendered.width} < ${glyphWidth}`);
+        const box = {
+          x: rendered.x + rendered.width / 2 - glyphWidth / 2,
+          y: rendered.y,
+          width: glyphWidth,
+          height: rendered.height || 16,
+        };
+        const clearance = hourLabelClearance(box, viewSize / 2, viewSize / 2, geo.radius);
+        const background = style.backgroundColor;
+        const aboveRing = typeof background === 'string' && background !== 'transparent';
+        assert.ok(
+          clearance >= 2 || aboveRing,
+          `${width} ${text} clearance ${clearance}`,
+        );
+      }
+      act(() => { tree!.unmount(); });
+    });
+  }
 });

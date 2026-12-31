@@ -1056,6 +1056,41 @@ export function phoneRenderedLabelWidth(line: string, fontSize: number, boxWidth
 }
 export const PHONE_WEDGE_DOT = 14;
 export const PHONE_HOUR_LABEL_WIDTH = 22;
+export const PHONE_HOUR_LABEL_FONT = 13;
+export const PHONE_HOUR_LABEL_HEIGHT = 16;
+
+export function phoneHourTickGlyphWidth(label: string, fontSize = PHONE_HOUR_LABEL_FONT): number {
+  let width = 0;
+  for (const ch of label) width += ch === '시' ? fontSize : fontSize * 0.62;
+  return Math.ceil(width);
+}
+
+export function phoneHourTickLabelLayout(
+  hour: number,
+  size: number,
+  fitWidth?: number,
+): PhoneClockBox & { aboveRing: boolean } {
+  const viewSize = phoneClockViewSize(size, fitWidth);
+  const cx = viewSize / 2;
+  const cy = viewSize / 2;
+  const radius = phoneClockGeometry(size, fitWidth).radius;
+  const width = phoneHourTickGlyphWidth(formatHourTick(hour));
+  const height = PHONE_HOUR_LABEL_HEIGHT;
+  const clear = radius + 2;
+  let x = cx - width / 2;
+  let y = cy - height / 2;
+  if (hour === 12) y = cy - clear - height;
+  else if (hour === 0) y = cy + clear;
+  else if (hour === 18) {
+    x = cx + clear;
+    y = cy + 10;
+  } else if (hour === 6) x = cx - clear - width;
+  x = Math.min(Math.max(0, x), Math.max(0, viewSize - width));
+  y = Math.min(Math.max(0, y), Math.max(0, viewSize - height));
+  const corners: Array<[number, number]> = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]];
+  const clearance = Math.min(...corners.map(([px, py]) => Math.hypot(px - cx, py - cy))) - radius;
+  return { x, y, width, height, aboveRing: clearance < 2 };
+}
 export const PHONE_GLYPH_ANTIALIAS = 0.5;
 export const PHONE_WEDGE_CLEARANCE = 2;
 const PHONE_MARK_ANGLE_PAD = 0.4;
@@ -1271,8 +1306,8 @@ export function phoneDayClockObstacles(size: number, nowMin: number, fitWidth?: 
   const sun = polarPoint(cx, cy, radius + sunClearancePx() + 10, minuteToAngleDeg(nowMin));
   const boxes: PhoneClockBox[] = [{ x: sun.x - 16, y: sun.y - 16, width: 32, height: 32 }];
   for (const hour of [0, 6, 12, 18]) {
-    const point = polarPoint(cx, cy, radius + 12, minuteToAngleDeg(hour * 60));
-    boxes.push({ x: point.x - PHONE_HOUR_LABEL_WIDTH / 2, y: point.y - 10, width: PHONE_HOUR_LABEL_WIDTH, height: 16 });
+    const label = phoneHourTickLabelLayout(hour, size, fitWidth);
+    boxes.push({ x: label.x, y: label.y, width: label.width, height: label.height });
   }
   return boxes;
 }

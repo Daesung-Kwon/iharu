@@ -34,6 +34,7 @@ import {
   phoneWedgeShowsIcon,
   PHONE_WEDGE_DOT,
   PHONE_HOUR_LABEL_WIDTH,
+  phoneHourTickLabelLayout,
   PHONE_MARK_LABEL_HEIGHT,
   phoneRenderedLabelWidth,
   polarPoint,
@@ -173,6 +174,7 @@ export default function DayClockOverview({
           ? hourLabelRadiusForSun(radius, sunSize, angle, sunAngle)
           : radius + 12;
         const point = polarPoint(cx, cy, labelRadius, angle);
+        const phoneLabel = hero ? null : phoneHourTickLabelLayout(hour, size, fitWidth);
         return (
           <Text
             key={hour}
@@ -180,7 +182,16 @@ export default function DayClockOverview({
             style={[
               styles.hour,
               hero && styles.hourHero,
-              { left: point.x - (hero ? 18 : PHONE_HOUR_LABEL_WIDTH / 2), top: point.y - 10, width: hero ? 36 : PHONE_HOUR_LABEL_WIDTH, height: 16, color: hero ? tokens.text.secondary : tokens.text.muted },
+              phoneLabel
+                ? {
+                  left: phoneLabel.x,
+                  top: phoneLabel.y,
+                  width: phoneLabel.width,
+                  height: phoneLabel.height,
+                  color: tokens.text.muted,
+                  backgroundColor: phoneLabel.aboveRing ? tokens.bg.canvas : 'transparent',
+                }
+                : { left: point.x - 18, top: point.y - 10, width: 36, height: 16, color: tokens.text.secondary },
             ]}
           >
             {formatHourTick(hour)}
