@@ -165,7 +165,7 @@ function TodayDialBoard({
                 onPress={() => setPhoneSelection(null)}
                 accessibilityRole="button"
                 accessibilityLabel="지금으로"
-                style={[styles.toggle, styles.nowReturn, { borderColor: tokens.border.subtle }]}
+                style={[styles.toggle, styles.nowReturn]}
               >
                 <HaruSun mood="happy" size={16} />
                 <Text style={[styles.toggleText, { color: tokens.text.primary }]}>지금으로</Text>
@@ -175,7 +175,7 @@ function TodayDialBoard({
               onPress={() => onAdd()}
               accessibilityRole="button"
               accessibilityLabel="일정 추가"
-              style={[styles.toggle, { borderColor: tokens.border.subtle }]}
+              style={[styles.toggle, styles.phonePill, { borderColor: tokens.border.subtle }]}
             >
               <Text style={[styles.toggleText, { color: tokens.text.primary }]}>+ 일정</Text>
             </Pressable>
@@ -612,9 +612,16 @@ const styles = StyleSheet.create({
     gap: 8,
     flexShrink: 0,
   },
+  phonePill: {
+    height: 44,
+  },
   nowReturn: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    height: 44,
+    borderWidth: 1.5,
+    borderColor: '#0F1419',
   },
   dateHit: {
     flexDirection: 'row',

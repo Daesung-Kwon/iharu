@@ -12,7 +12,7 @@ import {
   remainingCopy,
   type DialItem,
 } from '../../utils/todayDial';
-import { emptyCenterLines, layoutPhoneDayDialMarks, phoneDialFrame, phoneSleepMapping } from '../../utils/phoneTodayV3';
+import { emptyCenterLines, layoutPhoneDayCallouts, layoutPhoneDayDialMarks, phoneCategoryKey, phoneDialFrame, phoneSleepMapping } from '../../utils/phoneTodayV3';
 
 export type PhoneDialSelection =
   | { kind: 'item'; id: string }
@@ -88,6 +88,7 @@ export default function PhoneDayDial({
   const selectedGap = selection?.kind === 'gap' ? selection : null;
   const focusItem = selectedItem ?? (!selection ? currentItem : undefined);
   const focusGap = selectedGap ?? (!selection ? currentGap : null);
+  const focusCalloutId = (selection?.kind === 'item' ? selection.id : null) ?? currentItem?.id ?? null;
 
   const sunAngle = mapping.angle(nowMin);
   const sunR = metrics.ro + 20;
@@ -163,7 +164,7 @@ export default function PhoneDayDial({
             );
           })}
           {sorted.map(item => {
-            const fill = categoryColor(item.category).tile;
+            const fill = categoryColor(phoneCategoryKey(item.category)).tile;
             return (
               <Path
                 key={item.id}
@@ -178,7 +179,7 @@ export default function PhoneDayDial({
             <Path
               key={`arc-${item.id}`}
               d={donutSlicePath(cx, cy, metrics.ro, metrics.ro - 3.5, mapping.angle(item.startMin), mapping.angle(item.endMin))}
-              fill={categoryColor(item.category).ink}
+              fill={categoryColor(phoneCategoryKey(item.category)).ink}
             />
           ))}
           {mapping.folded && mapping.startMin != null && mapping.endMin != null ? (
@@ -227,7 +228,7 @@ export default function PhoneDayDial({
         if (!item) return null;
         if (mark.kind === 'dot') {
           const box = mark.boxes[0];
-          return <View key={`dot-${mark.id}`} pointerEvents="none" style={[styles.dot, { left: box.x, top: box.y, backgroundColor: categoryColor(item.category).ink }]} />;
+          return <View key={`dot-${mark.id}`} pointerEvents="none" style={[styles.dot, { left: box.x, top: box.y, backgroundColor: categoryColor(phoneCategoryKey(item.category)).ink }]} />;
         }
         if (mark.boxes.length === 0) return null;
         const labelBox = mark.lines.length > 0 && !mark.callout ? mark.boxes[mark.boxes.length - 1] : null;
@@ -241,7 +242,7 @@ export default function PhoneDayDial({
             ) : null}
             {glyphBox && mark.iconSize > 0 ? (
               <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y }}>
-                <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: item.category as never }} size={mark.iconSize} flat exact color={categoryColor(item.category).ink} />
+                <ActivityIcon activity={{ emojiKey: phoneCategoryKey(item.category), category: phoneCategoryKey(item.category) as never }} size={mark.iconSize} flat exact color={categoryColor(phoneCategoryKey(item.category)).ink} />
               </View>
             ) : null}
             {labelBox ? (
@@ -255,16 +256,15 @@ export default function PhoneDayDial({
         );
       })}
 
-      {[...marks.filter(mark => mark.callout), ...(calloutItem && !marks.some(mark => mark.id === calloutItem.id && mark.callout) ? [{ id: calloutItem.id, name: calloutItem.name, anchorX: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).x, anchorY: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).y }] : [])].map(mark => {
-        const item = sorted.find(row => row.id === mark.id);
-        const bubbleW = Math.max(72, mark.name.length * 13 + 16);
-        const dialLeft = (width - view) / 2;
-        const screenLeft = Math.min(width - bubbleW - 8, Math.max(8, dialLeft + mark.anchorX - bubbleW / 2));
-        const left = screenLeft - dialLeft;
-        const top = Math.max(4, mark.anchorY - 28);
+      {layoutPhoneDayCallouts(width, sorted, nowMin, focusCalloutId).map(callout => {
+        const item = sorted.find(row => row.id === callout.id);
+        const color = categoryColor(phoneCategoryKey(item?.category)).ink;
         return (
-          <View key={`callout-${mark.id}`} pointerEvents="none" style={[styles.callout, { left, top, borderColor: categoryColor(item?.category).ink }]}>
-            <Text style={styles.calloutText}>{mark.name}</Text>
+          <View key={`callout-${callout.id}`} pointerEvents="none">
+            <View style={{ position: 'absolute', left: callout.leader.x1, top: callout.leader.y1, width: Math.max(1, Math.hypot(callout.leader.x2 - callout.leader.x1, callout.leader.y2 - callout.leader.y1)), height: 1, backgroundColor: color, transform: [{ rotate: `${Math.atan2(callout.leader.y2 - callout.leader.y1, callout.leader.x2 - callout.leader.x1)}rad` }] }} />
+            <View style={[styles.callout, { left: callout.box.x, top: callout.box.y, width: callout.box.w, borderColor: color }]}>
+              {callout.lines.map(line => <Text key={line} style={styles.calloutText}>{line}</Text>)}
+            </View>
           </View>
         );
       })}

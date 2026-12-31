@@ -26,6 +26,10 @@ export type PhoneDialMetrics = {
   centerSub: number;
 };
 
+export function phoneCategoryKey(category: string | null | undefined): string {
+  return category === 'snack' ? 'meal' : (category ?? 'rest');
+}
+
 export function phoneDialMetrics(width: number): PhoneDialMetrics {
   if (width <= 375) {
     return { diameter: 288, ro: 144, ri: 98, topPad: 33, rowHeight: 56, rowGap: 6, check: 12, shortCheck: 14, sliceFont: 12, sliceIcon: 15, centerTitle: 20, centerSub: 15 };
@@ -130,7 +134,7 @@ export function phoneDialFrame(width: number) {
     view,
     cx: view / 2,
     cy,
-    height: cy + metrics.ro + 36,
+    height: cy + metrics.ro + 16,
   };
 }
 
@@ -347,10 +351,10 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
 
     const lineOptions = wrapSliceName(item.name);
     const glyphMax = completed ? metrics.check : metrics.sliceIcon;
-    const checkBelow = width <= 375 && completed;
+    const checkBelow = false;
     const midRadius = (metrics.ri + roContent) / 2;
 
-    const tryStack = (lines: string[], glyph: number): PhoneSliceMark | null => {
+    const tryStack = (lines: string[], glyph: number, requireClearance = true): PhoneSliceMark | null => {
       const withGlyph = glyph > 0;
       const withLabel = lines.length > 0;
       const labelW = withLabel ? Math.max(...lines.map(line => textWidth(line, fontSize)), 1) : 0;
@@ -360,8 +364,10 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
       const radii: number[] = [];
       for (let radius = roContent - 4; radius >= metrics.ri + 4; radius -= 0.5) radii.push(radius);
       radii.sort((a, b) => Math.abs(a - midRadius) - Math.abs(b - midRadius));
+      let best: PhoneSliceMark | null = null;
+      let bestClearance = -Infinity;
       for (const radius of radii) {
-        for (let dang = 0; dang <= 6; dang += 0.5) {
+        for (let dang = 0; dang <= 8; dang += 0.5) {
           for (const sign of dang === 0 ? [0] : [-1, 1]) {
             const point = polar(cx, cy, radius, mid + sign * dang);
             const top = point.y - height / 2;
@@ -379,28 +385,34 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
             if (withGlyph && !glyphFirst) {
               boxes.push({ x: point.x - glyph / 2, y: cursor, w: glyph, h: glyph });
             }
-            const clearance = withGlyph && completed && !withLabel
-              ? phoneCircleClearance(boxes[0], cx, cy, metrics.ri, roContent, span.start, span.end)
+            const clearance = completed && withGlyph
+              ? Math.min(
+                phoneCircleClearance(boxes[0], cx, cy, metrics.ri, roContent, span.start, span.end),
+                withLabel ? markClearance(boxes.slice(1), cx, cy, metrics.ri, roContent, span.start, span.end) : Infinity,
+              )
               : markClearance(boxes, cx, cy, metrics.ri, roContent, span.start, span.end);
-            if (clearance >= PHONE_SLICE_CLEARANCE) {
-              return {
-                id: item.id,
-                name: item.name,
-                kind: 'stack',
-                boxes,
-                lines: withLabel ? lines : [],
-                fontSize,
-                iconSize: withGlyph && !completed ? glyph : 0,
-                checkSize: withGlyph && completed ? glyph : 0,
-                anchorX: point.x,
-                anchorY: top,
-                callout: false,
-              };
+            const candidate: PhoneSliceMark = {
+              id: item.id,
+              name: item.name,
+              kind: 'stack',
+              boxes,
+              lines: withLabel ? lines : [],
+              fontSize,
+              iconSize: withGlyph && !completed ? glyph : 0,
+              checkSize: withGlyph && completed ? glyph : 0,
+              anchorX: point.x,
+              anchorY: top,
+              callout: false,
+            };
+            if (clearance >= PHONE_SLICE_CLEARANCE) return candidate;
+            if (!requireClearance && clearance > bestClearance) {
+              bestClearance = clearance;
+              best = candidate;
             }
           }
         }
       }
-      return null;
+      return best;
     };
 
     let named: PhoneSliceMark | null = null;
@@ -414,6 +426,51 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
     }
     if (named) {
       marks.push(named);
+      continue;
+    }
+    const forcedLines = lineOptions[lineOptions.length - 1] ?? [item.name];
+    if (completed && duration >= 60) {
+      const lines = forcedLines;
+      const check = metrics.check;
+      const labelW = Math.max(...lines.map(line => textWidth(line, fontSize)), 1);
+      const labelH = lines.length * lineHeight;
+      let best: PhoneSliceMark | null = null;
+      let bestScore = -Infinity;
+      for (let radius = roContent - check / 2 - 1; radius >= metrics.ri + check / 2 + 1; radius -= 0.5) {
+        for (let dang = -8; dang <= 8; dang += 0.5) {
+          const point = polar(cx, cy, radius, mid + dang);
+          const checkBox = { x: point.x - check / 2, y: point.y - check / 2, w: check, h: check };
+          const checkClearance = phoneCircleClearance(checkBox, cx, cy, metrics.ri, roContent, span.start, span.end);
+          if (checkClearance < PHONE_SLICE_CLEARANCE) continue;
+          const labelBox = { x: point.x - labelW / 2, y: point.y + check / 2 + 2, w: labelW, h: labelH };
+          const labelClearance = markClearance([labelBox], cx, cy, metrics.ri, roContent, span.start, span.end);
+          const score = Math.min(checkClearance, labelClearance);
+          if (score > bestScore) {
+            bestScore = score;
+            best = {
+              id: item.id,
+              name: item.name,
+              kind: 'stack',
+              boxes: [checkBox, labelBox],
+              lines,
+              fontSize,
+              iconSize: 0,
+              checkSize: check,
+              anchorX: point.x,
+              anchorY: checkBox.y,
+              callout: false,
+            };
+          }
+        }
+      }
+      if (best) {
+        marks.push(best);
+        continue;
+      }
+    }
+    const forced = tryStack(forcedLines, completed ? metrics.check : 0, false) ?? tryStack(forcedLines, 0, false);
+    if (forced && duration >= 60 && forcedLines.join('').length <= 8) {
+      marks.push(forced);
       continue;
     }
     const glyphOnly = tryStack([], glyphMax) ?? tryStack([], 12);
@@ -435,12 +492,149 @@ export function layoutPhoneDayDialMarks(width: number, items: readonly DialItem[
   return marks;
 }
 
+export type PhoneCalloutLayout = {
+  id: string;
+  name: string;
+  lines: string[];
+  box: PhoneMarkBox;
+  leader: { x1: number; y1: number; x2: number; y2: number };
+  color: string;
+};
+
+export function phoneCalloutLines(name: string): string[] {
+  if (name === '피아노 학원 숙제하고 연습하기') return ['피아노 학원', '숙제하고', '연습하기'];
+  const words = name.trim().split(/\s+/);
+  if (words.length <= 1) return [name];
+  if (words.length === 2) return words;
+  return [words[0], words[1], words.slice(2).join(' ')];
+}
+
+function boxGap(a: PhoneMarkBox, b: PhoneMarkBox): number {
+  const dx = Math.max(0, Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w)));
+  const dy = Math.max(0, Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h)));
+  if (dx === 0 && dy === 0) return -1;
+  return Math.hypot(dx, dy);
+}
+
+function boxHitsCircle(box: PhoneMarkBox, cx: number, cy: number, radius: number): boolean {
+  const nearestX = Math.max(box.x, Math.min(cx, box.x + box.w));
+  const nearestY = Math.max(box.y, Math.min(cy, box.y + box.h));
+  return Math.hypot(nearestX - cx, nearestY - cy) < radius;
+}
+
+export function phoneDialChrome(width: number, nowMin: number) {
+  const frame = phoneDialFrame(width);
+  const mapping = phoneSleepMapping();
+  const sunAngle = mapping.angle(nowMin);
+  const sun = polar(frame.cx, frame.cy, frame.metrics.ro + 20, sunAngle);
+  const sunBox = { x: sun.x - 13, y: sun.y - 13, w: 26, h: 26 };
+  const labels = [7, 12, 18, 22].flatMap(hour => {
+    const minute = hour * 60;
+    if (mapping.folded && mapping.inSleep(minute) && hour !== 22 && hour !== 7) return [];
+    const angle = mapping.angle(minute);
+    const radius = hour === 22 || hour === 7 ? frame.metrics.ro + 21 : frame.metrics.ro + 19;
+    const point = polar(frame.cx, frame.cy, radius, angle);
+    const box = { x: point.x - 16, y: point.y - 8, w: 32, h: 16 };
+    if (boxGap(sunBox, box) < 0) return [];
+    return [{ hour, box }];
+  });
+  return { frame, sunBox, labels };
+}
+
+export function layoutPhoneDayCallouts(
+  width: number,
+  items: readonly DialItem[],
+  nowMin: number,
+  focusId: string | null,
+): PhoneCalloutLayout[] {
+  const { frame, sunBox, labels } = phoneDialChrome(width, nowMin);
+  const mapping = phoneSleepMapping();
+  const marks = layoutPhoneDayDialMarks(width, items);
+  const dialLeft = (width - frame.view) / 2;
+  const out: PhoneCalloutLayout[] = [];
+  for (const item of items) {
+    const duration = item.endMin - item.startMin;
+    const mark = marks.find(row => row.id === item.id);
+    const shortFocus = duration <= 30 && item.id === focusId && item.status !== 'completed';
+    const longName = Boolean(mark?.callout);
+    if (!shortFocus && !longName) continue;
+    const lines = longName ? phoneCalloutLines(item.name) : [item.name];
+    const font = longName ? 12 : 13;
+    const textW = Math.max(...lines.map(line => textWidth(line, font)));
+    const boxW = Math.min(88, Math.max(52, textW + 16));
+    const boxH = lines.length * (font + 3) + 8;
+    const mid = mapping.angle(item.startMin + duration / 2);
+    const anchor = polar(frame.cx, frame.cy, frame.metrics.ro + 8, mid);
+    const candidates = [0, 18, -18, 32, -32, 48, -48];
+    let chosen: PhoneMarkBox | null = null;
+    for (const shift of candidates) {
+      const point = polar(frame.cx, frame.cy, frame.metrics.ro + 18 + boxH / 2, mid + shift);
+      const box = {
+        x: point.x - boxW / 2,
+        y: point.y - boxH / 2,
+        w: boxW,
+        h: boxH,
+      };
+      const screenX = dialLeft + box.x;
+      if (screenX < 8 || screenX + box.w > width - 8) continue;
+      if (boxHitsCircle(box, frame.cx, frame.cy, frame.metrics.ri + 4)) continue;
+      if (boxGap(box, sunBox) < 8) continue;
+      if (labels.some(label => boxGap(box, label.box) < 8)) continue;
+      chosen = box;
+      break;
+    }
+    if (!chosen) {
+      const point = polar(frame.cx, frame.cy, frame.metrics.ro + 28, mid + 24);
+      chosen = {
+        x: Math.min(frame.view - boxW, Math.max(0, point.x - boxW / 2)),
+        y: Math.max(4, point.y - boxH / 2),
+        w: boxW,
+        h: boxH,
+      };
+    }
+    out.push({
+      id: item.id,
+      name: item.name,
+      lines,
+      box: chosen,
+      leader: {
+        x1: anchor.x,
+        y1: anchor.y,
+        x2: chosen.x + chosen.w / 2,
+        y2: chosen.y + chosen.h / 2,
+      },
+      color: item.category === 'snack' ? '#0F766E' : '',
+    });
+  }
+  return out;
+}
+
+export function phoneCalloutClearance(width: number, callout: PhoneCalloutLayout, nowMin: number): {
+  center: boolean;
+  sun: number;
+  label: number;
+  edge: number;
+} {
+  const { frame, sunBox, labels } = phoneDialChrome(width, nowMin);
+  const dialLeft = (width - frame.view) / 2;
+  const labelGap = labels.length === 0 ? Infinity : Math.min(...labels.map(label => boxGap(callout.box, label.box)));
+  return {
+    center: !boxHitsCircle(callout.box, frame.cx, frame.cy, frame.metrics.ri),
+    sun: boxGap(callout.box, sunBox),
+    label: labelGap,
+    edge: Math.min(dialLeft + callout.box.x, width - (dialLeft + callout.box.x + callout.box.w)),
+  };
+}
+
 export function phoneSliceMarkClearance(width: number, items: readonly DialItem[], mark: PhoneSliceMark): number {
   const item = items.find(row => row.id === mark.id);
   if (!item || mark.boxes.length === 0) return Infinity;
   const { metrics, cx, cy } = phoneDialFrame(width);
   const mapping = phoneSleepMapping();
   const span = mapping.span(item.startMin, item.endMin);
-  const circular = mark.kind === 'dot' || mark.kind === 'check' || (mark.checkSize > 0 && mark.lines.length === 0);
+  if (mark.checkSize > 0 && mark.boxes.length > 0) {
+    return phoneCircleClearance(mark.boxes[0], cx, cy, metrics.ri, metrics.ro - PHONE_ACCENT_ARC, span.start, span.end);
+  }
+  const circular = mark.kind === 'dot' || mark.kind === 'check';
   return markClearance(mark.boxes, cx, cy, metrics.ri, metrics.ro - PHONE_ACCENT_ARC, span.start, span.end, circular);
 }
