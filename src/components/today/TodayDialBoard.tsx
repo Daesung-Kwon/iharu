@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useDesignTheme } from '../../contexts/ThemeContext';
 import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
@@ -76,7 +76,7 @@ type Props = {
   onTomorrow?: () => void;
 };
 
-export default function TodayDialBoard({
+function TodayDialBoard({
   width,
   height,
   selectedDate,
@@ -102,6 +102,7 @@ export default function TodayDialBoard({
   const nowMin = nowMinutes(now);
   const [focusMin, setFocusMin] = useState(nowMin);
   const [overview, setOverview] = useState(false);
+  const [archDragging, setArchDragging] = useState(false);
   const [deskFocus, setDeskFocus] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const stackRef = useRef<ScrollView>(null);
@@ -385,13 +386,13 @@ export default function TodayDialBoard({
     );
   }
 
-  if (mode === 'tabletStack' || overview) {
-    const portrait = mode === 'tabletStack';
+  const portrait = mode === 'tabletStack';
+  const clock = portrait || overview ? (() => {
     const clockSize = portrait
       ? tabletDialRenderDiameter('portrait', width, height + bottomInset)
       : overviewClockSize('phone', width, height + bottomInset);
     const portraitType = portrait ? tabletClockType(clockSize) : null;
-    const clock = (
+    return (
       <>
           <DayClockOverview
             size={clockSize}
@@ -463,15 +464,47 @@ export default function TodayDialBoard({
             />
             </View>
           ) : null}
-    </>
+      </>
     );
-    return (
-      <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
-        {header}
-        {portrait ? (
-          <View style={[styles.portraitBody, { paddingBottom: bottomInset }]}>{clock}</View>
-        ) : null}
-        {mode === 'tabletStack' ? null : (
+  })() : null;
+
+  return (
+    <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
+      {header}
+      {portrait ? (
+        <View style={[styles.portraitBody, { paddingBottom: bottomInset }]}>{clock}</View>
+      ) : null}
+      {mode === 'tabletStack' ? null : (
+        <ScrollView
+          scrollEnabled={!archDragging}
+          style={[styles.phoneScroll, overview && styles.hidden]}
+          contentContainerStyle={[styles.zoomStack, { paddingBottom: bottomInset + 16 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          <TodayArchDial
+            width={width}
+            items={dialItems}
+            focusMin={focusMin}
+            nowMin={nowMin}
+            viewingToday={viewingToday}
+            onFocusMin={setFocusMin}
+            onDragStateChange={setArchDragging}
+          />
+          {stage(true, false, true)}
+          {tomorrowCard}
+          {snap.visible ? (
+            <Pressable
+              onPress={() => setFocusMin(nowMin)}
+              accessibilityRole="button"
+              accessibilityLabel="지금"
+              style={[styles.nowPill, { backgroundColor: tokens.action.primary, alignSelf: 'center' }]}
+            >
+              <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>지금</Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
+      )}
+      {overview && !portrait ? (
         <ScrollView
           ref={stackRef}
           style={styles.phoneScroll}
@@ -484,48 +517,17 @@ export default function TodayDialBoard({
         >
           {clock}
         </ScrollView>
-        )}
-      </View>
-    );
-  }
-
-  return (
-    <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
-      {header}
-      <ScrollView
-        style={styles.phoneScroll}
-        contentContainerStyle={[styles.zoomStack, { paddingBottom: bottomInset + 16 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <TodayArchDial
-          width={width}
-          items={dialItems}
-          focusMin={focusMin}
-          nowMin={nowMin}
-          viewingToday={viewingToday}
-          onFocusMin={setFocusMin}
-        />
-        {stage(true, false, true)}
-        {tomorrowCard}
-        {snap.visible ? (
-          <Pressable
-            onPress={() => setFocusMin(nowMin)}
-            accessibilityRole="button"
-            accessibilityLabel="지금"
-            style={[styles.nowPill, { backgroundColor: tokens.action.primary, alignSelf: 'center' }]}
-          >
-            <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>지금</Text>
-          </Pressable>
-        ) : null}
-      </ScrollView>
+      ) : null}
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#FFFFFF',
+  },
+  hidden: {
+    display: 'none',
   },
   header: {
     minHeight: MIN_TOUCH_TARGET,
@@ -762,3 +764,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 });
+
+const MemoTodayDialBoard = memo(TodayDialBoard);
+
+export default function TodayDialBoardExport(props: Props) {
+  return <MemoTodayDialBoard {...props} />;
+}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ActivityIcon from '../ActivityIcon';
 import ProgressFill from '../ProgressFill';
@@ -33,7 +33,7 @@ type Props = {
   onFill: () => void;
 };
 
-export default function TodayFocusStage({
+function TodayFocusStage({
   slot,
   kind,
   nowMin,
@@ -431,3 +431,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+export default memo(TodayFocusStage);

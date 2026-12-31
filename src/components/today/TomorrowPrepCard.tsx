@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { IhIcon } from '../icons/IhIcon';
 import { UiIcon as MaterialIcons } from '../icons/UiIcon';
@@ -17,7 +17,7 @@ type Props = {
   onPress: () => void;
 };
 
-export default function TomorrowPrepCard({
+function TomorrowPrepCard({
   title,
   subtitle,
   emphasized = false,
@@ -95,3 +95,5 @@ const styles = StyleSheet.create({
     color: '#536471',
   },
 });
+
+export default memo(TomorrowPrepCard);

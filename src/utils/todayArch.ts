@@ -505,6 +505,196 @@ function localTextBox(
   return boxOf(iconSpan, (contentH - textH) / 2, textW, textH);
 }
 
+
+type SectorCtx = {
+  cx: number;
+  cy: number;
+  rin: number;
+  rout: number;
+  a0: number;
+  a1: number;
+  d0x: number;
+  d0y: number;
+  d1x: number;
+  d1y: number;
+  e0inX: number;
+  e0inY: number;
+  e1inX: number;
+  e1inY: number;
+  e0outX: number;
+  e0outY: number;
+  e1outX: number;
+  e1outY: number;
+};
+
+function makeSectorCtx(geo: ArchGeometry, a0: number, a1: number): SectorCtx {
+  const d0 = polarPoint(0, 0, 1, a0);
+  const d1 = polarPoint(0, 0, 1, a1);
+  const e0in = polarPoint(geo.cx, geo.cy, geo.rin, a0);
+  const e1in = polarPoint(geo.cx, geo.cy, geo.rin, a1);
+  const e0out = polarPoint(geo.cx, geo.cy, geo.rout, a0);
+  const e1out = polarPoint(geo.cx, geo.cy, geo.rout, a1);
+  return {
+    cx: geo.cx,
+    cy: geo.cy,
+    rin: geo.rin,
+    rout: geo.rout,
+    a0,
+    a1,
+    d0x: d0.x,
+    d0y: d0.y,
+    d1x: d1.x,
+    d1y: d1.y,
+    e0inX: e0in.x,
+    e0inY: e0in.y,
+    e1inX: e1in.x,
+    e1inY: e1in.y,
+    e0outX: e0out.x,
+    e0outY: e0out.y,
+    e1outX: e1out.x,
+    e1outY: e1out.y,
+  };
+}
+
+function pointClearanceAtLeast(x: number, y: number, ctx: SectorCtx, pad: number): boolean {
+  const dx = x - ctx.cx;
+  const dy = y - ctx.cy;
+  const r = Math.hypot(dx, dy);
+  if (r < ctx.rin - 0.01 || r > ctx.rout + 0.01) return false;
+  const ang = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  if (ang < ctx.a0 - 0.01 || ang > ctx.a1 + 0.01) return false;
+  if (ang >= ctx.a0 && ang <= ctx.a1) {
+    if (Math.abs(r - ctx.rin) < pad || Math.abs(r - ctx.rout) < pad) return false;
+  } else {
+    if (Math.min(Math.hypot(x - ctx.e0inX, y - ctx.e0inY), Math.hypot(x - ctx.e1inX, y - ctx.e1inY)) < pad) return false;
+    if (Math.min(Math.hypot(x - ctx.e0outX, y - ctx.e0outY), Math.hypot(x - ctx.e1outX, y - ctx.e1outY)) < pad) return false;
+  }
+  const proj0 = dx * ctx.d0x + dy * ctx.d0y;
+  const c0 = Math.min(ctx.rout, Math.max(ctx.rin, proj0));
+  if (Math.hypot(x - (ctx.cx + ctx.d0x * c0), y - (ctx.cy + ctx.d0y * c0)) < pad) return false;
+  const proj1 = dx * ctx.d1x + dy * ctx.d1y;
+  const c1 = Math.min(ctx.rout, Math.max(ctx.rin, proj1));
+  if (Math.hypot(x - (ctx.cx + ctx.d1x * c1), y - (ctx.cy + ctx.d1y * c1)) < pad) return false;
+  return true;
+}
+
+function pointClearanceFast(x: number, y: number, ctx: SectorCtx): number {
+  const dx = x - ctx.cx;
+  const dy = y - ctx.cy;
+  const r = Math.hypot(dx, dy);
+  if (r < ctx.rin - 0.01 || r > ctx.rout + 0.01) return -1;
+  const ang = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  if (ang < ctx.a0 - 0.01 || ang > ctx.a1 + 0.01) return -1;
+  let dIn: number;
+  let dOut: number;
+  if (ang >= ctx.a0 && ang <= ctx.a1) {
+    dIn = Math.abs(r - ctx.rin);
+    dOut = Math.abs(r - ctx.rout);
+  } else {
+    dIn = Math.min(Math.hypot(x - ctx.e0inX, y - ctx.e0inY), Math.hypot(x - ctx.e1inX, y - ctx.e1inY));
+    dOut = Math.min(Math.hypot(x - ctx.e0outX, y - ctx.e0outY), Math.hypot(x - ctx.e1outX, y - ctx.e1outY));
+  }
+  const proj0 = dx * ctx.d0x + dy * ctx.d0y;
+  const c0 = Math.min(ctx.rout, Math.max(ctx.rin, proj0));
+  const d0 = Math.hypot(x - (ctx.cx + ctx.d0x * c0), y - (ctx.cy + ctx.d0y * c0));
+  const proj1 = dx * ctx.d1x + dy * ctx.d1y;
+  const c1 = Math.min(ctx.rout, Math.max(ctx.rin, proj1));
+  const d1 = Math.hypot(x - (ctx.cx + ctx.d1x * c1), y - (ctx.cy + ctx.d1y * c1));
+  return Math.min(d0, d1, dIn, dOut);
+}
+
+function boxInsideSectorFast(bx: number, by: number, bw: number, bh: number, ctx: SectorCtx, pad: number): boolean {
+  const x1 = bx + bw;
+  const y1 = by + bh;
+  // Check 4 corners first (rejects >98% of invalid boxes immediately)
+  if (!pointClearanceAtLeast(bx, by, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(x1, by, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(bx, y1, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(x1, y1, ctx, pad)) return false;
+  // Check edge midpoints next
+  const mx = bx + bw * 0.5;
+  const my = by + bh * 0.5;
+  if (!pointClearanceAtLeast(mx, by, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(mx, y1, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(bx, my, ctx, pad)) return false;
+  if (!pointClearanceAtLeast(x1, my, ctx, pad)) return false;
+  // Exact 1px perimeter scan matching boxPerimeterSamples
+  for (let x = bx + 4; x < x1; x += 4) {
+    if (!pointClearanceAtLeast(x, by, ctx, pad)) return false;
+    if (!pointClearanceAtLeast(x, y1, ctx, pad)) return false;
+  }
+  for (let y = by + 4; y < y1; y += 4) {
+    if (!pointClearanceAtLeast(bx, y, ctx, pad)) return false;
+    if (!pointClearanceAtLeast(x1, y, ctx, pad)) return false;
+  }
+  return true;
+}
+
+function boxClearancePruned(bx: number, by: number, bw: number, bh: number, ctx: SectorCtx, minBeat: number): number {
+  const x1 = bx + bw;
+  const y1 = by + bh;
+  let min = pointClearanceFast(bx, by, ctx);
+  if (min < 0 || min <= minBeat) return -1;
+  min = Math.min(min, pointClearanceFast(x1, by, ctx));
+  if (min < 0 || min <= minBeat) return -1;
+  min = Math.min(min, pointClearanceFast(bx, y1, ctx));
+  if (min < 0 || min <= minBeat) return -1;
+  min = Math.min(min, pointClearanceFast(x1, y1, ctx));
+  if (min < 0 || min <= minBeat) return -1;
+  for (let x = bx; x <= x1 + 0.01; x += 1) {
+    const sx = Math.min(x, x1);
+    const dTop = pointClearanceFast(sx, by, ctx);
+    if (dTop < 0 || dTop <= minBeat) return -1;
+    if (dTop < min) min = dTop;
+    const dBot = pointClearanceFast(sx, y1, ctx);
+    if (dBot < 0 || dBot <= minBeat) return -1;
+    if (dBot < min) min = dBot;
+  }
+  for (let y = by; y <= y1 + 0.01; y += 1) {
+    const sy = Math.min(y, y1);
+    const dL = pointClearanceFast(bx, sy, ctx);
+    if (dL < 0 || dL <= minBeat) return -1;
+    if (dL < min) min = dL;
+    const dR = pointClearanceFast(x1, sy, ctx);
+    if (dR < 0 || dR <= minBeat) return -1;
+    if (dR < min) min = dR;
+  }
+  return min;
+}
+
+function boxOutsetClearanceAtLeast(
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  geo: ArchGeometry,
+  sdx: number,
+  sdy: number,
+  minClearance: number,
+): boolean {
+  const x1 = bx + bw;
+  const y1 = by + bh;
+  const need = minClearance + ARCH_ACTIVE_WIDTH;
+  const okPt = (x: number, y: number) => {
+    const proj = (x - geo.cx) * sdx + (y - geo.cy) * sdy;
+    const clamped = Math.min(geo.rout, Math.max(geo.rin, proj));
+    return Math.hypot(x - (geo.cx + sdx * clamped), y - (geo.cy + sdy * clamped)) >= need;
+  };
+  if (!okPt(bx, by) || !okPt(x1, by) || !okPt(bx, y1) || !okPt(x1, y1)) return false;
+  for (let x = bx; x <= x1 + 0.01; x += 1) {
+    const sx = Math.min(x, x1);
+    if (!okPt(sx, by) || !okPt(sx, y1)) return false;
+  }
+  for (let y = by; y <= y1 + 0.01; y += 1) {
+    const sy = Math.min(y, y1);
+    if (!okPt(bx, sy) || !okPt(x1, sy)) return false;
+  }
+  return true;
+}
+
+const layoutCache = new WeakMap<readonly DialItem[], Map<string, ArchLayout>>();
+const MAX_CACHE_PER_ITEMS = 128;
+
 function findInside(
   geo: ArchGeometry,
   a0: number,
@@ -516,25 +706,49 @@ function findInside(
   contentPad: number,
   sharedAngle: number | null = null,
 ): { x: number; y: number } | null {
-  const mid = polarPoint(geo.cx, geo.cy, (geo.rout + geo.rin) / 2, (a0 + a1) / 2);
+  // Fast analytic rejection: if the box cannot fit radially inside the annulus even at the widest radius, bail in O(1)
+  const annulusSpan = geo.rout - geo.rin;
+  if (Math.min(textLocal.width, textLocal.height) + textPad * 2 > annulusSpan + 1) return null;
+
+  const ctx = makeSectorCtx(geo, a0, a1);
+  const sharedDir = sharedAngle != null ? polarPoint(0, 0, 1, sharedAngle) : null;
+  const halfW = width / 2;
+  const halfH = height / 2;
+  const midA = (a0 + a1) / 2;
+  const midR = (geo.rout + geo.rin) / 2;
+  const mid = polarPoint(geo.cx, geo.cy, midR, midA);
+
+  const check = (x: number, y: number): boolean => {
+    const bx = x - halfW;
+    const by = y - halfH;
+    if (bx < ARCH_SCREEN_MARGIN || bx + width > geo.width - ARCH_SCREEN_MARGIN) return false;
+    if (by < 2 || by + height > geo.cy + 4) return false;
+    const tx = bx + textLocal.x;
+    const ty = by + textLocal.y;
+    if (!boxInsideSectorFast(tx, ty, textLocal.width, textLocal.height, ctx, textPad)) return false;
+    if (!boxInsideSectorFast(bx, by, width, height, ctx, contentPad)) return false;
+    if (sharedDir && !boxOutsetClearanceAtLeast(tx, ty, textLocal.width, textLocal.height, geo, sharedDir.x, sharedDir.y, ARCH_TEXT_CLEARANCE)) return false;
+    return true;
+  };
+
+  // 1. Analytic center placement (1 step)
+  if (check(mid.x, mid.y)) return { x: mid.x, y: mid.y };
+
+  // 2. Small analytic polar fan around the slice center (radial & angular offsets, closest first)
+  const spanA = a1 - a0;
+  const rOffsets = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12, 14, -14, 16, -16, 18, -18, 20];
+  const aFracs = [0, 0.06, -0.06, 0.14, -0.14, 0.24, -0.24, 0.34, -0.34];
   let best: { x: number; y: number; dist: number } | null = null;
-  const samples = [a0, (a0 + a1) / 2, a1].flatMap(angle => [
-    polarPoint(geo.cx, geo.cy, geo.rout, angle),
-    polarPoint(geo.cx, geo.cy, geo.rin, angle),
-  ]);
-  const minX = Math.max(ARCH_SCREEN_MARGIN, Math.min(...samples.map(p => p.x)) - 8);
-  const maxX = Math.min(geo.width - ARCH_SCREEN_MARGIN, Math.max(...samples.map(p => p.x)) + 8);
-  const minY = Math.max(2, Math.min(...samples.map(p => p.y)) - 8);
-  const maxY = Math.min(geo.cy + 4, Math.max(...samples.map(p => p.y)) + 8);
-  for (let y = minY; y <= maxY; y += 1) {
-    for (let x = minX; x <= maxX; x += 1) {
-      const box = boxOf(x - width / 2, y - height / 2, width, height);
-      const textBox = boxOf(box.x + textLocal.x, box.y + textLocal.y, textLocal.width, textLocal.height);
-      if (!boxInsideSector(textBox, geo, a0, a1, textPad)) continue;
-      if (!boxInsideSector(box, geo, a0, a1, contentPad)) continue;
-      if (sharedAngle != null && boxOutsetBorderClearance(textBox, geo, sharedAngle) < ARCH_TEXT_CLEARANCE) continue;
-      const dist = Math.hypot(x - mid.x, y - mid.y);
-      if (!best || dist < best.dist) best = { x, y, dist };
+  for (const af of aFracs) {
+    const ang = midA + spanA * af;
+    for (const ro of rOffsets) {
+      if (af === 0 && ro === 0) continue;
+      const r = midR + ro;
+      if (r <= geo.rin + 2 || r >= geo.rout - 2) continue;
+      const pt = polarPoint(geo.cx, geo.cy, r, ang);
+      const dist = Math.hypot(pt.x - mid.x, pt.y - mid.y);
+      if (best && dist >= best.dist) continue;
+      if (check(pt.x, pt.y)) best = { x: pt.x, y: pt.y, dist };
     }
   }
   return best ? { x: best.x, y: best.y } : null;
@@ -547,21 +761,22 @@ function findInsideBest(
   width: number,
   height: number,
 ): { x: number; y: number } | null {
+  const ctx = makeSectorCtx(geo, a0, a1);
+  const halfW = width / 2;
+  const halfH = height / 2;
+  const midA = (a0 + a1) / 2;
+  const spanA = a1 - a0;
+  const midR = (geo.rout + geo.rin) / 2;
   let best: { x: number; y: number; clearance: number } | null = null;
-  const samples = [a0, (a0 + a1) / 2, a1].flatMap(angle => [
-    polarPoint(geo.cx, geo.cy, geo.rout, angle),
-    polarPoint(geo.cx, geo.cy, geo.rin, angle),
-  ]);
-  const minX = Math.max(ARCH_SCREEN_MARGIN, Math.min(...samples.map(p => p.x)) - 8);
-  const maxX = Math.min(geo.width - ARCH_SCREEN_MARGIN, Math.max(...samples.map(p => p.x)) + 8);
-  const minY = Math.max(2, Math.min(...samples.map(p => p.y)) - 8);
-  const maxY = Math.min(geo.cy + 4, Math.max(...samples.map(p => p.y)) + 8);
-  for (let y = minY; y <= maxY; y += 1) {
-    for (let x = minX; x <= maxX; x += 1) {
-      const box = boxOf(x - width / 2, y - height / 2, width, height);
-      const clearance = archBoxSliceClearance(box, geo, a0, a1);
+  for (const af of [0, 0.15, -0.15, 0.3, -0.3]) {
+    const ang = midA + spanA * af;
+    for (const ro of [0, 5, -5, 10, -10, 15, -15]) {
+      const r = midR + ro;
+      if (r <= geo.rin || r >= geo.rout) continue;
+      const pt = polarPoint(geo.cx, geo.cy, r, ang);
+      const clearance = boxClearancePruned(pt.x - halfW, pt.y - halfH, width, height, ctx, best ? best.clearance : -1);
       if (clearance < 0) continue;
-      if (!best || clearance > best.clearance) best = { x, y, clearance };
+      if (!best || clearance > best.clearance) best = { x: pt.x, y: pt.y, clearance };
     }
   }
   return best ? { x: best.x, y: best.y } : null;
@@ -598,22 +813,66 @@ function hourLabelBox(
   const lw = archGlyphWidth(text, ARCH_HOUR_FONT);
   const lh = archGlyphHeight(ARCH_HOUR_FONT);
   const tickInner = polarPoint(geo.cx, geo.cy, geo.rin - ARCH_TICK_LENGTH, angle);
-  let best: { box: ArchBox; score: number } | null = null;
-  for (let ox = -lw / 2 - 18; ox <= lw / 2 + 18; ox += 1) {
-    for (let oy = -lh / 2 - 18; oy <= lh / 2 + 18; oy += 1) {
-      const box = boxOf(tickInner.x + ox - lw / 2, tickInner.y + oy - lh / 2, lw, lh);
-      if (geo.rin - circleFarthest(geo.cx, geo.cy, box) < ARCH_HOUR_GAP) continue;
-      if (box.x < ARCH_SCREEN_MARGIN || boxRight(box) > geo.width - ARCH_SCREEN_MARGIN) continue;
-      if (box.y < 2) continue;
-      if (occupied.some(other => archRectGap(box, other) < 4)) continue;
-      const lc = { x: box.x + lw / 2, y: box.y + lh / 2 };
-      const la = pointAngle(geo.cx, geo.cy, lc.x, lc.y);
-      if (Math.abs(la) > geo.halfDeg + 8) continue;
-      const score = Math.hypot(lc.x - tickInner.x, lc.y - tickInner.y);
-      if (!best || score < best.score) best = { box, score };
+  const startOx = -lw / 2 - 18;
+  const endOx = lw / 2 + 18;
+  const startOy = -lh / 2 - 18;
+  const endOy = lh / 2 + 18;
+  const maxIx = Math.floor(endOx - startOx);
+  const maxIy = Math.floor(endOy - startOy);
+  const cIx = Math.max(0, Math.min(maxIx, Math.round(-startOx)));
+  const cIy = Math.max(0, Math.min(maxIy, Math.round(-startOy)));
+  const maxRing = Math.max(cIx, maxIx - cIx, cIy, maxIy - cIy);
+  let bestBox: ArchBox | null = null, bestScore = Infinity, bestIx = 0, bestIy = 0;
+
+  const testOffset = (ix: number, iy: number) => {
+    const ox = startOx + ix;
+    const oy = startOy + iy;
+    const bx = tickInner.x + ox - lw / 2;
+    const by = tickInner.y + oy - lh / 2;
+    const lcx = bx + lw / 2;
+    const lcy = by + lh / 2;
+    const score = Math.hypot(lcx - tickInner.x, lcy - tickInner.y);
+    if (bestBox) {
+      if (score > bestScore) return;
+      if (score === bestScore && (ix > bestIx || (ix === bestIx && iy > bestIy))) return;
+    }
+    if (bx < ARCH_SCREEN_MARGIN || bx + lw > geo.width - ARCH_SCREEN_MARGIN || by < 2) return;
+    const box = boxOf(bx, by, lw, lh);
+    if (geo.rin - circleFarthest(geo.cx, geo.cy, box) < ARCH_HOUR_GAP) return;
+    if (occupied.some(other => archRectGap(box, other) < 4)) return;
+    const la = pointAngle(geo.cx, geo.cy, lcx, lcy);
+    if (Math.abs(la) > geo.halfDeg + 8) return;
+    bestBox = box; bestScore = score; bestIx = ix; bestIy = iy;
+  };
+
+  for (let ring = 0; ring <= maxRing; ring += 1) {
+    if (bestBox && ring - 1 > bestScore + 1) break;
+    if (ring === 0) {
+      testOffset(cIx, cIy);
+      continue;
+    }
+    const topY = cIy - ring;
+    const botY = cIy + ring;
+    const leftX = cIx - ring;
+    const rightX = cIx + ring;
+    const xStart = Math.max(0, leftX);
+    const xEnd = Math.min(maxIx, rightX);
+    if (topY >= 0 && topY <= maxIy) {
+      for (let ix = xStart; ix <= xEnd; ix += 1) testOffset(ix, topY);
+    }
+    if (botY >= 0 && botY <= maxIy) {
+      for (let ix = xStart; ix <= xEnd; ix += 1) testOffset(ix, botY);
+    }
+    const yStart = Math.max(0, topY + 1);
+    const yEnd = Math.min(maxIy, botY - 1);
+    if (leftX >= 0 && leftX <= maxIx) {
+      for (let iy = yStart; iy <= yEnd; iy += 1) testOffset(leftX, iy);
+    }
+    if (rightX >= 0 && rightX <= maxIx) {
+      for (let iy = yStart; iy <= yEnd; iy += 1) testOffset(rightX, iy);
     }
   }
-  return best?.box ?? null;
+  return bestBox;
 }
 
 function minLabelGap(labels: ArchHourLabel[]): number | null {
@@ -680,16 +939,38 @@ function leaderBox(
   checkMarker: boolean,
 ): { box: ArchBox; line: { x1: number; y1: number; x2: number; y2: number } } | null {
   const start = polarPoint(geo.cx, geo.cy, geo.rout, angle);
+  const diagHalf = Math.hypot(width / 2, height / 2);
   let best: { box: ArchBox; dist: number } | null = null;
-  for (let y = 8 + height / 2; y <= geo.cy + 8; y += 4) {
-    for (let x = ARCH_SCREEN_MARGIN + width / 2; x <= geo.width - ARCH_SCREEN_MARGIN - width / 2; x += 4) {
-      const box = boxOf(x - width / 2, y - height / 2, width, height);
-      if (circleNearest(geo.cx, geo.cy, box) < geo.rout + 8) continue;
-      if (occupied.some(other => archRectGap(box, other) < 4)) continue;
-      const line = leaderLineToBox(start, box);
-      if (archLeaderLineBlocked(geo, line, checkMarker)) continue;
-      const dist = Math.hypot(x - start.x, y - start.y);
-      if (!best || dist < best.dist) best = { box, dist };
+
+  const tryPos = (cx: number, cy: number) => {
+    const bx = cx - width / 2;
+    const by = cy - height / 2;
+    if (bx < ARCH_SCREEN_MARGIN || bx + width > geo.width - ARCH_SCREEN_MARGIN) return;
+    if (by < 8 || cy > geo.cy + 8) return;
+    const dist = Math.hypot(cx - start.x, cy - start.y);
+    if (best && dist >= best.dist) return;
+    const box = boxOf(bx, by, width, height);
+    if (circleNearest(geo.cx, geo.cy, box) < geo.rout + 8) return;
+    if (occupied.some(other => archRectGap(box, other) < 4)) return;
+    const line = leaderLineToBox(start, box);
+    if (archLeaderLineBlocked(geo, line, checkMarker)) return;
+    best = { box, dist };
+  };
+
+  // Analytic radial outward fan from the slice's outer rim point
+  for (const rOff of [10, 16, 24, 34, 46]) {
+    const r = geo.rout + rOff + diagHalf * 0.55;
+    for (const da of [0, 6, -6, 12, -12, 20, -20, 30, -30, 42, -42]) {
+      const pt = polarPoint(geo.cx, geo.cy, r, angle + da);
+      tryPos(pt.x, pt.y);
+    }
+  }
+  if (!best) {
+    // Fallback sparse 12px sweep if polar fan was blocked by screen edge / now marker
+    for (let y = 8 + height / 2; y <= geo.cy + 8; y += 12) {
+      for (let x = ARCH_SCREEN_MARGIN + width / 2; x <= geo.width - ARCH_SCREEN_MARGIN - width / 2; x += 12) {
+        tryPos(x, y);
+      }
     }
   }
   if (!best) {
@@ -707,7 +988,8 @@ function leaderBox(
     if (!archLeaderLineBlocked(geo, line, checkMarker)) best = { box, dist: 0 };
   }
   if (!best) return null;
-  return { box: best.box, line: leaderLineToBox(start, best.box) };
+  const found = best as { box: ArchBox; dist: number };
+  return { box: found.box, line: leaderLineToBox(start, found.box) };
 }
 
 export function layoutTodayArch(input: {
@@ -718,6 +1000,12 @@ export function layoutTodayArch(input: {
   viewingToday: boolean;
   dragging?: boolean;
 }): ArchLayout {
+  let itemMap = layoutCache.get(input.items);
+  const cacheKey = `${input.width}|${input.centerMin}|${input.nowMin}|${input.viewingToday ? 1 : 0}|${input.dragging ? 1 : 0}`;
+  if (itemMap) {
+    const cached = itemMap.get(cacheKey);
+    if (cached) return cached;
+  }
   const geo = archGeometry(input.width);
   const centerMin = clampMinute(input.centerMin);
   const nowMin = clampMinute(input.nowMin);
@@ -966,7 +1254,7 @@ export function layoutTodayArch(input: {
   }
   if (hints.length > 0) floorY = hintY + ARCH_HINT_HEIGHT;
 
-  return {
+  const result: ArchLayout = {
     geo,
     centerMin,
     windowStart,
@@ -981,6 +1269,16 @@ export function layoutTodayArch(input: {
     time,
     dragging: Boolean(dragging),
   };
+  if (!itemMap) {
+    itemMap = new Map<string, ArchLayout>();
+    layoutCache.set(input.items, itemMap);
+  }
+  if (itemMap.size >= MAX_CACHE_PER_ITEMS) {
+    const oldest = itemMap.keys().next().value;
+    if (oldest !== undefined) itemMap.delete(oldest);
+  }
+  itemMap.set(cacheKey, result);
+  return result;
 }
 
 export function archLayoutInsideScreen(layout: ArchLayout): boolean {

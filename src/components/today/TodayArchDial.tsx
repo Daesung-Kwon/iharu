@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { memo, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Path, Polygon } from 'react-native-svg';
 import ActivityIcon from '../ActivityIcon';
 import { HaruSun } from '../icons/HaruSun';
@@ -22,6 +22,7 @@ import {
   type ArchLayout,
 } from '../../utils/todayArch';
 import { clampMinute, dialHapticCrossed, formatClock, type DialItem } from '../../utils/todayDial';
+import { shouldClaimArchPan } from '../../utils/archGesture';
 
 type Props = {
   width: number;
@@ -30,57 +31,84 @@ type Props = {
   nowMin: number;
   viewingToday: boolean;
   onFocusMin: (minute: number) => void;
+  onDragStateChange?: (dragging: boolean) => void;
 };
 
-export default function TodayArchDial({
+function TodayArchDial({
   width,
   items,
   focusMin,
   nowMin,
   viewingToday,
   onFocusMin,
+  onDragStateChange,
 }: Props) {
   const [dragging, setDragging] = useState(false);
+  const committedMinRef = useRef(focusMin);
+  if (!dragging) committedMinRef.current = focusMin;
+  const committedMin = committedMinRef.current;
+
   const layout: ArchLayout = useMemo(
     () => layoutTodayArch({
       width,
       items,
-      centerMin: focusMin,
+      centerMin: committedMin,
       nowMin,
       viewingToday,
-      dragging: dragging || (viewingToday && Math.abs(focusMin - nowMin) >= 1),
+      dragging: dragging || (viewingToday && Math.abs(committedMin - nowMin) >= 1),
     }),
-    [width, items, focusMin, nowMin, viewingToday, dragging],
+    [width, items, committedMin, nowMin, viewingToday, dragging],
   );
   const focusRef = useRef(focusMin);
   focusRef.current = focusMin;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const onFocusMinRef = useRef(onFocusMin);
+  onFocusMinRef.current = onFocusMin;
+  const onDragStateChangeRef = useRef(onDragStateChange);
+  onDragStateChangeRef.current = onDragStateChange;
   const startFocus = useRef(focusMin);
+  const dragMinRef = useRef(focusMin);
   const lastHaptic = useRef(focusMin);
   const pxPerMin = Math.max(1, (layout.geo.rout * Math.PI) / 180);
+  const pxPerMinRef = useRef(pxPerMin);
+  pxPerMinRef.current = pxPerMin;
+  const dragShift = useRef(new Animated.Value(0)).current;
 
   const pan = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4,
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) => shouldClaimArchPan(gesture.dx, gesture.dy),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         startFocus.current = focusRef.current;
+        dragMinRef.current = focusRef.current;
         lastHaptic.current = focusRef.current;
+        dragShift.setValue(0);
         setDragging(true);
+        onDragStateChangeRef.current?.(true);
       },
       onPanResponderMove: (_, gesture) => {
-        const next = clampMinute(startFocus.current - gesture.dx / pxPerMin);
-        if (dialHapticCrossed(lastHaptic.current, next, items)) {
+        const next = clampMinute(startFocus.current - gesture.dx / pxPerMinRef.current);
+        dragMinRef.current = next;
+        dragShift.setValue(Math.max(-28, Math.min(28, gesture.dx * 0.15)));
+        if (dialHapticCrossed(lastHaptic.current, next, itemsRef.current)) {
           playSelectionTick();
           lastHaptic.current = next;
         }
-        onFocusMin(next);
       },
       onPanResponderRelease: () => {
+        dragShift.setValue(0);
         setDragging(false);
-        onFocusMin(snapArchMinute(focusRef.current, items));
+        onDragStateChangeRef.current?.(false);
+        const snapped = snapArchMinute(dragMinRef.current, itemsRef.current);
+        focusRef.current = snapped;
+        onFocusMinRef.current(snapped);
       },
       onPanResponderTerminate: () => {
+        dragShift.setValue(0);
         setDragging(false);
+        onDragStateChangeRef.current?.(false);
       },
     }),
   ).current;
@@ -89,7 +117,7 @@ export default function TodayArchDial({
 
   return (
     <View style={[styles.host, { width, height: layout.height }]} testID="today-arch-dial">
-      <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: dragShift }] }]} {...pan.panHandlers}>
         <Svg width={width} height={layout.height}>
           {layout.slices.map(slice => (
             <Path
@@ -146,7 +174,7 @@ export default function TodayArchDial({
             />
           ) : null}
         </Svg>
-      </View>
+      </Animated.View>
 
       {layout.marks.map(mark => mark.dotBox ? (
         <View
@@ -345,3 +373,5 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
 });
+
+export default memo(TodayArchDial);
