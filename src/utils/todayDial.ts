@@ -342,18 +342,13 @@ export function verticalDialGeometry(input: {
 }): VerticalDialGeometry {
   const width = Number.isFinite(input.width) ? input.width : 390;
   const height = Number.isFinite(input.height) ? input.height : 700;
-  const radius = dialRadiusForHeight(height);
+  const margin = 8;
+  const band = width * PHONE_DIAL_RATIO;
+  const radius = Math.min(dialRadiusForHeight(height), Math.max(48, (band - margin * 2) / 2));
   const innerRadius = radius * 0.74;
   const focalY = height * FOCUS_LINE_RATIO;
   const side = input.side === 'left' ? 'left' : 'right';
-  const popped = radius + FOCUS_POP_OUT_PX + 2;
-  const tickLeft = side === 'right'
-    ? width * PHONE_FOCUS_RATIO + 4
-    : Math.max(4, width * PHONE_DIAL_RATIO - 4 - HOUR_TICK_WIDTH_PX);
-  const poppedOuter = side === 'right'
-    ? tickLeft + HOUR_TICK_WIDTH_PX + HOUR_TICK_CLEARANCE_PX
-    : tickLeft - HOUR_TICK_CLEARANCE_PX;
-  const cx = side === 'right' ? poppedOuter + popped : poppedOuter - popped;
+  const cx = side === 'right' ? width - margin - radius : margin + radius;
   const focalX = side === 'right' ? cx - radius : cx + radius;
   const focusMin = input.focusMin ?? 12 * 60;
   const targetAngle = side === 'right' ? 270 : 90;
@@ -493,7 +488,12 @@ export function verticalDialMinuteY(
   return polarPoint(geo.cx, geo.cy, geo.radius, dialAngle(minute, geo.rotationDeg, side)).y;
 }
 
-export function verticalHourTickLeft(side: ClockSide, width: number, _geo?: VerticalDialGeometry): number {
+export function verticalHourTickLeft(side: ClockSide, width: number, geo?: VerticalDialGeometry): number {
+  if (geo) {
+    const rim = side === 'right' ? geo.cx - geo.radius : geo.cx + geo.radius;
+    const left = side === 'right' ? rim + 4 : rim - 4 - HOUR_TICK_WIDTH_PX;
+    return Math.min(Math.max(4, left), Math.max(4, width - 4 - HOUR_TICK_WIDTH_PX));
+  }
   return side === 'right'
     ? width * PHONE_FOCUS_RATIO + 4
     : Math.max(4, width * PHONE_DIAL_RATIO - 4 - HOUR_TICK_WIDTH_PX);
@@ -923,7 +923,11 @@ export function wrapClockWedgeLabel(name: string): string[] {
   const trimmed = name.trim();
   if (!trimmed) return [];
   const space = trimmed.indexOf(' ');
-  if (space <= 0) return [trimmed];
+  if (space <= 0) {
+    if (trimmed.length <= 4) return [trimmed];
+    const mid = Math.ceil(trimmed.length / 2);
+    return [trimmed.slice(0, mid), trimmed.slice(mid)];
+  }
   return [trimmed.slice(0, space), trimmed.slice(space + 1)];
 }
 
@@ -2520,7 +2524,7 @@ export function wedgeLabelPlacement(input: {
     visible.push(point);
   }
   // A mostly off-screen wedge has no on-screen fill left for a label.
-  if (visible.length < 6) return null;
+  if (visible.length < 3) return null;
   const mid = visible[Math.floor(visible.length / 2)];
   const nudgedX = side === 'right' ? mid.x + 8 : mid.x - 8;
   let x = pointInsideWedge(geo, outer, nudgedX, mid.y) && nudgedX >= 0 && nudgedX <= width

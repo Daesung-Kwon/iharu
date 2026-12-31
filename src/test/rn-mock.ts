@@ -17,5 +17,13 @@ const original = (Module as unknown as { _load: (request: string, parent: unknow
   if (request === 'react-native') return reactNative;
   if (request === 'react-native-svg') return svg;
   if (request === '@react-native-async-storage/async-storage') return asyncStorage;
+  if (request === 'expo-haptics') {
+    return {
+      impactAsync: async () => undefined,
+      notificationAsync: async () => undefined,
+      ImpactFeedbackStyle: { Light: 'light' },
+      NotificationFeedbackType: { Success: 'success' },
+    };
+  }
   return original.call(this, request, parent, isMain);
 };
