@@ -97,6 +97,7 @@ export type ArchMark = {
   showDot: boolean;
   box: ArchBox;
   textBox: ArchBox;
+  dotBox?: ArchBox;
   leader?: { x1: number; y1: number; x2: number; y2: number };
   color: string;
 };
@@ -308,18 +309,150 @@ function boxInsideSector(box: ArchBox, geo: ArchGeometry, a0: number, a1: number
   return archBoxSliceClearance(box, geo, a0, a1) >= pad;
 }
 
-export function archSliceTextPad(active: boolean): number {
-  return ARCH_TEXT_CLEARANCE + (active ? ARCH_ACTIVE_WIDTH : 0);
+export function archSliceTextPad(_active?: boolean): number {
+  return ARCH_TEXT_CLEARANCE;
+}
+
+function distToRadialEdge(
+  x: number,
+  y: number,
+  geo: ArchGeometry,
+  angle: number,
+): number {
+  const dir = polarPoint(0, 0, 1, angle);
+  const proj = (x - geo.cx) * dir.x + (y - geo.cy) * dir.y;
+  const clamped = Math.min(geo.rout, Math.max(geo.rin, proj));
+  return Math.hypot(x - (geo.cx + dir.x * clamped), y - (geo.cy + dir.y * clamped));
+}
+
+function sharedActiveEdge(
+  a0: number,
+  a1: number,
+  activeA0: number | null,
+  activeA1: number | null,
+): number | null {
+  if (activeA0 == null || activeA1 == null) return null;
+  if (Math.abs(a1 - activeA0) < 0.05) return activeA0;
+  if (Math.abs(a0 - activeA1) < 0.05) return activeA1;
+  return null;
+}
+
+function boxOutsetBorderClearance(
+  box: ArchBox,
+  geo: ArchGeometry,
+  sharedAngle: number,
+): number {
+  let min = Infinity;
+  for (const [x, y] of boxPerimeterSamples(box)) {
+    min = Math.min(min, distToRadialEdge(x, y, geo, sharedAngle) - ARCH_ACTIVE_WIDTH);
+  }
+  return min;
 }
 
 export function archMarkTextClearance(layout: ArchLayout, mark: ArchMark): number | null {
-  if (mark.placement !== 'inside') return null;
+  if (mark.placement !== 'inside' || mark.lines.length === 0) return null;
   const slice = layout.slices.find(item => item.key === mark.id);
   if (!slice) return null;
   const a0 = archAngle(slice.startMin, layout.centerMin);
   const a1 = archAngle(slice.endMin, layout.centerMin);
-  const raw = archBoxSliceClearance(mark.textBox, layout.geo, a0, a1);
-  return slice.active ? raw - ARCH_ACTIVE_WIDTH : raw;
+  let clearance = archBoxSliceClearance(mark.textBox, layout.geo, a0, a1);
+  const active = layout.slices.find(item => item.active);
+  if (active && !slice.active) {
+    const shared = sharedActiveEdge(
+      a0,
+      a1,
+      archAngle(active.startMin, layout.centerMin),
+      archAngle(active.endMin, layout.centerMin),
+    );
+    if (shared != null) {
+      clearance = Math.min(clearance, boxOutsetBorderClearance(mark.textBox, layout.geo, shared));
+    }
+  }
+  return clearance;
+}
+
+export function archNowMarkerPoints(geo: ArchGeometry): Array<{ x: number; y: number }> {
+  return [
+    { x: geo.cx - 5, y: geo.topPad - 7 },
+    { x: geo.cx + 5, y: geo.topPad - 7 },
+    { x: geo.cx, y: geo.topPad },
+  ];
+}
+
+function orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+  return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+}
+
+function segmentsIntersect(
+  a1x: number,
+  a1y: number,
+  a2x: number,
+  a2y: number,
+  b1x: number,
+  b1y: number,
+  b2x: number,
+  b2y: number,
+): boolean {
+  const o1 = orient(a1x, a1y, a2x, a2y, b1x, b1y);
+  const o2 = orient(a1x, a1y, a2x, a2y, b2x, b2y);
+  const o3 = orient(b1x, b1y, b2x, b2y, a1x, a1y);
+  const o4 = orient(b1x, b1y, b2x, b2y, a2x, a2y);
+  return o1 * o2 <= 0 && o3 * o4 <= 0;
+}
+
+function pointInTriangle(
+  x: number,
+  y: number,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  c: { x: number; y: number },
+): boolean {
+  const o1 = orient(a.x, a.y, b.x, b.y, x, y);
+  const o2 = orient(b.x, b.y, c.x, c.y, x, y);
+  const o3 = orient(c.x, c.y, a.x, a.y, x, y);
+  return (o1 >= 0 && o2 >= 0 && o3 >= 0) || (o1 <= 0 && o2 <= 0 && o3 <= 0);
+}
+
+export function archLeaderLineCrossesNowMarker(
+  geo: ArchGeometry,
+  line: { x1: number; y1: number; x2: number; y2: number },
+): boolean {
+  const [a, b, c] = archNowMarkerPoints(geo);
+  const pad = 2;
+  const grown = [
+    { x: a.x - pad, y: a.y - pad },
+    { x: b.x + pad, y: b.y - pad },
+    { x: c.x, y: c.y + pad },
+  ];
+  if (pointInTriangle(line.x1, line.y1, grown[0], grown[1], grown[2])) return true;
+  if (pointInTriangle(line.x2, line.y2, grown[0], grown[1], grown[2])) return true;
+  return segmentsIntersect(line.x1, line.y1, line.x2, line.y2, grown[0].x, grown[0].y, grown[1].x, grown[1].y)
+    || segmentsIntersect(line.x1, line.y1, line.x2, line.y2, grown[1].x, grown[1].y, grown[2].x, grown[2].y)
+    || segmentsIntersect(line.x1, line.y1, line.x2, line.y2, grown[2].x, grown[2].y, grown[0].x, grown[0].y);
+}
+
+export function archLeaderLineCrossesOuterRim(
+  geo: ArchGeometry,
+  line: { x1: number; y1: number; x2: number; y2: number },
+): boolean {
+  const steps = 32;
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = line.x1 + (line.x2 - line.x1) * t;
+    const y = line.y1 + (line.y2 - line.y1) * t;
+    if (Math.hypot(x - line.x1, y - line.y1) < 3) continue;
+    if (Math.hypot(x - geo.cx, y - geo.cy) < geo.rout - 0.75) return true;
+  }
+  return false;
+}
+
+export function archLeaderLineBlocked(
+  geo: ArchGeometry,
+  line: { x1: number; y1: number; x2: number; y2: number },
+  checkMarker: boolean,
+): boolean {
+  if (archLeaderLineCrossesOuterRim(geo, line)) return true;
+  return checkMarker && archLeaderLineCrossesNowMarker(geo, line);
 }
 
 function boxOnScreen(box: ArchBox, width: number, height: number, margin = 0): boolean {
@@ -381,6 +514,7 @@ function findInside(
   textLocal: ArchBox,
   textPad: number,
   contentPad: number,
+  sharedAngle: number | null = null,
 ): { x: number; y: number } | null {
   const mid = polarPoint(geo.cx, geo.cy, (geo.rout + geo.rin) / 2, (a0 + a1) / 2);
   let best: { x: number; y: number; dist: number } | null = null;
@@ -398,8 +532,36 @@ function findInside(
       const textBox = boxOf(box.x + textLocal.x, box.y + textLocal.y, textLocal.width, textLocal.height);
       if (!boxInsideSector(textBox, geo, a0, a1, textPad)) continue;
       if (!boxInsideSector(box, geo, a0, a1, contentPad)) continue;
+      if (sharedAngle != null && boxOutsetBorderClearance(textBox, geo, sharedAngle) < ARCH_TEXT_CLEARANCE) continue;
       const dist = Math.hypot(x - mid.x, y - mid.y);
       if (!best || dist < best.dist) best = { x, y, dist };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+function findInsideBest(
+  geo: ArchGeometry,
+  a0: number,
+  a1: number,
+  width: number,
+  height: number,
+): { x: number; y: number } | null {
+  let best: { x: number; y: number; clearance: number } | null = null;
+  const samples = [a0, (a0 + a1) / 2, a1].flatMap(angle => [
+    polarPoint(geo.cx, geo.cy, geo.rout, angle),
+    polarPoint(geo.cx, geo.cy, geo.rin, angle),
+  ]);
+  const minX = Math.max(ARCH_SCREEN_MARGIN, Math.min(...samples.map(p => p.x)) - 8);
+  const maxX = Math.min(geo.width - ARCH_SCREEN_MARGIN, Math.max(...samples.map(p => p.x)) + 8);
+  const minY = Math.max(2, Math.min(...samples.map(p => p.y)) - 8);
+  const maxY = Math.min(geo.cy + 4, Math.max(...samples.map(p => p.y)) + 8);
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const box = boxOf(x - width / 2, y - height / 2, width, height);
+      const clearance = archBoxSliceClearance(box, geo, a0, a1);
+      if (clearance < 0) continue;
+      if (!best || clearance > best.clearance) best = { x, y, clearance };
     }
   }
   return best ? { x: best.x, y: best.y } : null;
@@ -496,6 +658,18 @@ function layoutHours(
   return hours;
 }
 
+function leaderLineToBox(
+  start: { x: number; y: number },
+  box: ArchBox,
+): { x1: number; y1: number; x2: number; y2: number } {
+  return {
+    x1: start.x,
+    y1: start.y,
+    x2: Math.min(Math.max(start.x, box.x), boxRight(box)),
+    y2: Math.min(Math.max(start.y, box.y), boxBottom(box)),
+  };
+}
+
 function leaderBox(
   geo: ArchGeometry,
   angle: number,
@@ -503,6 +677,7 @@ function leaderBox(
   height: number,
   occupied: ArchBox[],
   floorY: number,
+  checkMarker: boolean,
 ): { box: ArchBox; line: { x1: number; y1: number; x2: number; y2: number } } | null {
   const start = polarPoint(geo.cx, geo.cy, geo.rout, angle);
   let best: { box: ArchBox; dist: number } | null = null;
@@ -511,6 +686,8 @@ function leaderBox(
       const box = boxOf(x - width / 2, y - height / 2, width, height);
       if (circleNearest(geo.cx, geo.cy, box) < geo.rout + 8) continue;
       if (occupied.some(other => archRectGap(box, other) < 4)) continue;
+      const line = leaderLineToBox(start, box);
+      if (archLeaderLineBlocked(geo, line, checkMarker)) continue;
       const dist = Math.hypot(x - start.x, y - start.y);
       if (!best || dist < best.dist) best = { box, dist };
     }
@@ -525,13 +702,12 @@ function leaderBox(
     while (occupied.some(other => archRectGap(boxOf(x - width / 2, y - height / 2, width, height), other) < 4)) {
       y += height + 6;
     }
-    best = { box: boxOf(x - width / 2, y - height / 2, width, height), dist: 0 };
+    const box = boxOf(x - width / 2, y - height / 2, width, height);
+    const line = leaderLineToBox(start, box);
+    if (!archLeaderLineBlocked(geo, line, checkMarker)) best = { box, dist: 0 };
   }
-  const end = {
-    x: Math.min(Math.max(start.x, best.box.x), boxRight(best.box)),
-    y: Math.min(Math.max(start.y, best.box.y), boxBottom(best.box)),
-  };
-  return { box: best.box, line: { x1: start.x, y1: start.y, x2: end.x, y2: end.y } };
+  if (!best) return null;
+  return { box: best.box, line: leaderLineToBox(start, best.box) };
 }
 
 export function layoutTodayArch(input: {
@@ -626,6 +802,10 @@ export function layoutTodayArch(input: {
     if (hour.box) floorY = Math.max(floorY, boxBottom(hour.box));
   }
   floorY = Math.max(floorY, time.y + timeH / 2);
+  const activeSlice = slices.find(slice => slice.active);
+  const activeA0 = activeSlice ? archAngle(activeSlice.startMin, centerMin) : null;
+  const activeA1 = activeSlice ? archAngle(activeSlice.endMin, centerMin) : null;
+  const checkMarker = input.viewingToday && !dragging;
 
   for (const slice of slices) {
     if (slice.kind === 'empty') continue;
@@ -639,13 +819,14 @@ export function layoutTodayArch(input: {
     const color = slice.kind === 'sleep' ? '#536471' : categoryColor(itemCategory(slice.item!)).ink;
     const lines = short ? [name] : archNameLines(name);
     const two = lines.length > 1;
-    const textPad = archSliceTextPad(slice.active);
-    const contentPad = slice.active ? ARCH_ACTIVE_WIDTH : 0;
+    const textPad = ARCH_TEXT_CLEARANCE;
+    const contentPad = 0;
+    const sharedAngle = slice.active ? null : sharedActiveEdge(a0, a1, activeA0, activeA1);
 
     const tryPlace = (icon: number, font: number, mode: 'vertical' | 'horizontal', useLines: string[]) => {
       const size = contentSize(icon, useLines, font, mode);
       const textLocal = localTextBox(icon, useLines, font, mode, size.width, size.height);
-      const found = findInside(geo, a0, a1, size.width, size.height, textLocal, textPad, contentPad);
+      const found = findInside(geo, a0, a1, size.width, size.height, textLocal, textPad, contentPad, sharedAngle);
       if (!found) return null;
       const box = boxOf(found.x - size.width / 2, found.y - size.height / 2, size.width, size.height);
       return {
@@ -675,6 +856,15 @@ export function layoutTodayArch(input: {
       }
     }
 
+    if (!placed && slice.active) {
+      const size = contentSize(0, [name], short ? ARCH_SHORT_FONT : 13, 'vertical');
+      const found = findInsideBest(geo, a0, a1, size.width, size.height);
+      if (found) {
+        const box = boxOf(found.x - size.width / 2, found.y - size.height / 2, size.width, size.height);
+        placed = { box, textBox: box, font: short ? ARCH_SHORT_FONT : 13, icon: 0, lines: [name] };
+      }
+    }
+
     if (placed) {
       marks.push({
         id: slice.key,
@@ -695,28 +885,58 @@ export function layoutTodayArch(input: {
     }
 
     const size = contentSize(ARCH_SHORT_ICON, [name], ARCH_SHORT_FONT, 'horizontal');
-    const leader = leaderBox(geo, (a0 + a1) / 2, size.width, size.height, occupied, floorY);
+    const leader = leaderBox(geo, (a0 + a1) / 2, size.width, size.height, occupied, floorY, checkMarker);
+    const leaderOk = Boolean(leader);
     const dotLocal = boxOf(0, 0, ARCH_SHORT_DOT, ARCH_SHORT_DOT);
-    const dot = findInside(geo, a0, a1, ARCH_SHORT_DOT, ARCH_SHORT_DOT, dotLocal, 2, 2);
-    const leaderBoxValue = leader?.box ?? boxOf(geo.cx - size.width / 2, floorY + 8, size.width, size.height);
+    const iconLocal = boxOf(0, 0, ARCH_SHORT_ICON, ARCH_SHORT_ICON);
+    const iconAt = findInside(geo, a0, a1, ARCH_SHORT_ICON, ARCH_SHORT_ICON, iconLocal, 2, 2);
+    const dotAt = findInside(geo, a0, a1, ARCH_SHORT_DOT, ARCH_SHORT_DOT, dotLocal, 2, 2);
+    const markerAt = iconAt ?? dotAt;
+    const markerSize = iconAt ? ARCH_SHORT_ICON : ARCH_SHORT_DOT;
+    const markerBox = markerAt
+      ? boxOf(markerAt.x - markerSize / 2, markerAt.y - markerSize / 2, markerSize, markerSize)
+      : undefined;
+    const insideDot = dotAt
+      ? boxOf(dotAt.x - ARCH_SHORT_DOT / 2, dotAt.y - ARCH_SHORT_DOT / 2, ARCH_SHORT_DOT, ARCH_SHORT_DOT)
+      : undefined;
+
+    if (!leaderOk) {
+      const fallback = markerBox ?? boxOf(geo.cx - markerSize / 2, geo.cy - geo.rin - markerSize, markerSize, markerSize);
+      marks.push({
+        id: slice.key,
+        name,
+        placement: 'inside',
+        lines: [],
+        fontSize: ARCH_SHORT_FONT,
+        iconSize: iconAt ? ARCH_SHORT_ICON : 0,
+        showCheck: false,
+        showDot: !iconAt,
+        box: fallback,
+        textBox: fallback,
+        dotBox: !iconAt ? fallback : undefined,
+        color,
+      });
+      continue;
+    }
+
+    const leaderBoxValue = leader!.box;
     marks.push({
       id: slice.key,
       name,
       placement: 'leader',
       lines: [name],
       fontSize: ARCH_SHORT_FONT,
-      iconSize: ARCH_SHORT_ICON,
+      iconSize: 0,
       showCheck: false,
-      showDot: Boolean(dot),
+      showDot: Boolean(insideDot),
       box: leaderBoxValue,
       textBox: leaderBoxValue,
-      leader: leader?.line,
+      dotBox: insideDot,
+      leader: leader!.line,
       color,
     });
-    if (leader) {
-      occupied.push(leader.box);
-      floorY = Math.max(floorY, boxBottom(leader.box));
-    }
+    occupied.push(leaderBoxValue);
+    floorY = Math.max(floorY, boxBottom(leaderBoxValue));
   }
 
   const past = input.items.filter(item => unwrapMinute(item.endMin, centerMin) <= windowStart);
@@ -779,6 +999,7 @@ export function archLayoutInsideScreen(layout: ArchLayout): boolean {
   }
   for (const mark of layout.marks) {
     if (!boxOnScreen(mark.box, geo.width, layout.height + 80, 0)) return false;
+    if (mark.dotBox && !boxOnScreen(mark.dotBox, geo.width, layout.height + 80, 0)) return false;
   }
   for (const hint of layout.hints) {
     if (!boxOnScreen(hint.box, geo.width, layout.height + 80, 0)) return false;

@@ -96,9 +96,25 @@ export default function TodayArchDial({
               key={slice.key}
               d={slice.path}
               fill={slice.fill}
-              stroke={slice.dashed ? ARCH_EMPTY_STROKE : slice.active ? '#0F1419' : '#FFFFFF'}
-              strokeWidth={slice.dashed ? ARCH_EMPTY_WIDTH : slice.active ? ARCH_ACTIVE_WIDTH : 1}
+              stroke={slice.dashed ? ARCH_EMPTY_STROKE : '#FFFFFF'}
+              strokeWidth={slice.dashed ? ARCH_EMPTY_WIDTH : 1}
               strokeDasharray={slice.dashed ? ARCH_EMPTY_DASH : undefined}
+            />
+          ))}
+          {layout.slices.filter(slice => slice.active).map(slice => (
+            <Path
+              key={`active-border-${slice.key}`}
+              d={slice.path}
+              fill="none"
+              stroke="#0F1419"
+              strokeWidth={ARCH_ACTIVE_WIDTH * 2}
+            />
+          ))}
+          {layout.slices.filter(slice => slice.active).map(slice => (
+            <Path
+              key={`active-fill-${slice.key}`}
+              d={slice.path}
+              fill={slice.fill}
             />
           ))}
           {layout.hours.map(hour => (
@@ -132,6 +148,24 @@ export default function TodayArchDial({
         </Svg>
       </View>
 
+      {layout.marks.map(mark => mark.dotBox ? (
+        <View
+          key={`dot-${mark.id}`}
+          pointerEvents="none"
+          style={[
+            styles.dot,
+            {
+              left: mark.dotBox.x,
+              top: mark.dotBox.y,
+              width: mark.dotBox.width,
+              height: mark.dotBox.height,
+              borderRadius: mark.dotBox.width / 2,
+              backgroundColor: mark.color,
+            },
+          ]}
+        />
+      ) : null)}
+
       {layout.hours.map(hour => hour.box ? (
         <Text
           key={`label-${hour.hour}`}
@@ -142,15 +176,13 @@ export default function TodayArchDial({
         </Text>
       ) : null)}
 
-      {layout.marks.map(mark => (
+      {layout.marks.map(mark => mark.placement === 'leader' || mark.lines.length > 0 || mark.iconSize > 0 || mark.showCheck ? (
         <View
           key={mark.id}
           pointerEvents="none"
           style={[styles.mark, { left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height }]}
         >
-          {mark.placement === 'leader' && mark.showDot ? (
-            <View style={[styles.dot, { backgroundColor: mark.color }]} />
-          ) : mark.showCheck ? (
+          {mark.placement === 'leader' ? null : mark.showCheck ? (
             <View style={styles.check}>
               <Text style={styles.checkText}>✓</Text>
             </View>
@@ -169,7 +201,7 @@ export default function TodayArchDial({
             </Text>
           ))}
         </View>
-      ))}
+      ) : null)}
 
       {layout.sun ? (
         <View pointerEvents="none" style={[styles.sun, { left: layout.sun.x, top: layout.sun.y, width: layout.sun.size, height: layout.sun.size }]}>
@@ -257,6 +289,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   dot: {
+    position: 'absolute',
     width: ARCH_SHORT_DOT,
     height: ARCH_SHORT_DOT,
     borderRadius: ARCH_SHORT_DOT / 2,
