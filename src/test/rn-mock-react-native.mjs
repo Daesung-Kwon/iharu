@@ -18,12 +18,6 @@ export const Platform = {
   OS: 'ios',
   select: (spec) => spec.ios ?? spec.default,
 };
-export const PanResponder = {
-  create: () => ({ panHandlers: {} }),
-};
-export const Vibration = {
-  vibrate: () => undefined,
-};
 
 export default {
   View,

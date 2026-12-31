@@ -106,22 +106,18 @@ export default function VerticalRotatingDial({
 
       {hours.map((hour) => {
         const angle = dialAngle(hour * 60, geo.rotationDeg, side);
-        const point = polarPoint(geo.cx, geo.cy, geo.radius, angle);
+        const point = polarPoint(geo.cx, geo.cy, geo.innerRadius - 8, angle);
         if (point.y < 0 || point.y > height) return null;
         if (side === 'right' && point.x > geo.cx) return null;
         if (side === 'left' && point.x < geo.cx) return null;
-        const left = side === 'right'
-          ? Math.min(width - 40, point.x + 4)
-          : Math.max(4, point.x - 4 - 36);
         return (
           <Text
             key={`h-${hour}`}
-            testID={`vertical-hour-${hour}`}
             style={[
               styles.hour,
               {
                 top: point.y - 8,
-                left,
+                left: verticalHourTickLeft(side, width, geo),
                 color: tokens.text.muted,
                 zIndex: 3,
               },
@@ -148,7 +144,6 @@ export default function VerticalRotatingDial({
           labelHeight: labelH,
         });
         if (!placed) return null;
-        if (sun.visible && Math.hypot(placed.x - (sun.left + 16), placed.y - (sun.top + 16)) < 36) return null;
         const ink = categoryColor(slot.item.category).ink;
         return (
           <View
@@ -169,11 +164,7 @@ export default function VerticalRotatingDial({
               />
             )}
             {mode === 'full' ? (
-              <Text
-                testID={`vertical-wedge-label-${slot.item.id}`}
-                style={[styles.markLabel, { color: tokens.text.primary }]}
-                numberOfLines={2}
-              >
+              <Text style={[styles.markLabel, { color: tokens.text.primary }]} numberOfLines={1}>
                 {slot.item.name}
               </Text>
             ) : null}
@@ -217,7 +208,7 @@ const styles = StyleSheet.create({
   mark: {
     position: 'absolute',
     alignItems: 'center',
-    width: 96,
+    width: 72,
   },
   markLabel: {
     marginTop: 4,

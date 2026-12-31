@@ -173,8 +173,7 @@ describe('vertical dial geometry', () => {
     });
     assert.equal(PHONE_FOCUS_RATIO, 0.62);
     assert.equal(PHONE_DIAL_RATIO, 0.38);
-    assert.ok(geo.cx + geo.radius <= 390, 'outer arc stays inside the right edge');
-    assert.ok(geo.cx - geo.radius >= 0, 'inner rim stays inside the left edge');
+    assert.ok(geo.cx + geo.radius > 390, 'outer arc bleeds past the right edge');
     assert.ok(geo.focalX < geo.cx, 'focal point sits on the inner left of the wheel');
     assert.equal(Math.round(geo.focalY), Math.round(700 * FOCUS_LINE_RATIO));
     assert.equal(geo.labelSide, 'left');
@@ -186,8 +185,7 @@ describe('vertical dial geometry', () => {
       height: 700,
       side: 'left',
     });
-    assert.ok(geo.cx - geo.radius >= 0, 'outer arc stays inside the left edge');
-    assert.ok(geo.cx + geo.radius <= 390, 'inner rim stays inside the right edge');
+    assert.ok(geo.cx - geo.radius < 0, 'outer arc bleeds past the left edge');
     assert.ok(geo.focalX > geo.cx, 'focal point sits on the inner right of the wheel');
     assert.equal(geo.labelSide, 'right');
     assert.equal(geo.focusAlign, 'left');
@@ -387,8 +385,6 @@ describe('vertical dial direction, window, and iPad clock margins', () => {
     assert.ok(phoneClockGeometry(overviewClockSize('phone', 390)).inner * 2 >= 196);
     assert.ok(Math.abs(overviewClockSize('tabletStack', 834) - 500) <= 4);
     assert.equal(verticalHourTickLeft('right', 390), 390 * 0.62 + 4);
-    const fitted = verticalDialGeometry({ width: 390, height: 700, side: 'right' });
-    assert.ok(verticalHourTickLeft('right', 390, fitted) >= fitted.cx - fitted.radius);
     const board = readFileSync(join(process.cwd(), 'src/components/today/TodayDialBoard.tsx'), 'utf8');
     assert.ok(board.includes("overflow: 'hidden'"));
     assert.ok(board.includes('overviewClockSize'));
@@ -415,8 +411,7 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
   it('keeps hour ticks outside the popped wedge and sun off the tick column', () => {
     for (const side of ['right', 'left'] as const) {
       const geo = verticalDialGeometry({ width: 390, height: 700, side, focusMin: 11 * 60 + 10 });
-      const tickLeft = verticalHourTickLeft(side, 390, geo);
-      assert.ok(tickLeft >= 0 && tickLeft + 36 <= 390, `${side} tick on screen`);
+      assert.equal(hourTickClearsPoppedWedge(side, 390, geo), true, side);
       const sun = verticalSunLayout({
         geo,
         nowMin: 11 * 60 + 10,
@@ -426,7 +421,7 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
         height: 700,
       });
       assert.equal(sun.visible, true);
-      assert.ok(sun.left >= 0 && sun.left + 32 <= 390, `${side} sun on screen`);
+      assert.equal(sunClearsHourTicks(sun.left, side, 390, geo), true, side);
       const rim = sun.left + 16;
       const outer = side === 'right' ? geo.cx - (geo.radius + 6) : geo.cx + (geo.radius + 6);
       assert.ok(Math.abs(rim - outer) < 2, `${side} sun rim ${rim} vs ${outer}`);
@@ -441,10 +436,7 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
       focused: false,
       labelHeight: 48,
     });
-    if (edge) {
-      assert.ok(edge.x >= 0 && edge.x <= 390);
-      assert.ok(edge.y >= 0 && edge.y <= 700);
-    }
+    assert.equal(edge, null);
     assert.equal(overnightSleepLabelMinute(clockRenderSlots(ITEMS)), 180);
   });
 
@@ -479,10 +471,10 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
         height: 700,
       });
       const sunGap = Math.hypot(label.x - (sun.left + 16), label.y - (sun.top + 16));
-      assert.ok(sunGap >= 16, `${side} sun gap ${sunGap}`);
+      assert.ok(sunGap >= 36, `${side} sun gap ${sunGap}`);
     }
     const scrolled = verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 14 * 60 + 30 });
-    const scrolledLabel = wedgeLabelPlacement({
+    assert.equal(wedgeLabelPlacement({
       geo: scrolled,
       side: 'right',
       width: 390,
@@ -490,11 +482,7 @@ describe('r5 tick clearance, empty copy, and iPad portrait layout', () => {
       midMin: 16 * 60 + 45,
       focused: false,
       labelHeight: 48,
-    });
-    if (scrolledLabel) {
-      assert.ok(scrolledLabel.x >= 0 && scrolledLabel.x <= 390);
-      assert.ok(scrolledLabel.y >= 0 && scrolledLabel.y <= 700);
-    }
+    }), null);
     const lunch = wedgeLabelPlacement({
       geo: verticalDialGeometry({ width: 390, height: 700, side: 'right', focusMin: 11 * 60 + 10 }),
       side: 'right',
