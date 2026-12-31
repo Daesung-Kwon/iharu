@@ -593,7 +593,7 @@ export function layoutPhoneDayCallouts(
     const boxH = lines.length * (font + 3) + 8;
     const mid = mapping.angle(item.startMin + duration / 2);
     const anchor = polar(frame.cx, frame.cy, frame.metrics.ro, mid);
-    const candidates = [0, 12, -12, 22, -22, 32, -32];
+    const candidates = [0, 12, 22, 32, 42, -12, -22, -32];
     let chosen: PhoneMarkBox | null = null;
     for (const extra of [0, 8, 16, 24]) {
       for (const shift of candidates) {

@@ -157,9 +157,9 @@ export default function PhoneDayDial({
                 key={`gap-${gap.startMin}`}
                 d={donutSlicePath(cx, cy, metrics.ro, metrics.ri, mapping.angle(gap.startMin), mapping.angle(gap.endMin))}
                 fill="#F4F6F7"
-                stroke={selected ? '#0F1419' : current ? '#536471' : '#FFFFFF'}
-                strokeWidth={selected ? 2 : current ? 1 : 1}
-                strokeDasharray={selected || current ? '4 3' : undefined}
+                stroke={current && !selected ? '#536471' : '#FFFFFF'}
+                strokeWidth={current && !selected ? 1 : 1}
+                strokeDasharray={current && !selected ? '4 3' : undefined}
               />
             );
           })}
@@ -204,6 +204,23 @@ export default function PhoneDayDial({
               fill="none"
               stroke="#0F1419"
               strokeWidth={2.5}
+              strokeLinejoin="round"
+            />
+          ) : null}
+          {selectedGap ? (
+            <Path
+              d={donutSlicePath(
+                cx,
+                cy,
+                metrics.ro - 2,
+                metrics.ri + 2,
+                mapping.angle(selectedGap.startMin),
+                mapping.angle(selectedGap.endMin),
+              )}
+              fill="none"
+              stroke="#0F1419"
+              strokeWidth={2}
+              strokeDasharray="4 3"
               strokeLinejoin="round"
             />
           ) : null}

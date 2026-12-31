@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { DialItem } from '../../utils/todayDial';
 import {
   layoutPhoneDayCallouts,
+  phoneDialChrome,
   phoneDialFrame,
   phoneSleepMapping,
 } from '../../utils/phoneTodayV3';
@@ -26,6 +27,23 @@ const SEVEN: DialItem[] = [
 const LONG: DialItem[] = [
   { id: 'piano', name: '피아노 학원 숙제하고 연습하기', startMin: 15 * 60, endMin: 16 * 60, status: 'planned', category: 'music' },
 ];
+
+function segmentHitsBox(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  box: { x: number; y: number; w: number; h: number },
+): boolean {
+  const steps = 24;
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    const x = x1 + (x2 - x1) * t;
+    const y = y1 + (y2 - y1) * t;
+    if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) return true;
+  }
+  return false;
+}
 
 function onBoxEdge(box: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean {
   const onVertical = (Math.abs(x - box.x) <= 1 || Math.abs(x - (box.x + box.w)) <= 1) && y >= box.y - 1 && y <= box.y + box.h + 1;
@@ -66,6 +84,12 @@ describe('phone callout leaders', () => {
         assert.ok(screenX >= 0 && screenX <= item.width, `x ${screenX}`);
         assert.ok(point.y >= 0 && point.y <= frame.height + 40, `y ${point.y}`);
       }
+      const sun = phoneDialChrome(item.width, item.now).sunBox;
+      assert.equal(
+        segmentHitsBox(callout!.leader.x1, callout!.leader.y1, callout!.leader.x2, callout!.leader.y2, sun),
+        false,
+        `${item.id} leader crosses the sun`,
+      );
     });
   }
 });
