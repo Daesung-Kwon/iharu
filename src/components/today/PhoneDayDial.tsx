@@ -12,7 +12,7 @@ import {
   remainingCopy,
   type DialItem,
 } from '../../utils/todayDial';
-import { emptyCenterLines, phoneDialMetrics, phoneSleepMapping } from '../../utils/phoneTodayV3';
+import { emptyCenterLines, layoutPhoneDayDialMarks, phoneDialFrame, phoneSleepMapping } from '../../utils/phoneTodayV3';
 
 export type PhoneDialSelection =
   | { kind: 'item'; id: string }
@@ -64,12 +64,10 @@ export default function PhoneDayDial({
   onEdit,
   onFill,
 }: Props) {
-  const metrics = phoneDialMetrics(width);
+  const { metrics, view, cx, cy } = phoneDialFrame(width);
   const mapping = useMemo(() => phoneSleepMapping(), []);
-  const view = Math.ceil(metrics.diameter + 56);
-  const cx = view / 2;
-  const cy = metrics.topPad + metrics.ro;
   const sorted = useMemo(() => [...items].sort((a, b) => a.startMin - b.startMin), [items]);
+  const marks = useMemo(() => layoutPhoneDayDialMarks(width, sorted), [width, sorted]);
 
   const gaps = useMemo(() => {
     const out: Array<{ startMin: number; endMin: number }> = [];
@@ -211,48 +209,58 @@ export default function PhoneDayDial({
 
       {mapping.folded ? (
         <View pointerEvents="none" style={[styles.sleep, { left: moon.x - 28, top: moon.y - 22 }]}>
-          <Text style={styles.moon}>☾</Text>
+          <Svg width={18} height={18} viewBox="0 0 18 18">
+            <Path
+              d="M11.4 2.1A7.2 7.2 0 1 0 15.6 13.4 5.7 5.7 0 1 1 11.4 2.1Z"
+              fill="#C9A35A"
+            />
+          </Svg>
           <Text style={styles.sleepText}>{mapping.sleepLabel()}</Text>
         </View>
       ) : null}
 
-      {sorted.map(item => {
-        const duration = item.endMin - item.startMin;
-        const mid = mapping.angle(item.startMin + duration / 2);
-        const point = polarPoint(cx, cy, (metrics.ri + metrics.ro) / 2 + 2, mid);
-        const completed = item.status === 'completed';
-        const short = duration <= 30;
-        if (short && !completed) {
-          return <View key={`dot-${item.id}`} pointerEvents="none" style={[styles.dot, { left: point.x - 7, top: point.y - 7, backgroundColor: categoryColor(item.category).ink }]} />;
+      {marks.map(mark => {
+        const item = sorted.find(row => row.id === mark.id);
+        if (!item) return null;
+        if (mark.kind === 'dot') {
+          const box = mark.boxes[0];
+          return <View key={`dot-${mark.id}`} pointerEvents="none" style={[styles.dot, { left: box.x, top: box.y, backgroundColor: categoryColor(item.category).ink }]} />;
         }
-        const check = short ? metrics.shortCheck : metrics.check;
+        if (mark.boxes.length === 0) return null;
+        const labelBox = mark.lines.length > 0 ? mark.boxes[mark.boxes.length - 1] : null;
+        const glyphBox = mark.iconSize > 0 || mark.checkSize > 0 ? mark.boxes[0] : null;
         return (
-          <View key={`mark-${item.id}`} pointerEvents="none" style={[styles.mark, { left: point.x - 36, top: point.y - (completed ? 22 : 16), width: 72 }]}>
-            {completed ? (
-              <View style={[styles.check, { width: check, height: check, borderRadius: check / 2 }]}>
-                <Text style={[styles.checkText, { fontSize: Math.max(8, check - 4) }]}>✓</Text>
+          <View key={`mark-${mark.id}`} pointerEvents="none">
+            {glyphBox && mark.checkSize > 0 ? (
+              <View style={[styles.check, { position: 'absolute', left: glyphBox.x, top: glyphBox.y, width: mark.checkSize, height: mark.checkSize, borderRadius: mark.checkSize / 2 }]}>
+                <Text style={styles.checkText}>✓</Text>
               </View>
-            ) : (
-              <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: item.category as never }} size={metrics.sliceIcon} flat exact color={categoryColor(item.category).ink} />
-            )}
-            {!short || completed ? (
-              <Text style={[styles.sliceName, { fontSize: metrics.sliceFont }]} numberOfLines={2}>{item.name}</Text>
+            ) : null}
+            {glyphBox && mark.iconSize > 0 ? (
+              <View style={{ position: 'absolute', left: glyphBox.x, top: glyphBox.y }}>
+                <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: item.category as never }} size={mark.iconSize} flat exact color={categoryColor(item.category).ink} />
+              </View>
+            ) : null}
+            {labelBox ? (
+              <View style={{ position: 'absolute', left: labelBox.x, top: labelBox.y, width: labelBox.w }}>
+                {mark.lines.map(line => (
+                  <Text key={line} style={[styles.sliceName, { fontSize: mark.fontSize, lineHeight: mark.fontSize + 3 }]}>{line}</Text>
+                ))}
+              </View>
             ) : null}
           </View>
         );
       })}
 
-      {calloutItem ? (() => {
-        const mid = mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2);
-        const anchor = polarPoint(cx, cy, metrics.ro + 8, mid);
-        const left = Math.min(view - 72, Math.max(8, anchor.x - 28));
-        const top = Math.max(4, anchor.y - 28);
+      {[...marks.filter(mark => mark.callout), ...(calloutItem && !marks.some(mark => mark.id === calloutItem.id && mark.callout) ? [{ id: calloutItem.id, name: calloutItem.name, anchorX: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).x, anchorY: polarPoint(cx, cy, metrics.ro + 10, mapping.angle((calloutItem.startMin + calloutItem.endMin) / 2)).y }] : [])].map(mark => {
+        const left = Math.min(view - 88, Math.max(8, mark.anchorX - 36));
+        const top = Math.max(4, mark.anchorY - 28);
         return (
-          <View pointerEvents="none" style={[styles.callout, { left, top }]}>
-            <Text style={styles.calloutText}>{calloutItem.name}</Text>
+          <View key={`callout-${mark.id}`} pointerEvents="none" style={[styles.callout, { left, top }]}>
+            <Text style={styles.calloutText}>{mark.name}</Text>
           </View>
         );
-      })() : null}
+      })}
 
       {labels.map(label => (
         <Text key={label.hour} pointerEvents="none" style={[styles.hour, { left: label.x, top: label.y }]}>{label.text}</Text>
@@ -312,13 +320,12 @@ export default function PhoneDayDial({
 const styles = StyleSheet.create({
   hour: { position: 'absolute', width: 32, textAlign: 'center', fontSize: 13, lineHeight: 16, fontWeight: '500', color: '#5B6B78' },
   sleep: { position: 'absolute', width: 56, alignItems: 'center' },
-  moon: { color: '#C4A35A', fontSize: 16, lineHeight: 18 },
   sleepText: { color: '#5B6B78', fontSize: 12, lineHeight: 14, fontWeight: '600' },
   mark: { position: 'absolute', alignItems: 'center' },
-  sliceName: { marginTop: 2, color: '#0F1419', fontWeight: '600', textAlign: 'center' },
+  sliceName: { color: '#0F1419', fontWeight: '600', textAlign: 'center' },
   dot: { position: 'absolute', width: 14, height: 14, borderRadius: 7 },
   check: { backgroundColor: '#0F1419', alignItems: 'center', justifyContent: 'center' },
-  checkText: { color: '#FFFFFF', fontWeight: '700' },
+  checkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12, lineHeight: 14 },
   callout: { position: 'absolute', backgroundColor: '#FFFFFF', borderColor: '#0F1419', borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   calloutText: { color: '#0F1419', fontSize: 13, fontWeight: '600' },
   center: { position: 'absolute', alignItems: 'center' },
