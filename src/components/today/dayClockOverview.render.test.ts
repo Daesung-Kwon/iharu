@@ -197,6 +197,14 @@ describe('DayClockOverview glyph annulus render', () => {
           assert.ok(gaps.inner >= 2, `${width} ${state.name} ${id} inner ${gaps.inner}`);
           assert.ok(gaps.outer >= 2, `${width} ${state.name} ${id} outer ${gaps.outer}`);
           assert.ok(gaps.boundary >= 2, `${width} ${state.name} ${id} boundary ${gaps.boundary}`);
+          const labels = collectPrefix(root, `phone-wedge-label-${item!.id}-`).map(boundsOf);
+          for (const label of labels) {
+            const dx = Math.max(0, Math.max(box.x - (label.x + label.width), label.x - (box.x + box.width)));
+            const dy = Math.max(0, Math.max(box.y - (label.y + label.height), label.y - (box.y + box.height)));
+            const separated = dx > 0 || dy > 0;
+            const gap = separated ? Math.hypot(dx, dy) : 0;
+            assert.ok(separated && gap >= 4, `${width} ${state.name} ${id} overlaps label gap ${gap}`);
+          }
         }
         if (state.name !== 'done') {
           assert.equal(collect(root, 'phone-wedge-dot-snack').length, 1);
@@ -234,6 +242,14 @@ describe('DayClockOverview glyph annulus render', () => {
     assert.ok(gaps.boundary >= 2, `SE math check crossed the 09:00 boundary by ${gaps.boundary}`);
     assert.ok(gaps.inner >= 2, `SE math check inner ${gaps.inner}`);
     assert.ok(gaps.outer >= 2, `SE math check outer ${gaps.outer}`);
+    const labels = collectPrefix(root, 'phone-wedge-label-math-').map(boundsOf);
+    assert.equal(labels.length, 2);
+    for (const label of labels) {
+      const dx = Math.max(0, Math.max(box.x - (label.x + label.width), label.x - (box.x + box.width)));
+      const dy = Math.max(0, Math.max(box.y - (label.y + label.height), label.y - (box.y + box.height)));
+      const separated = dx > 0 || dy > 0;
+      assert.ok(separated && Math.hypot(dx, dy) >= 4, `SE math check overlaps label`);
+    }
     act(() => { tree!.unmount(); });
   });
 });

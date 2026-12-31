@@ -34,6 +34,8 @@ import {
   phoneWedgeShowsIcon,
   PHONE_WEDGE_DOT,
   PHONE_HOUR_LABEL_WIDTH,
+  PHONE_MARK_LABEL_HEIGHT,
+  phoneRenderedLabelWidth,
   polarPoint,
   sliceFill,
   sunClearancePx,
@@ -260,16 +262,17 @@ export default function DayClockOverview({
               {phoneMark.lines.map((line, index) => {
                 const box = labelBoxes[index];
                 if (!box) return null;
-                const width = Math.max(box.width, line.length * phoneMark.fontSize);
+                const width = phoneRenderedLabelWidth(line, phoneMark.fontSize);
                 const left = box.x + box.width / 2 - width / 2;
                 return (
                   <Text
                     key={line}
+                    testID={`phone-wedge-label-${slot.item.id}-${index}`}
                     style={[
                       styles.markLabel,
                       compactClock && styles.markLabelCompact,
                       styles.markLabelPhone,
-                      { position: 'absolute', left, top: box.y, width, color: tokens.text.primary, fontSize: phoneMark.fontSize },
+                      { position: 'absolute', left, top: box.y, width, height: PHONE_MARK_LABEL_HEIGHT, color: tokens.text.primary, fontSize: phoneMark.fontSize },
                     ]}
                     numberOfLines={1}
                   >

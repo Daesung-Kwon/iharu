@@ -1048,8 +1048,12 @@ export type PhoneClockMark = {
   boxes: PhoneClockBox[];
 };
 
-const PHONE_MARK_LABEL_HEIGHT = 12;
-const PHONE_MARK_LABEL_GAP = 4;
+export const PHONE_MARK_LABEL_HEIGHT = 12;
+export const PHONE_MARK_LABEL_GAP = 4;
+
+export function phoneRenderedLabelWidth(line: string, fontSize: number, boxWidth = 0): number {
+  return Math.max(boxWidth, line.length * fontSize, 12);
+}
 export const PHONE_WEDGE_DOT = 14;
 export const PHONE_HOUR_LABEL_WIDTH = 30;
 export const PHONE_GLYPH_ANTIALIAS = 0.5;
@@ -1209,7 +1213,7 @@ function phoneMarkBoxes(mark: Omit<PhoneClockMark, 'boxes'>): PhoneClockBox[] {
   const boxes: PhoneClockBox[] = [];
   const splitCheck = mark.showCheck && mark.checkX != null && mark.checkY != null;
   const glyph = splitCheck ? 0 : mark.showCheck || mark.showIcon || mark.showDot ? mark.iconSize : 0;
-  const lineWidth = (line: string) => Math.max(12, line.length * mark.fontSize);
+  const lineWidth = (line: string) => phoneRenderedLabelWidth(line, mark.fontSize);
   const mid = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
   const rad = (mid * Math.PI) / 180;
   const ox = Math.sin(rad);
@@ -1458,7 +1462,168 @@ export function layoutPhoneDayClockMarks(
   return resolvePhoneNeighborOverlaps(marks)
     .map(mark => separatePhoneMarkGlyph(settlePhoneMark(mark, size, fitWidth), size, fitWidth))
     .map(mark => enforcePhoneRenderedGlyph(mark, size, fitWidth, nowMin))
-    .map(mark => repairPhoneGlyphAnnulus(mark, size, fitWidth, nowMin));
+    .map(mark => repairPhoneGlyphAnnulus(mark, size, fitWidth, nowMin))
+    .map(mark => placePhoneCheckLabelGroup(mark, size, fitWidth, nowMin));
+}
+
+function phoneBoxGap(a: PhoneClockBox, b: PhoneClockBox): number {
+  const dx = Math.max(0, Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)));
+  const dy = Math.max(0, Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)));
+  if (dx === 0 && dy === 0) return boxesOverlap(a, b) ? 0 : 0;
+  return Math.hypot(dx, dy);
+}
+
+function phoneMarkGroupFits(
+  boxes: PhoneClockBox[],
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+  obstacles: PhoneClockBox[],
+): boolean {
+  if (!boxes.every(box => phoneGlyphFitsAnnulus(box, cx, cy, inner, outer, startMin, endMin))) return false;
+  if (!boxes.every(box => obstacles.every(obstacle => !boxesOverlap(box, obstacle)))) return false;
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      if (boxesOverlap(boxes[i], boxes[j]) || phoneBoxGap(boxes[i], boxes[j]) < PHONE_MARK_LABEL_GAP) return false;
+    }
+  }
+  return true;
+}
+
+function phoneStackedCheckLabels(
+  cx: number,
+  cy: number,
+  radius: number,
+  angle: number,
+  checkSize: number,
+  lines: string[],
+  fontSize: number,
+): { check: PhoneClockBox; labels: PhoneClockBox[]; x: number; y: number } {
+  const point = polarPoint(cx, cy, radius, angle);
+  const rad = (angle * Math.PI) / 180;
+  const ox = Math.sin(rad);
+  const oy = -Math.cos(rad);
+  const topIsOutward = oy <= 0;
+  const dir = topIsOutward ? -1 : 1;
+  const parts = [
+    { width: checkSize, height: checkSize },
+    ...lines.map(line => ({ width: phoneRenderedLabelWidth(line, fontSize), height: PHONE_MARK_LABEL_HEIGHT })),
+  ];
+  const half = (part: { width: number; height: number }) => Math.abs(ox) * part.width / 2 + Math.abs(oy) * part.height / 2;
+  const span = parts.reduce((sum, part) => sum + half(part) * 2, 0) + Math.max(0, parts.length - 1) * PHONE_MARK_LABEL_GAP;
+  let cursor = -span / 2;
+  const boxes: PhoneClockBox[] = [];
+  const ordered = dir < 0 ? parts : [...parts].reverse();
+  for (const part of ordered) {
+    const dist = cursor + half(part);
+    boxes.push({
+      x: point.x + ox * dist - part.width / 2,
+      y: point.y + oy * dist - part.height / 2,
+      width: part.width,
+      height: part.height,
+    });
+    cursor += half(part) * 2 + PHONE_MARK_LABEL_GAP;
+  }
+  const checkIndex = dir < 0 ? 0 : boxes.length - 1;
+  const check = boxes[checkIndex];
+  const labels = boxes.filter((_, index) => index !== checkIndex);
+  labels.sort((a, b) => a.y - b.y || a.x - b.x);
+  return { check, labels, x: point.x, y: point.y };
+}
+
+function placePhoneCheckLabelGroup(mark: PhoneClockMark, size: number, fitWidth: number | undefined, nowMin: number): PhoneClockMark {
+  if (!mark.showCheck || mark.lines.length === 0) return mark;
+  const viewSize = phoneClockViewSize(size, fitWidth);
+  const cx = viewSize / 2;
+  const cy = viewSize / 2;
+  const { radius, inner } = phoneClockGeometry(size, fitWidth);
+  const obstacles = phoneDayClockObstacles(size, nowMin, fitWidth);
+  const currentLabels = phoneMarkLineBoxesInReadingOrder(mark).map((box, index) => {
+    const line = mark.lines[index] ?? '';
+    const width = phoneRenderedLabelWidth(line, mark.fontSize);
+    return { ...box, x: box.x + box.width / 2 - width / 2, width };
+  });
+  const currentCheck = mark.boxes[0];
+  const markFits = (check: PhoneClockBox, labels: PhoneClockBox[]) => (
+    phoneGlyphFitsAnnulus(check, cx, cy, inner, radius, mark.startMin, mark.endMin)
+    && obstacles.every(obstacle => !boxesOverlap(check, obstacle))
+    && labels.every(label => !boxesOverlap(check, label) && phoneBoxGap(check, label) >= PHONE_MARK_LABEL_GAP)
+  );
+  if (currentCheck && markFits(currentCheck, currentLabels)) return mark;
+  const mid = (mark.startMin + mark.endMin) / 2;
+  const angle = minuteToAngleDeg(mid);
+  for (const checkSize of [12, 10]) {
+    for (let groupRadius = radius - 8; groupRadius >= inner + 8; groupRadius -= 1) {
+      const stacked = phoneStackedCheckLabels(cx, cy, groupRadius, angle, checkSize, mark.lines, mark.fontSize);
+      const boxes = [stacked.check, ...stacked.labels];
+      if (!boxes.every(box => phoneGlyphFitsAnnulus(box, cx, cy, inner, radius, mark.startMin, mark.endMin))) continue;
+      if (!markFits(stacked.check, stacked.labels)) continue;
+      if (!stacked.labels.every(label => obstacles.every(obstacle => !boxesOverlap(label, obstacle)))) continue;
+      return {
+        ...mark,
+        iconSize: checkSize,
+        x: stacked.x,
+        y: stacked.y,
+        checkX: stacked.check.x + checkSize / 2,
+        checkY: stacked.check.y + checkSize / 2,
+        checkBeside: false,
+        boxes,
+      };
+    }
+  }
+  for (const checkSize of [12, 10]) {
+    for (let labelRadius = radius - 10; labelRadius >= inner + 10; labelRadius -= 1) {
+      const point = polarPoint(cx, cy, labelRadius, angle);
+      const nameDraft = { ...mark, showCheck: false, checkX: undefined, checkY: undefined, x: point.x, y: point.y, iconSize: checkSize };
+      const labels = phoneMarkBoxes(nameDraft).map((box, index) => {
+        const line = mark.lines[index] ?? '';
+        const width = phoneRenderedLabelWidth(line, mark.fontSize);
+        return { ...box, x: box.x + box.width / 2 - width / 2, width, height: PHONE_MARK_LABEL_HEIGHT };
+      }).sort((a, b) => a.y - b.y || a.x - b.x);
+      const last = labels[labels.length - 1];
+      if (!last) continue;
+      const candidates: PhoneClockBox[] = [];
+      for (const side of [1, -1]) {
+        candidates.push({
+          x: side > 0 ? last.x + last.width + PHONE_MARK_LABEL_GAP : last.x - PHONE_MARK_LABEL_GAP - checkSize,
+          y: last.y + last.height / 2 - checkSize / 2,
+          width: checkSize,
+          height: checkSize,
+        });
+      }
+      for (let checkRadius = radius - checkSize; checkRadius >= inner + checkSize; checkRadius -= 2) {
+        for (let checkAngle = minuteToAngleDeg(mark.startMin) + 1; checkAngle <= minuteToAngleDeg(mark.endMin) - 1; checkAngle += 1) {
+          const checkPoint = polarPoint(cx, cy, checkRadius, checkAngle);
+          candidates.push({
+            x: checkPoint.x - checkSize / 2,
+            y: checkPoint.y - checkSize / 2,
+            width: checkSize,
+            height: checkSize,
+          });
+        }
+      }
+      for (const check of candidates) {
+        if (!markFits(check, labels)) continue;
+        return {
+          ...mark,
+          iconSize: checkSize,
+          x: point.x,
+          y: point.y,
+          checkX: check.x + checkSize / 2,
+          checkY: check.y + checkSize / 2,
+          checkBeside: true,
+          boxes: [check, ...labels],
+        };
+      }
+    }
+  }
+  if (currentCheck && currentLabels.every(label => !boxesOverlap(currentCheck, label) && phoneBoxGap(currentCheck, label) >= PHONE_MARK_LABEL_GAP)) {
+    return mark;
+  }
+  return mark;
 }
 
 export function phoneBoxAnnulusGaps(
