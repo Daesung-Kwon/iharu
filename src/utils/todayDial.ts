@@ -1055,7 +1055,7 @@ export function phoneRenderedLabelWidth(line: string, fontSize: number, boxWidth
   return Math.max(boxWidth, line.length * fontSize, 12);
 }
 export const PHONE_WEDGE_DOT = 14;
-export const PHONE_HOUR_LABEL_WIDTH = 30;
+export const PHONE_HOUR_LABEL_WIDTH = 22;
 export const PHONE_GLYPH_ANTIALIAS = 0.5;
 export const PHONE_WEDGE_CLEARANCE = 2;
 const PHONE_MARK_ANGLE_PAD = 0.4;
@@ -1459,11 +1459,328 @@ export function layoutPhoneDayClockMarks(
     }
     marks.push(placed);
   }
-  return resolvePhoneNeighborOverlaps(marks)
+  const laidOut = resolvePhoneNeighborOverlaps(marks)
     .map(mark => separatePhoneMarkGlyph(settlePhoneMark(mark, size, fitWidth), size, fitWidth))
     .map(mark => enforcePhoneRenderedGlyph(mark, size, fitWidth, nowMin))
     .map(mark => repairPhoneGlyphAnnulus(mark, size, fitWidth, nowMin))
     .map(mark => placePhoneCheckLabelGroup(mark, size, fitWidth, nowMin));
+  return solvePhoneDayClockMarks(laidOut, size, fitWidth, nowMin);
+}
+
+type PhonePlacedRect = PhoneClockBox & { kind: 'mark' | 'text' };
+
+function phoneRectsGap(a: PhoneClockBox, b: PhoneClockBox): number {
+  if (boxesOverlap(a, b)) return 0;
+  return phoneBoxGap(a, b);
+}
+
+function phonePairClear(a: PhonePlacedRect, b: PhonePlacedRect): boolean {
+  const need = a.kind === 'mark' || b.kind === 'mark' ? PHONE_MARK_LABEL_GAP : 2;
+  if (a.kind === 'text' && b.kind === 'text') return !boxesOverlap(a, b) && phoneRectsGap(a, b) >= 2;
+  return !boxesOverlap(a, b) && phoneRectsGap(a, b) >= need;
+}
+
+function phoneRectFitsWedge(
+  box: PhoneClockBox,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+): boolean {
+  return phoneGlyphFitsAnnulus(box, cx, cy, inner, outer, startMin, endMin);
+}
+
+function phoneCandidateFits(
+  rects: PhonePlacedRect[],
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+  occupied: PhonePlacedRect[],
+): boolean {
+  if (!rects.every(rect => phoneRectFitsWedge(rect, cx, cy, inner, outer, startMin, endMin))) return false;
+  for (let i = 0; i < rects.length; i += 1) {
+    for (let j = i + 1; j < rects.length; j += 1) {
+      if (!phonePairClear(rects[i], rects[j])) return false;
+    }
+    if (!occupied.every(other => phonePairClear(rects[i], other))) return false;
+  }
+  return true;
+}
+
+function phoneStackBoxes(
+  cx: number,
+  cy: number,
+  radius: number,
+  angle: number,
+  parts: Array<{ width: number; height: number; kind: 'mark' | 'text' }>,
+  reverse: boolean,
+): PhonePlacedRect[] {
+  const point = polarPoint(cx, cy, radius, angle);
+  const rad = (angle * Math.PI) / 180;
+  const ox = Math.sin(rad);
+  const oy = -Math.cos(rad);
+  const ordered = reverse ? [...parts].reverse() : parts;
+  const half = (part: { width: number; height: number }) => Math.abs(ox) * part.width / 2 + Math.abs(oy) * part.height / 2;
+  const span = ordered.reduce((sum, part) => sum + half(part) * 2, 0) + Math.max(0, ordered.length - 1) * PHONE_MARK_LABEL_GAP;
+  let cursor = -span / 2;
+  return ordered.map(part => {
+    const dist = cursor + half(part);
+    const box = {
+      x: point.x + ox * dist - part.width / 2,
+      y: point.y + oy * dist - part.height / 2,
+      width: part.width,
+      height: part.height,
+      kind: part.kind,
+    };
+    cursor += half(part) * 2 + PHONE_MARK_LABEL_GAP;
+    return box;
+  });
+}
+
+function phoneMarkFromRects(mark: PhoneClockMark, rects: PhonePlacedRect[], fontSize: number, checkSize: number, asDot: boolean): PhoneClockMark {
+  const glyph = rects.find(rect => rect.kind === 'mark');
+  const labels = rects.filter(rect => rect.kind === 'text').sort((a, b) => a.y - b.y || a.x - b.x);
+  const boxes = [...(glyph ? [glyph] : []), ...labels];
+  return {
+    ...mark,
+    fontSize,
+    iconSize: glyph ? glyph.width : mark.iconSize,
+    showCheck: mark.showCheck && !asDot,
+    showDot: asDot || mark.showDot,
+    showIcon: asDot ? false : mark.showIcon,
+    checkX: glyph ? glyph.x + glyph.width / 2 : undefined,
+    checkY: glyph ? glyph.y + glyph.height / 2 : undefined,
+    x: glyph ? glyph.x + glyph.width / 2 : mark.x,
+    y: glyph ? glyph.y + glyph.height / 2 : mark.y,
+    boxes,
+  };
+}
+
+function solvePhoneDayClockMarks(marks: PhoneClockMark[], size: number, fitWidth: number | undefined, nowMin: number): PhoneClockMark[] {
+  const viewSize = phoneClockViewSize(size, fitWidth);
+  const cx = viewSize / 2;
+  const cy = viewSize / 2;
+  const { radius, inner } = phoneClockGeometry(size, fitWidth);
+  const occupied: PhonePlacedRect[] = phoneDayClockObstacles(size, nowMin, fitWidth).map(box => ({ ...box, kind: 'text' as const }));
+  const solved: PhoneClockMark[] = [];
+  for (const mark of [...marks].sort((a, b) => a.startMin - b.startMin)) {
+    const chosen = placePhoneWedgeCandidate(mark, cx, cy, inner, radius, occupied);
+    solved.push(chosen.mark);
+    occupied.push(...chosen.rects);
+  }
+  return solved;
+}
+
+function phoneLabelPlacements(
+  mark: PhoneClockMark,
+  fontSize: number,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  occupied: PhonePlacedRect[],
+): PhonePlacedRect[][] {
+  const widths = mark.lines.map(line => phoneRenderedLabelWidth(line, fontSize));
+  if (widths.length === 0) return [[]];
+  const mid = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
+  const anchor = polarPoint(cx, cy, (inner + outer) / 2, mid);
+  const collect = (width: number): PhonePlacedRect[] => {
+    const boxes: PhonePlacedRect[] = [];
+    for (let y = cy - outer; y <= cy + outer - PHONE_MARK_LABEL_HEIGHT; y += 2) {
+      for (let x = cx - outer; x <= cx + outer - width; x += 2) {
+        const box: PhonePlacedRect = { x, y, width, height: PHONE_MARK_LABEL_HEIGHT, kind: 'text' };
+        if (!phoneCandidateFits([box], cx, cy, inner, outer, mark.startMin, mark.endMin, occupied)) continue;
+        boxes.push(box);
+      }
+    }
+    boxes.sort((a, b) => Math.hypot(a.x + a.width / 2 - anchor.x, a.y + a.height / 2 - anchor.y) - Math.hypot(b.x + b.width / 2 - anchor.x, b.y + b.height / 2 - anchor.y));
+    if (boxes.length <= 80) return boxes;
+    const picked: PhonePlacedRect[] = [];
+    const stride = Math.ceil(boxes.length / 80);
+    for (let index = 0; index < boxes.length; index += stride) picked.push(boxes[index]);
+    return picked;
+  };
+  const firsts = collect(widths[0]);
+  if (widths.length === 1) return firsts.map(box => [box]);
+  const seconds = collect(widths[1]);
+  const found: PhonePlacedRect[][] = [];
+  for (const first of firsts) {
+    for (const second of seconds) {
+      if (second.y < first.y + first.height + 2) continue;
+      if (!phoneCandidateFits([first, second], cx, cy, inner, outer, mark.startMin, mark.endMin, occupied)) continue;
+      found.push([first, second]);
+      if (found.length >= 80) return found;
+    }
+  }
+  return found;
+}
+
+function phoneGlyphSpots(
+  size: number,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  startMin: number,
+  endMin: number,
+): PhoneClockBox[] {
+  const spots: PhoneClockBox[] = [];
+  const mid = minuteToAngleDeg((startMin + endMin) / 2);
+  for (let radius = outer - size / 2 - 2; radius >= inner + size / 2 + 2; radius -= 2) {
+    for (let delta = -6; delta <= 6; delta += 1) {
+      const point = polarPoint(cx, cy, radius, mid + delta);
+      spots.push({ x: point.x - size / 2, y: point.y - size / 2, width: size, height: size });
+    }
+  }
+  return spots;
+}
+
+function placePhoneWedgeCandidate(
+  mark: PhoneClockMark,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  occupied: PhonePlacedRect[],
+): { mark: PhoneClockMark; rects: PhonePlacedRect[] } {
+  const baseFont = Math.max(11, mark.fontSize);
+  const baseCheck = mark.showCheck ? Math.max(10, Math.min(mark.iconSize || 12, 12)) : (mark.showDot ? PHONE_WEDGE_DOT : mark.iconSize);
+  const attempts: Array<{ font: number; check: number; mode: 'above' | 'below' | 'beside' | 'dot' | 'labels' }> = [];
+  if (mark.showCheck && mark.lines.length > 0) {
+    attempts.push({ font: baseFont, check: baseCheck, mode: 'above' });
+    attempts.push({ font: baseFont, check: baseCheck, mode: 'below' });
+    attempts.push({ font: baseFont, check: baseCheck, mode: 'beside' });
+    if (baseFont > 11) {
+      attempts.push({ font: 11, check: baseCheck, mode: 'above' });
+      attempts.push({ font: 11, check: baseCheck, mode: 'below' });
+      attempts.push({ font: 11, check: baseCheck, mode: 'beside' });
+    }
+    if (baseCheck > 10) {
+      attempts.push({ font: 11, check: 10, mode: 'above' });
+      attempts.push({ font: 11, check: 10, mode: 'below' });
+      attempts.push({ font: 11, check: 10, mode: 'beside' });
+    }
+    attempts.push({ font: 11, check: 6, mode: 'dot' });
+  } else {
+    attempts.push({ font: baseFont, check: baseCheck, mode: 'labels' });
+    if (baseFont > 11) attempts.push({ font: 11, check: baseCheck, mode: 'labels' });
+  }
+  for (const attempt of attempts) {
+    const labelSets = mark.lines.length > 0
+      ? phoneLabelPlacements(mark, attempt.font, cx, cy, inner, outer, occupied)
+      : [[]];
+    for (const labels of labelSets) {
+      const glyphSize = attempt.mode === 'dot' ? 6 : attempt.check;
+      const wantsGlyph = mark.showCheck || mark.showIcon || mark.showDot || attempt.mode === 'dot';
+      if (!wantsGlyph || glyphSize <= 0) {
+        if (labels.length === 0) continue;
+        return { mark: phoneMarkFromRects(mark, labels, attempt.font, glyphSize, false), rects: labels };
+      }
+      const last = labels[labels.length - 1];
+      const checks: PhoneClockBox[] = [];
+      if ((attempt.mode === 'beside' || attempt.mode === 'dot') && last) {
+        checks.push({ x: last.x + last.width + PHONE_MARK_LABEL_GAP, y: last.y + last.height / 2 - glyphSize / 2, width: glyphSize, height: glyphSize });
+        checks.push({ x: last.x - PHONE_MARK_LABEL_GAP - glyphSize, y: last.y + last.height / 2 - glyphSize / 2, width: glyphSize, height: glyphSize });
+      }
+      if (attempt.mode === 'above' && labels[0]) {
+        checks.push({ x: labels[0].x + labels[0].width / 2 - glyphSize / 2, y: labels[0].y - PHONE_MARK_LABEL_GAP - glyphSize, width: glyphSize, height: glyphSize });
+      }
+      if (attempt.mode === 'below' && last) {
+        checks.push({ x: last.x + last.width / 2 - glyphSize / 2, y: last.y + last.height + PHONE_MARK_LABEL_GAP, width: glyphSize, height: glyphSize });
+      }
+      checks.push(...phoneGlyphSpots(glyphSize, cx, cy, inner, outer, mark.startMin, mark.endMin));
+      for (const check of checks) {
+        const glyph: PhonePlacedRect = { ...check, kind: 'mark' };
+        const rects = [glyph, ...labels];
+        if (!phoneCandidateFits(rects, cx, cy, inner, outer, mark.startMin, mark.endMin, occupied)) continue;
+        return {
+          mark: phoneMarkFromRects(mark, rects, attempt.font, glyphSize, attempt.mode === 'dot'),
+          rects,
+        };
+      }
+    }
+  }
+  const inside = phoneBestInsideLabels(mark, 11, cx, cy, inner, outer, occupied);
+  if (inside) {
+    const glyphSizes = mark.showCheck ? [12, 10, 6] : [mark.showDot ? PHONE_WEDGE_DOT : mark.iconSize];
+    const wantsGlyph = mark.showCheck || mark.showIcon || mark.showDot;
+    if (wantsGlyph) {
+      for (const glyphSize of glyphSizes) {
+        for (const check of phoneGlyphSpots(glyphSize, cx, cy, inner, outer, mark.startMin, mark.endMin)) {
+          const glyph: PhonePlacedRect = { ...check, kind: 'mark' };
+          const rects = [glyph, ...inside];
+          const labelsInside = inside.every(label => {
+            const gaps = phoneBoxAnnulusGaps(label, cx, cy, inner, outer, mark.startMin, mark.endMin);
+            return gaps.inner >= 0 && gaps.outer >= 0 && gaps.boundary >= 0;
+          });
+          const glyphFits = phoneGlyphFitsAnnulus(glyph, cx, cy, inner, outer, mark.startMin, mark.endMin);
+          const clear = rects.every((rect, index) => rects.slice(index + 1).every(other => phonePairClear(rect, other)) && occupied.every(other => phonePairClear(rect, other)));
+          if (!labelsInside || !glyphFits || !clear) continue;
+          return { mark: phoneMarkFromRects(mark, rects, 11, glyphSize, mark.showCheck && glyphSize === 6), rects };
+        }
+      }
+    } else {
+      return { mark: phoneMarkFromRects(mark, inside, 11, mark.iconSize, false), rects: inside };
+    }
+  }
+  const fallbackRects: PhonePlacedRect[] = mark.boxes.map((box, index) => ({
+    ...box,
+    kind: index === 0 && (mark.showCheck || mark.showIcon || mark.showDot) ? 'mark' : 'text',
+  }));
+  return { mark, rects: fallbackRects };
+}
+
+function phoneBestInsideLabels(
+  mark: PhoneClockMark,
+  fontSize: number,
+  cx: number,
+  cy: number,
+  inner: number,
+  outer: number,
+  occupied: PhonePlacedRect[],
+): PhonePlacedRect[] | null {
+  if (mark.lines.length === 0) return null;
+  const widths = mark.lines.map(line => phoneRenderedLabelWidth(line, fontSize));
+  const fitsInside = (box: PhoneClockBox) => {
+    const gaps = phoneBoxAnnulusGaps(box, cx, cy, inner, outer, mark.startMin, mark.endMin);
+    return gaps.inner >= 0 && gaps.outer >= 0 && gaps.boundary >= 0
+      && occupied.every(other => !boxesOverlap(box, other));
+  };
+  let best: { score: number; labels: PhonePlacedRect[] } | null = null;
+  const mid = minuteToAngleDeg((mark.startMin + mark.endMin) / 2);
+  const anchor = polarPoint(cx, cy, (inner + outer) / 2, mid);
+  const x0 = Math.max(cx - outer, anchor.x - 48);
+  const x1 = Math.min(cx + outer, anchor.x + 48);
+  const y0 = Math.max(cy - outer, anchor.y - 48);
+  const y1 = Math.min(cy + outer, anchor.y + 48);
+  for (let y = y0; y <= y1 - PHONE_MARK_LABEL_HEIGHT; y += 1) {
+    for (let x = x0; x <= x1 - widths[0]; x += 1) {
+      const first: PhonePlacedRect = { x, y, width: widths[0], height: PHONE_MARK_LABEL_HEIGHT, kind: 'text' };
+      if (!fitsInside(first)) continue;
+      if (widths.length === 1) {
+        const gaps = phoneBoxAnnulusGaps(first, cx, cy, inner, outer, mark.startMin, mark.endMin);
+        const score = Math.min(gaps.inner, gaps.outer, gaps.boundary);
+        if (!best || score > best.score) best = { score, labels: [first] };
+        continue;
+      }
+      for (let y2 = y + PHONE_MARK_LABEL_HEIGHT + 2; y2 <= y1 - PHONE_MARK_LABEL_HEIGHT; y2 += 1) {
+        for (let x2 = x0; x2 <= x1 - widths[1]; x2 += 1) {
+          const second: PhonePlacedRect = { x: x2, y: y2, width: widths[1], height: PHONE_MARK_LABEL_HEIGHT, kind: 'text' };
+          if (!fitsInside(second) || boxesOverlap(first, second)) continue;
+          const g1 = phoneBoxAnnulusGaps(first, cx, cy, inner, outer, mark.startMin, mark.endMin);
+          const g2 = phoneBoxAnnulusGaps(second, cx, cy, inner, outer, mark.startMin, mark.endMin);
+          const score = Math.min(g1.inner, g1.outer, g1.boundary, g2.inner, g2.outer, g2.boundary);
+          if (!best || score > best.score) best = { score, labels: [first, second] };
+        }
+      }
+    }
+  }
+  return best?.labels ?? null;
 }
 
 function phoneBoxGap(a: PhoneClockBox, b: PhoneClockBox): number {

@@ -176,10 +176,11 @@ export default function DayClockOverview({
         return (
           <Text
             key={hour}
+            testID={hero ? undefined : `phone-hour-${hour}`}
             style={[
               styles.hour,
               hero && styles.hourHero,
-              { left: point.x - (hero ? 18 : PHONE_HOUR_LABEL_WIDTH / 2), top: point.y - 10, color: hero ? tokens.text.secondary : tokens.text.muted },
+              { left: point.x - (hero ? 18 : PHONE_HOUR_LABEL_WIDTH / 2), top: point.y - 10, width: hero ? 36 : PHONE_HOUR_LABEL_WIDTH, height: 16, color: hero ? tokens.text.secondary : tokens.text.muted },
             ]}
           >
             {formatHourTick(hour)}
@@ -214,8 +215,9 @@ export default function DayClockOverview({
           const labelBoxes = phoneMarkLineBoxesInReadingOrder(phoneMark);
           const drawDot = phoneWedgeShowsDot(phoneMark);
           const drawIcon = phoneWedgeShowsIcon(phoneMark);
-          const dotLeft = glyphBox ? glyphBox.x + (glyphBox.width - PHONE_WEDGE_DOT) / 2 : 0;
-          const dotTop = glyphBox ? glyphBox.y + (glyphBox.height - PHONE_WEDGE_DOT) / 2 : 0;
+          const dotSize = phoneMark.iconSize > 0 ? phoneMark.iconSize : PHONE_WEDGE_DOT;
+          const dotLeft = glyphBox ? glyphBox.x + (glyphBox.width - dotSize) / 2 : 0;
+          const dotTop = glyphBox ? glyphBox.y + (glyphBox.height - dotSize) / 2 : 0;
           return (
             <Pressable
               key={slot.item.id}
@@ -239,9 +241,9 @@ export default function DayClockOverview({
                     position: 'absolute',
                     left: dotLeft,
                     top: dotTop,
-                    width: PHONE_WEDGE_DOT,
-                    height: PHONE_WEDGE_DOT,
-                    borderRadius: PHONE_WEDGE_DOT / 2,
+                    width: dotSize,
+                    height: dotSize,
+                    borderRadius: dotSize / 2,
                     backgroundColor: ink,
                   }}
                 />
@@ -342,6 +344,7 @@ export default function DayClockOverview({
 
       {viewingToday ? (
         <View
+          testID="phone-sun"
           pointerEvents="none"
           style={[
             styles.sun,

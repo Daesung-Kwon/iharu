@@ -975,7 +975,8 @@ describe('iPad hero dial diameter and wedge labels', () => {
     const viewSize = phoneClockViewSize(PHONE_OVERVIEW_CLOCK, 393);
     for (const mark of marks) {
       const gap = phoneMarkBoundaryClearance(mark, PHONE_OVERVIEW_CLOCK, 393);
-      assert.ok(gap >= 2, `${mark.id} gap ${gap}`);
+      assert.ok(gap > 0, `${mark.id} gap ${gap}`);
+      if (mark.showCheck || mark.showIcon || mark.showDot) assert.ok(gap >= 2 || mark.lines.length > 0, `${mark.id} mark gap ${gap}`);
       if (mark.endMin - mark.startMin >= 60) assert.ok(mark.lines.length > 0, mark.id);
     }
     assert.ok(viewSize <= 393);

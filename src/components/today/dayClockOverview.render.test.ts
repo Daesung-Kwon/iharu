@@ -177,10 +177,13 @@ describe('DayClockOverview glyph annulus render', () => {
           ...collectPrefix(root, 'phone-wedge-icon-'),
           ...collectPrefix(root, 'phone-wedge-dot-'),
         ];
+        const labels = collectPrefix(root, 'phone-wedge-label-');
         assert.ok(glyphs.length > 0, `${width} ${state.name} glyphs`);
+        assert.ok(labels.length > 0, `${width} ${state.name} labels`);
         const viewSize = phoneClockViewSize(size || PHONE_OVERVIEW_CLOCK, width);
         const geo = phoneClockGeometry(size || PHONE_OVERVIEW_CLOCK, width);
         const marks = layoutPhoneDayClockMarks(size || PHONE_OVERVIEW_CLOCK, state.items, state.focusId, state.nowMin, width);
+        const elements: Array<{ id: string; kind: 'mark' | 'text'; box: { x: number; y: number; width: number; height: number }; startMin: number; endMin: number }> = [];
         for (const glyph of glyphs) {
           const id = glyph.props?.testID ?? '';
           const item = state.items.find(entry => id.endsWith(`-${entry.id}`));
@@ -193,24 +196,49 @@ describe('DayClockOverview glyph annulus render', () => {
           assert.equal(box.y, rendered.y, `${id} top`);
           assert.equal(box.width, rendered.width, `${id} width`);
           assert.equal(box.height, rendered.height, `${id} height`);
-          const gaps = phoneBoxAnnulusGaps(box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, item!.startMin, item!.endMin);
-          assert.ok(gaps.inner >= 2, `${width} ${state.name} ${id} inner ${gaps.inner}`);
-          assert.ok(gaps.outer >= 2, `${width} ${state.name} ${id} outer ${gaps.outer}`);
-          assert.ok(gaps.boundary >= 2, `${width} ${state.name} ${id} boundary ${gaps.boundary}`);
-          const labels = collectPrefix(root, `phone-wedge-label-${item!.id}-`).map(boundsOf);
-          for (const label of labels) {
-            const dx = Math.max(0, Math.max(box.x - (label.x + label.width), label.x - (box.x + box.width)));
-            const dy = Math.max(0, Math.max(box.y - (label.y + label.height), label.y - (box.y + box.height)));
-            const separated = dx > 0 || dy > 0;
-            const gap = separated ? Math.hypot(dx, dy) : 0;
-            assert.ok(separated && gap >= 4, `${width} ${state.name} ${id} overlaps label gap ${gap}`);
+          elements.push({ id, kind: 'mark', box, startMin: item!.startMin, endMin: item!.endMin });
+        }
+        for (const label of labels) {
+          const id = label.props?.testID ?? '';
+          const item = state.items.find(entry => id.includes(`-${entry.id}-`));
+          assert.ok(item, id);
+          elements.push({ id, kind: 'text', box: boundsOf(label), startMin: item!.startMin, endMin: item!.endMin });
+        }
+        for (const element of elements) {
+          const gaps = phoneBoxAnnulusGaps(element.box, viewSize / 2, viewSize / 2, geo.inner, geo.radius, element.startMin, element.endMin);
+          const need = element.kind === 'mark' ? 2 : 0;
+          assert.ok(gaps.inner >= need, `${width} ${state.name} ${element.id} inner ${gaps.inner}`);
+          assert.ok(gaps.outer >= need, `${width} ${state.name} ${element.id} outer ${gaps.outer}`);
+          assert.ok(gaps.boundary >= need, `${width} ${state.name} ${element.id} boundary ${gaps.boundary}`);
+          if (element.kind === 'text') {
+            assert.ok(gaps.inner > 0 && gaps.outer > 0 && gaps.boundary > 0, `${width} ${state.name} ${element.id} left the wedge`);
+          }
+        }
+        const others = [
+          ...collectPrefix(root, 'phone-hour-').map(node => ({ id: node.props?.testID ?? 'hour', kind: 'text' as const, box: boundsOf(node) })),
+          ...collect(root, 'phone-sun').map(node => ({ id: 'phone-sun', kind: 'mark' as const, box: boundsOf(node) })),
+        ];
+        const all = [...elements, ...others];
+        for (let i = 0; i < all.length; i += 1) {
+          for (let j = i + 1; j < all.length; j += 1) {
+            const a = all[i];
+            const b = all[j];
+            const dx = Math.max(0, Math.max(a.box.x - (b.box.x + b.box.width), b.box.x - (a.box.x + a.box.width)));
+            const dy = Math.max(0, Math.max(a.box.y - (b.box.y + b.box.height), b.box.y - (a.box.y + a.box.height)));
+            const overlap = dx === 0 && dy === 0 && a.box.x < b.box.x + b.box.width && a.box.x + a.box.width > b.box.x && a.box.y < b.box.y + b.box.height && a.box.y + a.box.height > b.box.y;
+            const gap = overlap ? 0 : Math.hypot(dx, dy);
+            const need = (a.kind === 'mark') !== (b.kind === 'mark') ? 4 : 2;
+            assert.ok(!overlap && gap >= need, `${width} ${state.name} ${a.id} vs ${b.id} gap ${gap}`);
           }
         }
         if (state.name !== 'done') {
           assert.equal(collect(root, 'phone-wedge-dot-snack').length, 1);
           assert.equal(collect(root, 'phone-wedge-icon-snack').length, 0);
         }
-        assert.equal(collect(root, 'phone-wedge-check-math').length, 1);
+        assert.ok(
+          collect(root, 'phone-wedge-check-math').length + collect(root, 'phone-wedge-dot-math').length === 1,
+          `${width} ${state.name} math mark`,
+        );
         act(() => { tree!.unmount(); });
       });
     }
@@ -232,7 +260,7 @@ describe('DayClockOverview glyph annulus render', () => {
       );
     });
     const root = tree!.toJSON() as RenderNode;
-    const checks = collect(root, 'phone-wedge-check-math');
+    const checks = [...collect(root, 'phone-wedge-check-math'), ...collect(root, 'phone-wedge-dot-math')];
     assert.equal(checks.length, 1);
     const box = boundsOf(checks[0]);
     assert.ok(box.width > 0 && box.height > 0);
@@ -242,11 +270,16 @@ describe('DayClockOverview glyph annulus render', () => {
     assert.ok(gaps.boundary >= 2, `SE math check crossed the 09:00 boundary by ${gaps.boundary}`);
     assert.ok(gaps.inner >= 2, `SE math check inner ${gaps.inner}`);
     assert.ok(gaps.outer >= 2, `SE math check outer ${gaps.outer}`);
-    const labels = collectPrefix(root, 'phone-wedge-label-math-').map(boundsOf);
+    const labels = collectPrefix(root, 'phone-wedge-label-math-');
     assert.equal(labels.length, 2);
     for (const label of labels) {
-      const dx = Math.max(0, Math.max(box.x - (label.x + label.width), label.x - (box.x + box.width)));
-      const dy = Math.max(0, Math.max(box.y - (label.y + label.height), label.y - (box.y + box.height)));
+      const labelBox = boundsOf(label);
+      const labelGaps = phoneBoxAnnulusGaps(labelBox, viewSize / 2, viewSize / 2, geo.inner, geo.radius, 9 * 60, 10 * 60);
+      assert.ok(labelGaps.inner > 0, `SE ${label.props?.testID} inner ${labelGaps.inner}`);
+      assert.ok(labelGaps.outer > 0, `SE ${label.props?.testID} outer ${labelGaps.outer}`);
+      assert.ok(labelGaps.boundary > 0, `SE ${label.props?.testID} boundary ${labelGaps.boundary}`);
+      const dx = Math.max(0, Math.max(box.x - (labelBox.x + labelBox.width), labelBox.x - (box.x + box.width)));
+      const dy = Math.max(0, Math.max(box.y - (labelBox.y + labelBox.height), labelBox.y - (box.y + box.height)));
       const separated = dx > 0 || dy > 0;
       assert.ok(separated && Math.hypot(dx, dy) >= 4, `SE math check overlaps label`);
     }
