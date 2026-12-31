@@ -1,0 +1,135 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ARCH_HOUR_MIN_GAP,
+  ARCH_SE_DIAMETER,
+  ARCH_SE_ROUT,
+  ARCH_SE_THICKNESS,
+  archGeometry,
+  archHourLabelMinGap,
+  archLayoutInsideScreen,
+  hideNextLineForTomorrowCard,
+  layoutTodayArch,
+  tomorrowCardEmphasized,
+  tomorrowCardFirstScreen,
+} from './todayArch';
+import type { DialItem } from './todayDial';
+
+const DAY: DialItem[] = [
+  { id: 'math', name: '수학 문제집', startMin: 9 * 60, endMin: 10 * 60, status: 'completed', category: 'study' },
+  { id: 'tkd', name: '태권도', startMin: 10 * 60 + 30, endMin: 12 * 60, status: 'planned', category: 'exercise' },
+  { id: 'lunch', name: '점심', startMin: 12 * 60, endMin: 13 * 60, status: 'planned', category: 'meal' },
+  { id: 'read', name: '독서', startMin: 14 * 60, endMin: 15 * 60, status: 'planned', category: 'reading' },
+  { id: 'play', name: '자유놀이', startMin: 16 * 60, endMin: 17 * 60 + 30, status: 'planned', category: 'play' },
+  { id: 'snack', name: '간식', startMin: 17 * 60 + 30, endMin: 18 * 60, status: 'planned', category: 'snack' },
+  { id: 'dinner', name: '저녁', startMin: 19 * 60, endMin: 20 * 60, status: 'planned', category: 'meal' },
+];
+
+describe('today arch v2 geometry', () => {
+  it('sizes the arch from screen width and keeps the SE cap', () => {
+    const se = archGeometry(375);
+    assert.equal(se.diameter, ARCH_SE_DIAMETER);
+    assert.equal(se.rout, ARCH_SE_ROUT);
+    assert.equal(se.thickness, ARCH_SE_THICKNESS);
+    assert.equal(archGeometry(393).diameter, 361);
+    assert.equal(archGeometry(430).diameter, 398);
+    assert.equal(archGeometry(393).cx, 196.5);
+  });
+
+  it('keeps every slice and label inside the screen at 375, 393, and 430', () => {
+    for (const width of [375, 393, 430]) {
+      for (const center of [11 * 60 + 10, 12 * 60 + 22, 17 * 60 + 45, 20 * 60 + 30]) {
+        const layout = layoutTodayArch({
+          width,
+          items: DAY,
+          centerMin: center,
+          nowMin: 11 * 60 + 10,
+          viewingToday: true,
+        });
+        assert.equal(archLayoutInsideScreen(layout), true, `${width} @ ${center}`);
+        for (const slice of layout.slices) {
+          assert.ok(slice.path.startsWith('M '), slice.key);
+        }
+      }
+    }
+  });
+
+  it('keeps at least 8pt between hour labels and uses even hours on SE when needed', () => {
+    for (const width of [375, 393, 430]) {
+      const layout = layoutTodayArch({
+        width,
+        items: DAY,
+        centerMin: 11 * 60 + 10,
+        nowMin: 11 * 60 + 10,
+        viewingToday: true,
+      });
+      const gap = archHourLabelMinGap(layout);
+      if (gap != null) assert.ok(gap >= ARCH_HOUR_MIN_GAP, `${width} gap ${gap}`);
+      assert.ok(layout.hours.length >= 4, `${width} ticks`);
+      if (width === 375) {
+        assert.equal(layout.evenHoursOnly, true);
+        assert.deepEqual(layout.hours.filter(hour => hour.box).map(hour => hour.text), ['10시', '12시']);
+      }
+      const twelve = layout.hours.find(hour => hour.text === '12시');
+      if (twelve?.box) {
+        const geo = layout.geo;
+        const corners = [
+          [twelve.box.x, twelve.box.y],
+          [twelve.box.x + twelve.box.width, twelve.box.y],
+          [twelve.box.x, twelve.box.y + twelve.box.height],
+          [twelve.box.x + twelve.box.width, twelve.box.y + twelve.box.height],
+        ];
+        const farthest = Math.max(...corners.map(([x, y]) => Math.hypot(x - geo.cx, y - geo.cy)));
+        assert.ok(geo.rin - farthest - 2 >= 4, `${width} 12시 active gap ${geo.rin - farthest - 2}`);
+      }
+    }
+  });
+
+  it('shows a 30-minute slice name inside the slice or on a leader', () => {
+    for (const width of [375, 393, 430]) {
+      const layout = layoutTodayArch({
+        width,
+        items: DAY,
+        centerMin: 17 * 60 + 45,
+        nowMin: 11 * 60 + 10,
+        viewingToday: true,
+        dragging: true,
+      });
+      const snack = layout.marks.find(mark => mark.name === '간식');
+      assert.ok(snack, `${width} snack mark`);
+      assert.equal(snack!.lines.join(''), '간식');
+      assert.ok(snack!.placement === 'inside' || snack!.placement === 'leader');
+      assert.equal(layout.time.text, '17:45');
+      assert.equal(layout.sun, null);
+    }
+  });
+
+  it('keeps the emphasized tomorrow card on the first screen, including SE 24h', () => {
+    const devices = [
+      { width: 375, height: 667, tab: 60 },
+      { width: 393, height: 852, tab: 102 },
+      { width: 430, height: 932, tab: 102 },
+    ];
+    for (const device of devices) {
+      for (const view of ['zoom', 'overview'] as const) {
+        const hideNextLine = hideNextLineForTomorrowCard({
+          emphasized: true,
+          view,
+          width: device.width,
+          height: device.height,
+        });
+        const layout = tomorrowCardFirstScreen({
+          width: device.width,
+          height: device.height,
+          tabBarOffset: device.tab,
+          view,
+          emphasized: true,
+          hideNextLine,
+        });
+        assert.equal(layout.fullyVisible, true, `${device.width} ${view} card ${layout.cardBottom} tab ${layout.tabTop}`);
+      }
+    }
+    assert.equal(tomorrowCardEmphasized({ now: new Date('2026-12-25T20:30:00'), items: DAY }), true);
+    assert.equal(hideNextLineForTomorrowCard({ emphasized: true, view: 'overview', width: 375, height: 667 }), true);
+  });
+});

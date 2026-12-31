@@ -821,7 +821,7 @@ export default function TodayScreen() {
     <ScreenContainer style={isLandscape && styles.containerLandscape}>
       <TodayDialBoard
         width={width}
-        height={Math.max(480, height - tabBarOffset - (isPhone && tomorrowPrep === 'card' ? 112 : 0))}
+        height={Math.max(480, height - tabBarOffset)}
         selectedDate={selectedDate}
         items={sortedItems}
         now={currentTime}
@@ -848,9 +848,11 @@ export default function TodayScreen() {
         }}
         onOpenDate={() => setDateSheetOpen(true)}
         tomorrowLabel={tomorrowPrep === 'hidden' ? null : (tomorrowPrep === 'line' ? sealedStatus : REWARD_COPY.tomorrowLink)}
+        tomorrowHint={tomorrowHint}
+        tomorrowSealed={tomorrowPrep === 'line'}
         onTomorrow={openTomorrow}
       />
-      {!(isLandscape && !isPhone) && tomorrowPrep === 'line' && (
+      {false && !(isLandscape && !isPhone) && tomorrowPrep === 'line' && (
         <Pressable
           testID="today-tomorrow-sealed-line"
           onPress={openTomorrow}
@@ -861,7 +863,7 @@ export default function TodayScreen() {
           <Text style={styles.tomorrowSealedLineText}>{sealedStatus}</Text>
         </Pressable>
       )}
-      {!(isLandscape && !isPhone) && tomorrowPrep === 'link' && (
+      {false && !(isLandscape && !isPhone) && tomorrowPrep === 'link' && (
         <Pressable
           testID="today-tomorrow-link"
           onPress={openTomorrow}
@@ -875,7 +877,7 @@ export default function TodayScreen() {
         </Pressable>
       )}
 
-        {!(isLandscape && !isPhone) && tomorrowPrep === 'card' && (
+        {false && !(isLandscape && !isPhone) && tomorrowPrep === 'card' && (
         <Reanimated.View entering={reduceMotion ? undefined : tomorrowCardEnter}>
           <Pressable
             testID="today-tomorrow-card"

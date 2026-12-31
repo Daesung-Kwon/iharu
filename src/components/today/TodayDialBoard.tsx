@@ -39,7 +39,13 @@ import DayClockOverview from './DayClockOverview';
 import DeskFocusClock from './DeskFocusClock';
 import TodayFocusStage from './TodayFocusStage';
 import TodayTimelinePanel from './TodayTimelinePanel';
-import VerticalRotatingDial from './VerticalRotatingDial';
+import TodayArchDial from './TodayArchDial';
+import TomorrowPrepCard from './TomorrowPrepCard';
+import {
+  hideNextLineForTomorrowCard,
+  tomorrowCardEmphasized,
+} from '../../utils/todayArch';
+import { REWARD_COPY } from '../../utils/tomorrowPlan';
 
 type ScheduleLike = {
   id: string;
@@ -66,6 +72,8 @@ type Props = {
   onAdd: (startMin?: number) => void;
   onOpenDate: () => void;
   tomorrowLabel?: string | null;
+  tomorrowHint?: string | null;
+  tomorrowSealed?: boolean;
   onTomorrow?: () => void;
 };
 
@@ -78,7 +86,7 @@ export default function TodayDialBoard({
   viewingToday,
   completedCount,
   totalCount,
-  clockSide,
+  clockSide: _clockSide,
   bottomInset,
   onComplete,
   onUndo,
@@ -86,6 +94,8 @@ export default function TodayDialBoard({
   onAdd,
   onOpenDate,
   tomorrowLabel,
+  tomorrowHint,
+  tomorrowSealed = false,
   onTomorrow,
 }: Props) {
   const { tokens } = useDesignTheme();
@@ -116,6 +126,18 @@ export default function TodayDialBoard({
   const nextItem = nextSlotAfter(dialItems, slot.endMin);
   const snap = viewingToday ? snapBackState(focusMin, nowMin) : { visible: false, direction: null, label: '' };
   const current = currentDialItem(dialItems, nowMin);
+  const emphasizeTomorrow = viewingToday && tomorrowCardEmphasized({
+    now,
+    items: dialItems,
+  });
+  const tomorrowCard = viewingToday && tomorrowLabel && onTomorrow ? (
+    <TomorrowPrepCard
+      title={tomorrowSealed ? tomorrowLabel : REWARD_COPY.tomorrowCard}
+      subtitle={tomorrowSealed ? null : (tomorrowHint ?? REWARD_COPY.tomorrowReward(100))}
+      emphasized={emphasizeTomorrow && !tomorrowSealed}
+      onPress={onTomorrow}
+    />
+  ) : null;
 
   useEffect(() => {
     if (focusedItem) setSelectedId(focusedItem.id);
@@ -170,16 +192,6 @@ export default function TodayDialBoard({
         </Pressable>
       ) : (
       <View style={styles.headerActions}>
-        {mode === 'tabletSplit' && tomorrowLabel && onTomorrow ? (
-          <Pressable
-            onPress={onTomorrow}
-            accessibilityRole="button"
-            accessibilityLabel={tomorrowLabel}
-            style={[styles.toggle, { borderColor: tokens.border.subtle }]}
-          >
-            <Text style={[styles.toggleText, { color: tokens.text.primary }]}>{tomorrowLabel}</Text>
-          </Pressable>
-        ) : null}
         <Pressable
           onPress={() => setDeskFocus(true)}
           accessibilityRole="button"
@@ -194,7 +206,7 @@ export default function TodayDialBoard({
   );
 
   const allDone = dialItems.length > 0 && dialItems.every(item => item.status === 'completed');
-  const stage = (compact = false, slim = false) => (
+  const stage = (compact = false, slim = false, card = false) => (
     <TodayFocusStage
       slot={slot}
       kind={kind}
@@ -204,6 +216,14 @@ export default function TodayDialBoard({
       compact={compact}
       slim={slim}
       done={allDone}
+      card={card}
+      hideNext={slim && hideNextLineForTomorrowCard({
+        emphasized: emphasizeTomorrow,
+        view: 'overview',
+        width,
+        height: height + bottomInset,
+      })}
+      doneCount={completedCount}
       onComplete={() => focusedItem && onComplete(focusedItem.id)}
       onUndo={() => focusedItem && onUndo(focusedItem.id)}
       onEdit={() => focusedItem && onEdit(focusedItem.id)}
@@ -331,7 +351,8 @@ export default function TodayDialBoard({
             />
           </View>
           <View style={[styles.rule, { backgroundColor: tokens.border.subtle }]} />
-          <View style={{ width: width - clockColW, paddingLeft: 24 }}>
+          <View style={{ width: width - clockColW, paddingLeft: 0 }}>
+            {tomorrowCard}
             <TodayTimelinePanel
               scrollToCurrentOnMount
               items={dialItems}
@@ -357,8 +378,6 @@ export default function TodayDialBoard({
       </View>
     );
   }
-
-  const bodyHeight = Math.max(320, height - 120 - bottomInset);
 
   if (mode === 'tabletStack' || overview) {
     const portrait = mode === 'tabletStack';
@@ -412,6 +431,7 @@ export default function TodayDialBoard({
             ) : phoneCenter()}
           />
           {mode === 'tabletStack' ? null : stage(true, true)}
+          {tomorrowCard ? <View style={styles.tomorrowWrap}>{tomorrowCard}</View> : null}
           {mode === 'tabletStack' ? (
             <View style={styles.portraitList}>
             <TodayTimelinePanel
@@ -459,42 +479,35 @@ export default function TodayDialBoard({
     );
   }
 
-  const dialFirst = clockSide === 'left';
   return (
     <View style={[styles.root, { backgroundColor: tokens.bg.canvas }]} testID="today-dial-board">
       {header}
-      <View style={[styles.phoneBody, { height: bodyHeight, marginBottom: bottomInset }]}>
-        <View
-          pointerEvents="box-none"
-          style={[styles.focusCol, { width: width * 0.62 }, dialFirst && styles.focusColRight]}
-        >
-          {stage()}
-        </View>
-        <View style={styles.dialAbs} pointerEvents="box-none">
-          <VerticalRotatingDial
-            width={width}
-            height={bodyHeight}
-            items={dialItems}
-            focusMin={focusMin}
-            nowMin={nowMin}
-            side={clockSide}
-            viewingToday={viewingToday}
-            onFocusMin={setFocusMin}
-          />
-        </View>
-      </View>
-      {snap.visible ? (
-      <View style={[styles.bottomBar, clockSide === 'left' && styles.bottomBarLeft, { paddingBottom: 8, marginBottom: bottomInset }]}>
+      <ScrollView
+        style={styles.phoneScroll}
+        contentContainerStyle={[styles.zoomStack, { paddingBottom: bottomInset + 16 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <TodayArchDial
+          width={width}
+          items={dialItems}
+          focusMin={focusMin}
+          nowMin={nowMin}
+          viewingToday={viewingToday}
+          onFocusMin={setFocusMin}
+        />
+        {stage(true, false, true)}
+        {tomorrowCard}
+        {snap.visible ? (
           <Pressable
             onPress={() => setFocusMin(nowMin)}
             accessibilityRole="button"
-            accessibilityLabel={snap.label}
-            style={[styles.nowPill, { backgroundColor: tokens.action.primary }]}
+            accessibilityLabel="지금"
+            style={[styles.nowPill, { backgroundColor: tokens.action.primary, alignSelf: 'center' }]}
           >
-            <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>{snap.label}</Text>
+            <Text style={[styles.nowPillText, { color: tokens.action.onPrimary }]}>지금</Text>
           </Pressable>
-      </View>
-      ) : null}
+        ) : null}
+      </ScrollView>
     </View>
   );
 }
@@ -719,6 +732,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 16,
     gap: 12,
+  },
+  zoomStack: {
+    alignItems: 'stretch',
+    paddingTop: 4,
+    gap: 12,
+  },
+  tomorrowWrap: {
+    alignSelf: 'stretch',
+    width: '100%',
   },
   stackTight: {
     gap: 8,

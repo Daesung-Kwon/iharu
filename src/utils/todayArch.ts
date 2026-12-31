@@ -1,0 +1,795 @@
+/**
+ * Phone zoom-view arch (option 1, v2). Pure geometry and label layout.
+ * No React Native imports.
+ */
+
+import { categoryColor } from '../constants/designTokens';
+import {
+  MINUTES_PER_DAY,
+  SLEEP_END_MIN,
+  SLEEP_SLICE_FILL,
+  SLEEP_START_MIN,
+  clockRenderSlots,
+  clampMinute,
+  donutSlicePath,
+  formatClock,
+  formatHourTick,
+  polarPoint,
+  wrapClockWedgeLabel,
+  type DialItem,
+} from './todayDial';
+
+export const ARCH_WINDOW_HOURS = 5;
+export const ARCH_HALF_DEG = 90;
+export const ARCH_SIDE_INSET = 32;
+export const ARCH_SE_DIAMETER = 268;
+export const ARCH_SE_ROUT = 134;
+export const ARCH_SE_THICKNESS = 58;
+export const ARCH_SCREEN_MARGIN = 16;
+export const ARCH_HOUR_FONT = 13;
+export const ARCH_HOUR_GAP = 6;
+export const ARCH_HOUR_MIN_GAP = 8;
+export const ARCH_TICK_LENGTH = 4;
+export const ARCH_TICK_WIDTH = 1.5;
+export const ARCH_ACTIVE_WIDTH = 2;
+export const ARCH_SHORT_MINUTES = 30;
+export const ARCH_SHORT_FONT = 13;
+export const ARCH_SHORT_ICON = 16;
+export const ARCH_SHORT_DOT = 14;
+export const ARCH_SUN_SIZE = 30;
+export const ARCH_TIME_FONT = 16;
+export const ARCH_HINT_HEIGHT = 28;
+export const ARCH_HINT_FONT = 13;
+export const ARCH_TOP_PAD = 20;
+export const ARCH_CONTENT_CLEARANCE = 3;
+export const ARCH_EMPTY_STROKE = '#868E96';
+export const ARCH_EMPTY_WIDTH = 1.25;
+export const ARCH_EMPTY_DASH = '4 3';
+export const ARCH_NOW_MARKER = 7;
+
+export type ArchBox = { x: number; y: number; width: number; height: number };
+
+export type ArchGeometry = {
+  width: number;
+  diameter: number;
+  rout: number;
+  rin: number;
+  thickness: number;
+  cx: number;
+  cy: number;
+  topPad: number;
+  halfDeg: number;
+  nameFont: number;
+  nameFontTwo: number;
+  icon: number;
+  sunSize: number;
+};
+
+export type ArchHourLabel = {
+  hour: number;
+  text: string;
+  tick: { x1: number; y1: number; x2: number; y2: number };
+  box: ArchBox | null;
+};
+
+export type ArchSlice = {
+  key: string;
+  kind: 'item' | 'empty' | 'sleep';
+  startMin: number;
+  endMin: number;
+  item?: DialItem;
+  path: string;
+  fill: string;
+  dashed: boolean;
+  active: boolean;
+};
+
+export type ArchMark = {
+  id: string;
+  name: string;
+  placement: 'inside' | 'leader';
+  lines: string[];
+  fontSize: number;
+  iconSize: number;
+  showCheck: boolean;
+  showDot: boolean;
+  box: ArchBox;
+  leader?: { x1: number; y1: number; x2: number; y2: number };
+  color: string;
+};
+
+export type ArchHint = {
+  direction: 'left' | 'right';
+  text: string;
+  targetMin: number;
+  box: ArchBox;
+};
+
+export type ArchLayout = {
+  geo: ArchGeometry;
+  centerMin: number;
+  windowStart: number;
+  windowEnd: number;
+  slices: ArchSlice[];
+  hours: ArchHourLabel[];
+  evenHoursOnly: boolean;
+  marks: ArchMark[];
+  hints: ArchHint[];
+  height: number;
+  sun: { x: number; y: number; size: number } | null;
+  time: { text: string; x: number; y: number };
+  dragging: boolean;
+};
+
+const V1_16 = { rout: 144, thickness: 64 };
+const V1_PROMAX = { rout: 164, thickness: 72 };
+
+export function archGlyphWidth(text: string, fontSize: number): number {
+  let width = 0;
+  for (const ch of text) {
+    if (ch === ' ') width += fontSize * 0.34;
+    else if (ch === '시' || ch.charCodeAt(0) > 127) width += fontSize * 0.92;
+    else width += fontSize * 0.62;
+  }
+  return Math.ceil(width);
+}
+
+export function archGlyphHeight(fontSize: number): number {
+  return Math.ceil(fontSize);
+}
+
+export function archGeometry(screenWidth: number): ArchGeometry {
+  const width = Number.isFinite(screenWidth) && screenWidth > 0 ? screenWidth : 375;
+  const se = width <= 375;
+  const diameter = se ? ARCH_SE_DIAMETER : width - ARCH_SIDE_INSET;
+  const rout = se ? ARCH_SE_ROUT : diameter / 2;
+  const ratio = width >= 430 ? V1_PROMAX.thickness / V1_PROMAX.rout : V1_16.thickness / V1_16.rout;
+  const thickness = se ? ARCH_SE_THICKNESS : ratio * rout;
+  const rin = rout - thickness;
+  const nameFont = se ? 14 : width >= 430 ? 16 : 15;
+  const nameFontTwo = se ? 13 : width >= 430 ? 15 : 14;
+  const icon = width >= 430 ? 24 : 20;
+  const sunSize = width >= 393 ? ARCH_SUN_SIZE : 26;
+  const topPad = ARCH_TOP_PAD;
+  return {
+    width,
+    diameter,
+    rout,
+    rin,
+    thickness,
+    cx: width / 2,
+    cy: topPad + rout,
+    topPad,
+    halfDeg: ARCH_HALF_DEG,
+    nameFont,
+    nameFontTwo,
+    icon,
+    sunSize,
+  };
+}
+
+export function archMinuteDelta(fromMin: number, toMin: number): number {
+  let delta = clampMinute(toMin) - clampMinute(fromMin);
+  if (delta > MINUTES_PER_DAY / 2) delta -= MINUTES_PER_DAY;
+  if (delta < -MINUTES_PER_DAY / 2) delta += MINUTES_PER_DAY;
+  return delta;
+}
+
+export function archWindow(centerMin: number): { start: number; end: number; half: number } {
+  const half = ARCH_WINDOW_HOURS * 30;
+  return { start: centerMin - half, end: centerMin + half, half };
+}
+
+export function archAngle(minute: number, centerMin: number): number {
+  const { half } = archWindow(centerMin);
+  return (archMinuteDelta(centerMin, minute) / half) * ARCH_HALF_DEG;
+}
+
+export function archSlicePath(
+  geo: ArchGeometry,
+  startMin: number,
+  endMin: number,
+  centerMin: number,
+  inset = 0,
+): string {
+  const a0 = archAngle(startMin, centerMin);
+  const a1 = archAngle(endMin, centerMin);
+  return donutSlicePath(geo.cx, geo.cy, geo.rout - inset, geo.rin + inset, a0, a1);
+}
+
+function boxOf(x: number, y: number, width: number, height: number): ArchBox {
+  return { x, y, width, height };
+}
+
+function boxRight(box: ArchBox): number {
+  return box.x + box.width;
+}
+
+function boxBottom(box: ArchBox): number {
+  return box.y + box.height;
+}
+
+export function archRectGap(a: ArchBox, b: ArchBox): number {
+  const dx = Math.max(a.x - boxRight(b), b.x - boxRight(a), 0);
+  const dy = Math.max(a.y - boxBottom(b), b.y - boxBottom(a), 0);
+  if (dx === 0 && dy === 0) {
+    const ox = Math.min(boxRight(a), boxRight(b)) - Math.max(a.x, b.x);
+    const oy = Math.min(boxBottom(a), boxBottom(b)) - Math.max(a.y, b.y);
+    return -Math.min(ox, oy);
+  }
+  return Math.hypot(dx, dy);
+}
+
+function circleFarthest(cx: number, cy: number, box: ArchBox): number {
+  return Math.max(
+    Math.hypot(box.x - cx, box.y - cy),
+    Math.hypot(boxRight(box) - cx, box.y - cy),
+    Math.hypot(box.x - cx, boxBottom(box) - cy),
+    Math.hypot(boxRight(box) - cx, boxBottom(box) - cy),
+  );
+}
+
+function circleNearest(cx: number, cy: number, box: ArchBox): number {
+  const nx = Math.min(Math.max(cx, box.x), boxRight(box));
+  const ny = Math.min(Math.max(cy, box.y), boxBottom(box));
+  return Math.hypot(nx - cx, ny - cy);
+}
+
+function pointAngle(cx: number, cy: number, x: number, y: number): number {
+  return (Math.atan2(x - cx, -(y - cy)) * 180) / Math.PI;
+}
+
+function pointInSector(
+  x: number,
+  y: number,
+  geo: ArchGeometry,
+  a0: number,
+  a1: number,
+  pad: number,
+): boolean {
+  const r = Math.hypot(x - geo.cx, y - geo.cy);
+  if (r < geo.rin + pad || r > geo.rout - pad) return false;
+  const ang = pointAngle(geo.cx, geo.cy, x, y);
+  return ang >= a0 + 0.2 && ang <= a1 - 0.2;
+}
+
+function boxInsideSector(box: ArchBox, geo: ArchGeometry, a0: number, a1: number, pad: number): boolean {
+  const samples: Array<[number, number]> = [
+    [box.x, box.y],
+    [boxRight(box), box.y],
+    [box.x, boxBottom(box)],
+    [boxRight(box), boxBottom(box)],
+    [box.x + box.width / 2, box.y],
+    [box.x + box.width / 2, boxBottom(box)],
+    [box.x, box.y + box.height / 2],
+    [boxRight(box), box.y + box.height / 2],
+  ];
+  return samples.every(([x, y]) => pointInSector(x, y, geo, a0, a1, pad));
+}
+
+function boxOnScreen(box: ArchBox, width: number, height: number, margin = 0): boolean {
+  return box.x >= margin && boxRight(box) <= width - margin && box.y >= 0 && boxBottom(box) <= height;
+}
+
+export function archNameLines(name: string): string[] {
+  const trimmed = name.trim();
+  if (!trimmed) return [];
+  const wrapped = wrapClockWedgeLabel(trimmed);
+  if (wrapped.length > 1) return wrapped;
+  if (trimmed.length >= 6) {
+    const mid = Math.ceil(trimmed.length / 2);
+    return [trimmed.slice(0, mid), trimmed.slice(mid)];
+  }
+  return [trimmed];
+}
+
+function contentSize(icon: number, lines: string[], fontSize: number, mode: 'vertical' | 'horizontal') {
+  const lineW = Math.max(0, ...lines.map(line => archGlyphWidth(line, fontSize)));
+  const lineH = archGlyphHeight(fontSize);
+  const textH = lines.length * lineH + Math.max(0, lines.length - 1) * 2;
+  if (mode === 'vertical') {
+    return {
+      width: Math.max(icon, lineW),
+      height: (icon > 0 ? icon + 2 : 0) + textH,
+    };
+  }
+  return {
+    width: (icon > 0 ? icon + 4 : 0) + lineW,
+    height: Math.max(icon, textH),
+  };
+}
+
+function findInside(
+  geo: ArchGeometry,
+  a0: number,
+  a1: number,
+  width: number,
+  height: number,
+  pad: number,
+): { x: number; y: number } | null {
+  const mid = polarPoint(geo.cx, geo.cy, (geo.rout + geo.rin) / 2, (a0 + a1) / 2);
+  let best: { x: number; y: number; dist: number } | null = null;
+  const samples = [a0, (a0 + a1) / 2, a1].flatMap(angle => [
+    polarPoint(geo.cx, geo.cy, geo.rout, angle),
+    polarPoint(geo.cx, geo.cy, geo.rin, angle),
+  ]);
+  const minX = Math.max(ARCH_SCREEN_MARGIN, Math.min(...samples.map(p => p.x)) - 8);
+  const maxX = Math.min(geo.width - ARCH_SCREEN_MARGIN, Math.max(...samples.map(p => p.x)) + 8);
+  const minY = Math.max(2, Math.min(...samples.map(p => p.y)) - 8);
+  const maxY = Math.min(geo.cy + 4, Math.max(...samples.map(p => p.y)) + 8);
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      const box = boxOf(x - width / 2, y - height / 2, width, height);
+      if (!boxInsideSector(box, geo, a0, a1, pad)) continue;
+      const dist = Math.hypot(x - mid.x, y - mid.y);
+      if (!best || dist < best.dist) best = { x, y, dist };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+function unwrapMinute(minute: number, centerMin: number): number {
+  return centerMin + archMinuteDelta(centerMin, minute);
+}
+
+function visibleRange(startMin: number, endMin: number, centerMin: number, winStart: number, winEnd: number) {
+  let start = unwrapMinute(startMin, centerMin);
+  let end = unwrapMinute(endMin, centerMin);
+  if (end < start) end += MINUTES_PER_DAY;
+  const clippedStart = Math.max(start, winStart);
+  const clippedEnd = Math.min(end, winEnd);
+  if (clippedEnd - clippedStart < 1) return null;
+  return { start: clippedStart, end: clippedEnd };
+}
+
+function itemCategory(item: DialItem): string {
+  return item.category === 'snack' ? 'meal' : (item.category ?? 'rest');
+}
+
+function itemFill(item: DialItem): string {
+  return categoryColor(itemCategory(item)).tile;
+}
+
+function hourLabelBox(
+  geo: ArchGeometry,
+  angle: number,
+  text: string,
+  occupied: ArchBox[],
+): ArchBox | null {
+  const lw = archGlyphWidth(text, ARCH_HOUR_FONT);
+  const lh = archGlyphHeight(ARCH_HOUR_FONT);
+  const tickInner = polarPoint(geo.cx, geo.cy, geo.rin - ARCH_TICK_LENGTH, angle);
+  let best: { box: ArchBox; score: number } | null = null;
+  for (let ox = -lw / 2 - 18; ox <= lw / 2 + 18; ox += 1) {
+    for (let oy = -lh / 2 - 18; oy <= lh / 2 + 18; oy += 1) {
+      const box = boxOf(tickInner.x + ox - lw / 2, tickInner.y + oy - lh / 2, lw, lh);
+      if (geo.rin - circleFarthest(geo.cx, geo.cy, box) < ARCH_HOUR_GAP) continue;
+      if (box.x < ARCH_SCREEN_MARGIN || boxRight(box) > geo.width - ARCH_SCREEN_MARGIN) continue;
+      if (box.y < 2) continue;
+      if (occupied.some(other => archRectGap(box, other) < 4)) continue;
+      const lc = { x: box.x + lw / 2, y: box.y + lh / 2 };
+      const la = pointAngle(geo.cx, geo.cy, lc.x, lc.y);
+      if (Math.abs(la) > geo.halfDeg + 8) continue;
+      const score = Math.hypot(lc.x - tickInner.x, lc.y - tickInner.y);
+      if (!best || score < best.score) best = { box, score };
+    }
+  }
+  return best?.box ?? null;
+}
+
+function minLabelGap(labels: ArchHourLabel[]): number | null {
+  const boxes = labels.map(label => label.box).filter((box): box is ArchBox => box != null);
+  if (boxes.length < 2) return null;
+  let min = Infinity;
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      min = Math.min(min, archRectGap(boxes[i], boxes[j]));
+    }
+  }
+  return min;
+}
+
+function layoutHours(
+  geo: ArchGeometry,
+  centerMin: number,
+  evenOnly: boolean,
+  occupied: ArchBox[],
+): ArchHourLabel[] {
+  const { start, end } = archWindow(centerMin);
+  const hours: ArchHourLabel[] = [];
+  const first = Math.ceil(start / 60);
+  const last = Math.floor(end / 60);
+  for (let hour = first; hour <= last; hour += 1) {
+    const minute = hour * 60;
+    const angle = archAngle(minute, centerMin);
+    if (Math.abs(angle) > geo.halfDeg + 0.01) continue;
+    const outer = polarPoint(geo.cx, geo.cy, geo.rin, angle);
+    const inner = polarPoint(geo.cx, geo.cy, geo.rin - ARCH_TICK_LENGTH, angle);
+    const text = formatHourTick(((hour % 24) + 24) % 24);
+    const show = !evenOnly || (((hour % 24) + 24) % 24) % 2 === 0;
+    const box = show ? hourLabelBox(geo, angle, text, occupied) : null;
+    hours.push({
+      hour: ((hour % 24) + 24) % 24,
+      text,
+      tick: { x1: outer.x, y1: outer.y, x2: inner.x, y2: inner.y },
+      box,
+    });
+    if (box) occupied.push(box);
+  }
+  return hours;
+}
+
+function leaderBox(
+  geo: ArchGeometry,
+  angle: number,
+  width: number,
+  height: number,
+  occupied: ArchBox[],
+  floorY: number,
+): { box: ArchBox; line: { x1: number; y1: number; x2: number; y2: number } } | null {
+  const start = polarPoint(geo.cx, geo.cy, geo.rout, angle);
+  let best: { box: ArchBox; dist: number } | null = null;
+  for (let y = 8 + height / 2; y <= geo.cy + 8; y += 4) {
+    for (let x = ARCH_SCREEN_MARGIN + width / 2; x <= geo.width - ARCH_SCREEN_MARGIN - width / 2; x += 4) {
+      const box = boxOf(x - width / 2, y - height / 2, width, height);
+      if (circleNearest(geo.cx, geo.cy, box) < geo.rout + 8) continue;
+      if (occupied.some(other => archRectGap(box, other) < 4)) continue;
+      const dist = Math.hypot(x - start.x, y - start.y);
+      if (!best || dist < best.dist) best = { box, dist };
+    }
+  }
+  if (!best) {
+    const direction = angle >= 0 ? 1 : -1;
+    let y = floorY + 8 + height / 2;
+    const x = Math.min(
+      Math.max(geo.cx + direction * Math.max(0, geo.rout - width / 2 - 4), ARCH_SCREEN_MARGIN + width / 2),
+      geo.width - ARCH_SCREEN_MARGIN - width / 2,
+    );
+    while (occupied.some(other => archRectGap(boxOf(x - width / 2, y - height / 2, width, height), other) < 4)) {
+      y += height + 6;
+    }
+    best = { box: boxOf(x - width / 2, y - height / 2, width, height), dist: 0 };
+  }
+  const end = {
+    x: Math.min(Math.max(start.x, best.box.x), boxRight(best.box)),
+    y: Math.min(Math.max(start.y, best.box.y), boxBottom(best.box)),
+  };
+  return { box: best.box, line: { x1: start.x, y1: start.y, x2: end.x, y2: end.y } };
+}
+
+export function layoutTodayArch(input: {
+  width: number;
+  items: readonly DialItem[];
+  centerMin: number;
+  nowMin: number;
+  viewingToday: boolean;
+  dragging?: boolean;
+}): ArchLayout {
+  const geo = archGeometry(input.width);
+  const centerMin = clampMinute(input.centerMin);
+  const nowMin = clampMinute(input.nowMin);
+  const { start: windowStart, end: windowEnd } = archWindow(centerMin);
+  const dragging = Boolean(input.dragging) || (input.viewingToday && Math.abs(archMinuteDelta(centerMin, nowMin)) >= 1 && input.centerMin !== input.nowMin);
+  const slots = clockRenderSlots(input.items);
+  const slices: ArchSlice[] = [];
+
+  for (const slot of slots) {
+    const vis = visibleRange(slot.startMin, slot.endMin, centerMin, windowStart, windowEnd);
+    if (!vis) continue;
+    if (slot.kind === 'empty' && slot.sleep) {
+      slices.push({
+        key: `sleep-${vis.start}`,
+        kind: 'sleep',
+        startMin: vis.start,
+        endMin: vis.end,
+        path: archSlicePath(geo, vis.start, vis.end, centerMin),
+        fill: SLEEP_SLICE_FILL,
+        dashed: false,
+        active: false,
+      });
+      continue;
+    }
+    if (slot.kind === 'empty') {
+      slices.push({
+        key: `empty-${vis.start}`,
+        kind: 'empty',
+        startMin: vis.start,
+        endMin: vis.end,
+        path: archSlicePath(geo, vis.start, vis.end, centerMin, ARCH_EMPTY_WIDTH / 2),
+        fill: '#FFFFFF',
+        dashed: true,
+        active: false,
+      });
+      continue;
+    }
+    const active = input.viewingToday && nowMin >= slot.item.startMin && nowMin < slot.item.endMin && slot.item.status !== 'completed';
+    slices.push({
+      key: slot.item.id,
+      kind: 'item',
+      startMin: vis.start,
+      endMin: vis.end,
+      item: slot.item,
+      path: archSlicePath(geo, vis.start, vis.end, centerMin),
+      fill: itemFill(slot.item),
+      dashed: false,
+      active,
+    });
+  }
+
+  const sunSize = geo.sunSize;
+  const sunTop = geo.cy - geo.rin + ARCH_HOUR_GAP + 16 + 7;
+  const sun = dragging || !input.viewingToday
+    ? null
+    : { x: geo.cx - sunSize / 2, y: sunTop, size: sunSize };
+  const timeText = formatClock(dragging || !input.viewingToday ? centerMin : nowMin);
+  const timeH = archGlyphHeight(ARCH_TIME_FONT);
+  const timeW = archGlyphWidth(timeText, ARCH_TIME_FONT);
+  const restTimeY = sunTop + sunSize + 6 + timeH / 2;
+  const timeY = dragging || !input.viewingToday
+    ? (sunTop + restTimeY + timeH / 2) / 2
+    : restTimeY;
+  const time = { text: timeText, x: geo.cx, y: timeY };
+
+  const occupied: ArchBox[] = [
+    boxOf(time.x - timeW / 2, time.y - timeH / 2, timeW, timeH),
+  ];
+  if (sun) occupied.push(boxOf(sun.x, sun.y, sun.size, sun.size));
+
+  let hours = layoutHours(geo, centerMin, false, [...occupied]);
+  const gap = minLabelGap(hours);
+  const evenHoursOnly = gap != null && gap < ARCH_HOUR_MIN_GAP;
+  if (evenHoursOnly) hours = layoutHours(geo, centerMin, true, [...occupied]);
+  for (const hour of hours) {
+    if (hour.box) occupied.push(hour.box);
+  }
+
+  const marks: ArchMark[] = [];
+  let floorY = geo.cy;
+  for (const hour of hours) {
+    if (hour.box) floorY = Math.max(floorY, boxBottom(hour.box));
+  }
+  floorY = Math.max(floorY, time.y + timeH / 2);
+
+  for (const slice of slices) {
+    if (slice.kind === 'empty') continue;
+    const a0 = archAngle(slice.startMin, centerMin);
+    const a1 = archAngle(slice.endMin, centerMin);
+    const duration = slice.kind === 'sleep' ? slice.endMin - slice.startMin : (slice.item!.endMin - slice.item!.startMin);
+    const visible = slice.endMin - slice.startMin;
+    const short = duration <= ARCH_SHORT_MINUTES || visible <= ARCH_SHORT_MINUTES;
+    const name = slice.kind === 'sleep' ? '수면' : slice.item!.name;
+    const done = slice.kind === 'item' && slice.item!.status === 'completed';
+    const color = slice.kind === 'sleep' ? '#536471' : categoryColor(itemCategory(slice.item!)).ink;
+    const lines = short ? [name] : archNameLines(name);
+    const two = lines.length > 1;
+    const pad = slice.active ? 2 + ARCH_ACTIVE_WIDTH : 2;
+
+    const tryPlace = (icon: number, font: number, mode: 'vertical' | 'horizontal', useLines: string[]) => {
+      const size = contentSize(done && !short ? icon : icon, useLines, font, mode);
+      const found = findInside(geo, a0, a1, size.width, size.height, pad);
+      if (!found) return null;
+      return {
+        box: boxOf(found.x - size.width / 2, found.y - size.height / 2, size.width, size.height),
+        font,
+        icon,
+        lines: useLines,
+      };
+    };
+
+    let placed: { box: ArchBox; font: number; icon: number; lines: string[] } | null = null;
+    if (short) {
+      placed = tryPlace(ARCH_SHORT_ICON, ARCH_SHORT_FONT, 'vertical', [name])
+        ?? tryPlace(ARCH_SHORT_ICON, ARCH_SHORT_FONT, 'horizontal', [name]);
+    } else {
+      const fonts = [two ? geo.nameFontTwo : geo.nameFont, 13].filter((value, index, all) => all.indexOf(value) === index && value >= 13);
+      for (const font of fonts) {
+        placed = tryPlace(geo.icon, font, 'vertical', lines)
+          ?? tryPlace(geo.icon, font, 'horizontal', lines);
+        if (placed) break;
+        placed = tryPlace(16, font, 'vertical', lines)
+          ?? tryPlace(16, font, 'horizontal', lines);
+        if (placed) break;
+        placed = tryPlace(0, font, 'vertical', lines);
+        if (placed) break;
+      }
+    }
+
+    if (placed) {
+      marks.push({
+        id: slice.key,
+        name,
+        placement: 'inside',
+        lines: placed.lines,
+        fontSize: placed.font,
+        iconSize: placed.icon,
+        showCheck: done && !short,
+        showDot: false,
+        box: placed.box,
+        color,
+      });
+      occupied.push(placed.box);
+      floorY = Math.max(floorY, boxBottom(placed.box));
+      continue;
+    }
+
+    const size = contentSize(ARCH_SHORT_ICON, [name], ARCH_SHORT_FONT, 'horizontal');
+    const leader = leaderBox(geo, (a0 + a1) / 2, size.width, size.height, occupied, floorY);
+    const dot = findInside(geo, a0, a1, ARCH_SHORT_DOT, ARCH_SHORT_DOT, 2);
+    marks.push({
+      id: slice.key,
+      name,
+      placement: 'leader',
+      lines: [name],
+      fontSize: ARCH_SHORT_FONT,
+      iconSize: ARCH_SHORT_ICON,
+      showCheck: false,
+      showDot: Boolean(dot),
+      box: leader?.box ?? boxOf(geo.cx - size.width / 2, floorY + 8, size.width, size.height),
+      leader: leader?.line,
+      color,
+    });
+    if (leader) {
+      occupied.push(leader.box);
+      floorY = Math.max(floorY, boxBottom(leader.box));
+    }
+  }
+
+  const past = input.items.filter(item => unwrapMinute(item.endMin, centerMin) <= windowStart);
+  const future = input.items.filter(item => unwrapMinute(item.startMin, centerMin) >= windowEnd);
+  const hints: ArchHint[] = [];
+  const hintY = floorY + 6;
+  if (past.length > 0) {
+    const text = `이전 ${past.length}개`;
+    const tw = archGlyphWidth(text, ARCH_HINT_FONT) + 40;
+    hints.push({
+      direction: 'left',
+      text,
+      targetMin: past[past.length - 1].startMin,
+      box: boxOf(ARCH_SCREEN_MARGIN, hintY, Math.max(64, tw), ARCH_HINT_HEIGHT),
+    });
+  }
+  if (future.length > 0) {
+    const text = `이후 ${future.length}개, ${future[0].name}`;
+    const tw = archGlyphWidth(text, ARCH_HINT_FONT) + 40;
+    const width = Math.max(64, tw);
+    hints.push({
+      direction: 'right',
+      text,
+      targetMin: future[0].startMin,
+      box: boxOf(geo.width - ARCH_SCREEN_MARGIN - width, hintY, width, ARCH_HINT_HEIGHT),
+    });
+  }
+  if (hints.length > 0) floorY = hintY + ARCH_HINT_HEIGHT;
+
+  return {
+    geo,
+    centerMin,
+    windowStart,
+    windowEnd,
+    slices,
+    hours,
+    evenHoursOnly,
+    marks,
+    hints,
+    height: Math.ceil(floorY + 8),
+    sun,
+    time,
+    dragging: Boolean(dragging),
+  };
+}
+
+export function archLayoutInsideScreen(layout: ArchLayout): boolean {
+  const { geo } = layout;
+  for (const slice of layout.slices) {
+    const a0 = archAngle(slice.startMin, layout.centerMin);
+    const a1 = archAngle(slice.endMin, layout.centerMin);
+    for (const angle of [a0, (a0 + a1) / 2, a1]) {
+      const outer = polarPoint(geo.cx, geo.cy, geo.rout, angle);
+      if (outer.x < -0.5 || outer.x > geo.width + 0.5) return false;
+    }
+  }
+  for (const hour of layout.hours) {
+    if (hour.box && !boxOnScreen(hour.box, geo.width, layout.height + 40, 0)) return false;
+    if (hour.tick.x1 < -0.5 || hour.tick.x1 > geo.width + 0.5) return false;
+  }
+  for (const mark of layout.marks) {
+    if (!boxOnScreen(mark.box, geo.width, layout.height + 80, 0)) return false;
+  }
+  for (const hint of layout.hints) {
+    if (!boxOnScreen(hint.box, geo.width, layout.height + 80, 0)) return false;
+  }
+  return true;
+}
+
+export function archHourLabelMinGap(layout: ArchLayout): number | null {
+  return minLabelGap(layout.hours);
+}
+
+export function snapArchMinute(minute: number, items: readonly DialItem[]): number {
+  const raw = clampMinute(minute);
+  let nearestStart: number | null = null;
+  let nearestDist = 11;
+  for (const item of items) {
+    const dist = Math.abs(archMinuteDelta(raw, item.startMin));
+    if (dist <= 10 && dist < nearestDist) {
+      nearestDist = dist;
+      nearestStart = item.startMin;
+    }
+  }
+  if (nearestStart != null) return nearestStart;
+  return clampMinute(Math.round(raw / 15) * 15);
+}
+
+export function archNowChipVisible(centerMin: number, nowMin: number): boolean {
+  return Math.abs(archMinuteDelta(centerMin, nowMin)) >= 15;
+}
+
+export const TOMORROW_CARD_HEIGHT = 84;
+export const TOMORROW_CARD_SURFACE = '#F7F9F9';
+export const TOMORROW_CARD_EMPHASIS = '#0F1419';
+export const TOMORROW_CARD_EMPHASIS_WIDTH = 1.5;
+export const TODAY_DONE_SURFACE = '#F7F9F9';
+
+export function tomorrowCardEmphasized(input: {
+  now: Date;
+  items: readonly { status: string; endMin?: number; endTime?: string }[];
+}): boolean {
+  if (input.now.getHours() >= 18) return true;
+  if (input.items.length > 0 && input.items.every(item => item.status === 'completed')) return true;
+  const ends = input.items
+    .map(item => item.endMin)
+    .filter((value): value is number => typeof value === 'number');
+  if (ends.length === 0) return false;
+  const lastEnd = Math.max(...ends);
+  const nowMin = input.now.getHours() * 60 + input.now.getMinutes();
+  return nowMin >= lastEnd;
+}
+
+export function hideNextLineForTomorrowCard(input: {
+  emphasized: boolean;
+  view: 'zoom' | 'overview';
+  width: number;
+  height: number;
+}): boolean {
+  return input.emphasized && input.view === 'overview' && input.height <= 700;
+}
+
+export function tomorrowCardFirstScreen(input: {
+  width: number;
+  height: number;
+  tabBarOffset: number;
+  view: 'zoom' | 'overview';
+  emphasized: boolean;
+  hideNextLine: boolean;
+  archHeight?: number;
+}): { cardTop: number; cardBottom: number; tabTop: number; fullyVisible: boolean } {
+  const safeTop = Math.max(input.width, input.height) < 700 ? 20 : 59;
+  const header = 78;
+  const tabTop = input.height - input.tabBarOffset;
+  let y = safeTop + header;
+  if (input.view === 'zoom') {
+    y += input.archHeight ?? layoutTodayArch({
+      width: input.width,
+      items: [],
+      centerMin: 11 * 60 + 10,
+      nowMin: 11 * 60 + 10,
+      viewingToday: true,
+    }).height;
+    y += 12;
+    y += 148;
+  } else {
+    const clock = 320;
+    y += 8 + clock;
+    y += 8;
+    y += input.hideNextLine ? 72 : 100;
+  }
+  y += 12;
+  const cardTop = y;
+  const cardBottom = cardTop + TOMORROW_CARD_HEIGHT;
+  return {
+    cardTop,
+    cardBottom,
+    tabTop,
+    fullyVisible: cardBottom <= tabTop,
+  };
+}

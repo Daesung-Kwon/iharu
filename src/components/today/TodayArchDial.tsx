@@ -1,0 +1,314 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Line, Path, Polygon } from 'react-native-svg';
+import ActivityIcon from '../ActivityIcon';
+import { HaruSun } from '../icons/HaruSun';
+import { IhIcon } from '../icons/IhIcon';
+import { MIN_TOUCH_TARGET } from '../../hooks/layoutMetrics';
+import { playSelectionTick } from '../../utils/feedback';
+import {
+  ARCH_ACTIVE_WIDTH,
+  ARCH_EMPTY_DASH,
+  ARCH_EMPTY_STROKE,
+  ARCH_EMPTY_WIDTH,
+  ARCH_HINT_FONT,
+  ARCH_HOUR_FONT,
+  ARCH_SHORT_DOT,
+  ARCH_TICK_WIDTH,
+  ARCH_TIME_FONT,
+  archNowChipVisible,
+  layoutTodayArch,
+  snapArchMinute,
+  type ArchLayout,
+} from '../../utils/todayArch';
+import { clampMinute, dialHapticCrossed, formatClock, type DialItem } from '../../utils/todayDial';
+
+type Props = {
+  width: number;
+  items: DialItem[];
+  focusMin: number;
+  nowMin: number;
+  viewingToday: boolean;
+  onFocusMin: (minute: number) => void;
+};
+
+export default function TodayArchDial({
+  width,
+  items,
+  focusMin,
+  nowMin,
+  viewingToday,
+  onFocusMin,
+}: Props) {
+  const [dragging, setDragging] = useState(false);
+  const layout: ArchLayout = useMemo(
+    () => layoutTodayArch({
+      width,
+      items,
+      centerMin: focusMin,
+      nowMin,
+      viewingToday,
+      dragging: dragging || (viewingToday && Math.abs(focusMin - nowMin) >= 1),
+    }),
+    [width, items, focusMin, nowMin, viewingToday, dragging],
+  );
+  const focusRef = useRef(focusMin);
+  focusRef.current = focusMin;
+  const startFocus = useRef(focusMin);
+  const lastHaptic = useRef(focusMin);
+  const pxPerMin = Math.max(1, (layout.geo.rout * Math.PI) / 180);
+
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 4,
+      onPanResponderGrant: () => {
+        startFocus.current = focusRef.current;
+        lastHaptic.current = focusRef.current;
+        setDragging(true);
+      },
+      onPanResponderMove: (_, gesture) => {
+        const next = clampMinute(startFocus.current - gesture.dx / pxPerMin);
+        if (dialHapticCrossed(lastHaptic.current, next, items)) {
+          playSelectionTick();
+          lastHaptic.current = next;
+        }
+        onFocusMin(next);
+      },
+      onPanResponderRelease: () => {
+        setDragging(false);
+        onFocusMin(snapArchMinute(focusRef.current, items));
+      },
+      onPanResponderTerminate: () => {
+        setDragging(false);
+      },
+    }),
+  ).current;
+
+  const showNow = viewingToday && archNowChipVisible(focusMin, nowMin);
+
+  return (
+    <View style={[styles.host, { width, height: layout.height }]} testID="today-arch-dial">
+      <View style={StyleSheet.absoluteFill} {...pan.panHandlers}>
+        <Svg width={width} height={layout.height}>
+          {layout.slices.map(slice => (
+            <Path
+              key={slice.key}
+              d={slice.path}
+              fill={slice.fill}
+              stroke={slice.dashed ? ARCH_EMPTY_STROKE : slice.active ? '#0F1419' : '#FFFFFF'}
+              strokeWidth={slice.dashed ? ARCH_EMPTY_WIDTH : slice.active ? ARCH_ACTIVE_WIDTH : 1}
+              strokeDasharray={slice.dashed ? ARCH_EMPTY_DASH : undefined}
+            />
+          ))}
+          {layout.hours.map(hour => (
+            <Line
+              key={`tick-${hour.hour}-${hour.tick.x1}`}
+              x1={hour.tick.x1}
+              y1={hour.tick.y1}
+              x2={hour.tick.x2}
+              y2={hour.tick.y2}
+              stroke="#868E96"
+              strokeWidth={ARCH_TICK_WIDTH}
+            />
+          ))}
+          {layout.marks.map(mark => mark.leader ? (
+            <Line
+              key={`leader-${mark.id}`}
+              x1={mark.leader.x1}
+              y1={mark.leader.y1}
+              x2={mark.leader.x2}
+              y2={mark.leader.y2}
+              stroke="#536471"
+              strokeWidth={1}
+            />
+          ) : null)}
+          {viewingToday && !layout.dragging ? (
+            <Polygon
+              points={`${layout.geo.cx - 5},${layout.geo.topPad - 7} ${layout.geo.cx + 5},${layout.geo.topPad - 7} ${layout.geo.cx},${layout.geo.topPad}`}
+              fill="#0F1419"
+            />
+          ) : null}
+        </Svg>
+      </View>
+
+      {layout.hours.map(hour => hour.box ? (
+        <Text
+          key={`label-${hour.hour}`}
+          pointerEvents="none"
+          style={[styles.hour, { left: hour.box.x, top: hour.box.y, width: hour.box.width }]}
+        >
+          {hour.text}
+        </Text>
+      ) : null)}
+
+      {layout.marks.map(mark => (
+        <View
+          key={mark.id}
+          pointerEvents="none"
+          style={[styles.mark, { left: mark.box.x, top: mark.box.y, width: mark.box.width, height: mark.box.height }]}
+        >
+          {mark.placement === 'leader' && mark.showDot ? (
+            <View style={[styles.dot, { backgroundColor: mark.color }]} />
+          ) : mark.showCheck ? (
+            <View style={styles.check}>
+              <Text style={styles.checkText}>✓</Text>
+            </View>
+          ) : (
+            <ActivityIcon
+              activity={{ emojiKey: mark.name === '수면' ? 'nap' : (items.find(item => item.id === mark.id)?.category ?? 'rest'), category: items.find(item => item.id === mark.id)?.category as never }}
+              size={mark.iconSize}
+              flat
+              exact
+              color={mark.color}
+            />
+          )}
+          {mark.lines.map(line => (
+            <Text key={line} style={[styles.markLabel, { fontSize: mark.fontSize, lineHeight: mark.fontSize, color: '#0F1419' }]}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      ))}
+
+      {layout.sun ? (
+        <View pointerEvents="none" style={[styles.sun, { left: layout.sun.x, top: layout.sun.y, width: layout.sun.size, height: layout.sun.size }]}>
+          <HaruSun mood="happy" size={layout.sun.size} />
+        </View>
+      ) : null}
+      <Text pointerEvents="none" style={[styles.time, { top: layout.time.y - 10, width }]}>
+        {layout.time.text}
+      </Text>
+
+      {layout.hints.map(hint => (
+        <Pressable
+          key={hint.direction}
+          onPress={() => onFocusMin(hint.targetMin)}
+          accessibilityRole="button"
+          accessibilityLabel={hint.text}
+          style={[
+            styles.hint,
+            {
+              left: hint.box.x,
+              top: hint.box.y,
+              minWidth: Math.max(hint.box.width, MIN_TOUCH_TARGET),
+              minHeight: MIN_TOUCH_TARGET,
+            },
+          ]}
+        >
+          {hint.direction === 'left' ? (
+            <View style={styles.hintFlip}>
+              <IhIcon name="ih-chevron" size={16} color="#536471" />
+            </View>
+          ) : null}
+          <Text style={styles.hintText}>{hint.text}</Text>
+          {hint.direction === 'right' ? <IhIcon name="ih-chevron" size={16} color="#536471" /> : null}
+        </Pressable>
+      ))}
+
+      {showNow ? (
+        <Pressable
+          onPress={() => onFocusMin(nowMin)}
+          accessibilityRole="button"
+          accessibilityLabel={`지금 ${formatClock(nowMin)}`}
+          style={styles.nowChip}
+        >
+          <Text style={styles.nowChipText}>{`지금 ${formatClock(nowMin)}`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  host: {
+    alignSelf: 'center',
+    overflow: 'visible',
+  },
+  hour: {
+    position: 'absolute',
+    fontSize: ARCH_HOUR_FONT,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: '#536471',
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  mark: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markLabel: {
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  check: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#0F1419',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  dot: {
+    width: ARCH_SHORT_DOT,
+    height: ARCH_SHORT_DOT,
+    borderRadius: ARCH_SHORT_DOT / 2,
+  },
+  sun: {
+    position: 'absolute',
+  },
+  time: {
+    position: 'absolute',
+    left: 0,
+    textAlign: 'center',
+    fontSize: ARCH_TIME_FONT,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: '#0F1419',
+    fontVariant: ['tabular-nums'],
+  },
+  hint: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#868E96',
+    backgroundColor: '#FFFFFF',
+  },
+  hintFlip: {
+    transform: [{ scaleX: -1 }],
+  },
+  hintText: {
+    fontSize: ARCH_HINT_FONT,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#0F1419',
+  },
+  nowChip: {
+    position: 'absolute',
+    right: 16,
+    top: 8,
+    minHeight: MIN_TOUCH_TARGET,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: '#0F1419',
+    justifyContent: 'center',
+  },
+  nowChipText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+});

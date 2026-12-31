@@ -24,6 +24,9 @@ type Props = {
   compact?: boolean;
   slim?: boolean;
   done?: boolean;
+  card?: boolean;
+  hideNext?: boolean;
+  doneCount?: number;
   onComplete: () => void;
   onUndo: () => void;
   onEdit: () => void;
@@ -39,6 +42,9 @@ export default function TodayFocusStage({
   compact = false,
   slim = false,
   done = false,
+  card = false,
+  hideNext = false,
+  doneCount = 0,
   onComplete,
   onUndo,
   onEdit,
@@ -73,8 +79,64 @@ export default function TodayFocusStage({
     ? Math.max(0, Math.min(100, ((nowMin - item.startMin) / (item.endMin - item.startMin)) * 100))
     : 0;
 
+  if (card) {
+    const doneTitle = done ? '오늘 다 했어요' : title;
+    const doneDetail = done ? `${doneCount}개 일정을 모두 마쳤어요` : detail;
+    return (
+      <View style={styles.stageCard} testID="today-focus-stage">
+        {done ? null : (
+          <View style={styles.cardStatus}>
+            <View style={[styles.iconTile, { backgroundColor: tile }]}>
+              {item ? (
+                <ActivityIcon activity={{ emojiKey: item.category ?? 'rest', category: item.category as never }} size={24} flat color={ink} />
+              ) : (
+                <Text style={[styles.emptyGlyph, { color: tokens.text.secondary }]}>+</Text>
+              )}
+            </View>
+            <Text style={[styles.status, { color: tokens.text.secondary }]}>{kind === 'now' ? '지금 하는 일' : statusLabel}</Text>
+            <Text style={[styles.rangeInline, { color: tokens.text.secondary }]}>{range}</Text>
+            {item ? (
+              <Pressable onPress={onEdit} hitSlop={12} accessibilityRole="button" accessibilityLabel="수정" style={styles.editHit}>
+                <Text style={[styles.edit, { color: tokens.text.secondary }]}>수정</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
+        <View style={styles.cardMain}>
+          <View style={styles.cardCopy}>
+            <Text style={[styles.cardTitle, { color: tokens.text.primary }]}>{doneTitle}</Text>
+            <Text style={[styles.cardDetail, { color: done ? tokens.text.secondary : tokens.text.primary }]}>{doneDetail}</Text>
+          </View>
+          {done ? (
+            <Pressable onPress={onFill} accessibilityRole="button" accessibilityLabel="채우기" style={[styles.cardCta, { backgroundColor: tokens.action.primary }]}>
+              <Text style={[styles.primaryCtaText, { color: tokens.action.onPrimary }]}>+ 채우기</Text>
+            </Pressable>
+          ) : kind === 'now' || kind === 'past' ? (
+            <Pressable onPress={completed ? onUndo : onComplete} accessibilityRole="button" accessibilityLabel={completed ? '완료 취소' : '완료했어요'} style={[styles.cardCta, { backgroundColor: tokens.action.primary }]}>
+              <Text style={[styles.primaryCtaText, { color: tokens.action.onPrimary }]}>{completed ? '완료 취소' : '완료했어요'}</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={kind === 'empty' ? onFill : onEdit} accessibilityRole="button" accessibilityLabel={kind === 'empty' ? '이 시간 채우기' : '일정 수정'} style={[styles.cardCta, { backgroundColor: tokens.action.primary }]}>
+              <Text style={[styles.primaryCtaText, { color: tokens.action.onPrimary }]}>{kind === 'empty' ? '+ 채우기' : '수정'}</Text>
+            </Pressable>
+          )}
+        </View>
+        {kind === 'now' && !done ? (
+          <View style={[styles.track, { backgroundColor: tokens.progress.track }]}>
+            <ProgressFill percent={progress} style={[styles.fill, { backgroundColor: tokens.progress.fill }]} />
+          </View>
+        ) : null}
+        {nextItem && !done && !hideNext ? (
+          <Text style={[styles.next, { color: tokens.text.muted }]}>
+            {`다음 ${nextItem.startTime ?? ''} ${nextItem.name}`.replace('  ', ' ')}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
-    <View style={[styles.stage, compact && styles.stageCompact]} testID="today-focus-stage">
+    <View style={[styles.stage, compact && styles.stageCompact, card && styles.stageCard]} testID="today-focus-stage">
       {slim && done ? null : (
       <View style={styles.statusRow}>
         <View style={[styles.iconTile, { backgroundColor: tile }]}>
@@ -128,11 +190,11 @@ export default function TodayFocusStage({
         <View style={styles.trackSpacer} />
       )}
 
-      {nextItem && !done ? (
+      {nextItem && !done && !hideNext ? (
         <Text style={[styles.next, { color: tokens.text.muted }]}>
           {`다음 ${nextItem.startTime ?? ''} ${nextItem.name}`.replace('  ', ' ')}
         </Text>
-      ) : (
+      ) : hideNext ? null : (
         <View style={styles.nextSpacer} />
       )}
 
@@ -193,6 +255,20 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 8,
     width: '100%',
+    alignSelf: 'stretch',
+  },
+  stageCard: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    justifyContent: 'flex-start',
+    marginHorizontal: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderRadius: 16,
+    backgroundColor: '#F7F9F9',
+    width: undefined,
     alignSelf: 'stretch',
   },
   statusRow: {
@@ -318,5 +394,40 @@ const styles = StyleSheet.create({
   nextSpacer: {
     marginTop: 8,
     height: 20,
+  },
+  cardStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  cardMain: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  cardCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  cardTitle: {
+    fontSize: 28,
+    lineHeight: 36,
+    fontWeight: '700',
+  },
+  cardDetail: {
+    marginTop: 4,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  cardCta: {
+    minHeight: 48,
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
