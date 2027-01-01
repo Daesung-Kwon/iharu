@@ -68,7 +68,7 @@ npm install -g expo-cli
 ### 2.1 EAS 프로젝트 초기화
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # EAS 로그인
 eas login
@@ -131,7 +131,7 @@ eas build:configure
 ### 3.1 개발 빌드 생성 (테스트용)
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # 개발 빌드 생성 (테스트용)
 eas build --profile development --platform android
@@ -182,7 +182,7 @@ adb install path/to/your-app.apk
 ### 5.1 프로덕션 빌드 생성
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # 프로덕션 빌드 생성 (AAB 형식)
 eas build --profile production --platform android

@@ -77,7 +77,7 @@ sudo gem install cocoapods
 ### 2.2 EAS 프로젝트 초기화
 
 ```bash
-cd /Users/malife/daily-schedule-app
+cd <repo-root>
 
 # EAS 로그인
 eas login
